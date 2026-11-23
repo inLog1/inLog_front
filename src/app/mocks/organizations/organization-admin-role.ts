@@ -6,6 +6,7 @@ import {
   REQUEST_GRANT_DEFINITIONS,
   REQUEST_LABORATORY_ADMINISTRATOR_GRANT_IDS,
 } from '../db/request-grants'
+import { SAMPLE_GRANT_DEFINITIONS } from '../db/sample-grants'
 import type { MockOrganization, MockState } from '../db/types'
 
 /**
@@ -13,8 +14,8 @@ import type { MockOrganization, MockState } from '../db/types'
  * It is not derived from the full catalog, so a grant added later is not included.
  * The same ids are operational rights and the only grants this role may hand on.
  * organizations.create and corporate_superadmin are intentionally absent.
- * Request rows depend on the organization kind. A stored role is not rewritten:
- * a missing request grant cannot be told apart from one the user removed.
+ * Request rows depend on the organization kind. Sample registry rows are the same for both kinds.
+ * A stored role is not rewritten: a missing request or sample grant cannot be told apart from one the user removed.
  */
 export const ORGANIZATION_ADMINISTRATOR_ROLE_NAME = 'Администратор организации'
 
@@ -78,6 +79,7 @@ export function organizationAdministratorGrants(kind: MockOrganization['kind']) 
   return [
     ...ORGANIZATION_ADMINISTRATOR_CORE_GRANTS,
     ...requestGrantsFor(kind),
+    ...SAMPLE_GRANT_DEFINITIONS,
     ...PERSONNEL_GRANT_DEFINITIONS,
   ]
 }

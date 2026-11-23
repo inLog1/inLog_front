@@ -144,19 +144,28 @@ describe('navigation catalog', () => {
     expect(visibleNavigation(empty).some((item) => item.id === 'platform-admin' || item.id === 'geo-mechanics')).toBe(false)
   })
 
-  it('opens requests and the sample registry from requests.read and does not open them from create alone', () => {
+  it('opens requests from requests.read and the sample registry from samples.read', () => {
+    const customerOrg = { type: 'organization' as const, organizationId: 201, corporationId: 1 }
     const customer = input({
-      grants: [grant('requests', 'read', { type: 'organization', organizationId: 201, corporationId: 1 }), grant('requests', 'create', { type: 'organization', organizationId: 201, corporationId: 1 })],
+      grants: [grant('requests', 'read', customerOrg), grant('requests', 'create', customerOrg)],
       organizationId: 201,
     })
     expect(showRequestsNotice(customer)).toBe(false)
-    expect(visibleNavigation(customer).map((item) => item.id)).toEqual(['home', 'requests', 'samples'])
+    expect(visibleNavigation(customer).map((item) => item.id)).toEqual(['home', 'requests'])
     expect(sectionAccess(APP_SECTIONS.find((item) => item.id === 'requests')!, customer)).toBe('allowed')
-    expect(sectionAccess(APP_SECTIONS.find((item) => item.id === 'samples')!, customer)).toBe('allowed')
-    expect(homeWorkCards(customer).map((item) => item.id)).toEqual(['requests', 'samples'])
+    expect(sectionAccess(APP_SECTIONS.find((item) => item.id === 'samples')!, customer)).toBe('unavailable')
+    expect(homeWorkCards(customer).map((item) => item.id)).toEqual(['requests'])
     expect(shouldLoadProjectTasks(customer)).toBe(false)
+    const registry = input({
+      grants: [grant('samples', 'read', customerOrg)],
+      organizationId: 201,
+    })
+    expect(visibleNavigation(registry).map((item) => item.id)).toEqual(['home', 'samples'])
+    expect(sectionAccess(APP_SECTIONS.find((item) => item.id === 'samples')!, registry)).toBe('allowed')
+    expect(sectionAccess(APP_SECTIONS.find((item) => item.id === 'requests')!, registry)).toBe('unavailable')
+    expect(homeWorkCards(registry).map((item) => item.id)).toEqual(['samples'])
     const createOnly = input({
-      grants: [grant('requests', 'create', { type: 'organization', organizationId: 201, corporationId: 1 })],
+      grants: [grant('requests', 'create', customerOrg), grant('samples', 'create', customerOrg)],
       organizationId: 201,
     })
     expect(sectionAccess(APP_SECTIONS.find((item) => item.id === 'requests')!, createOnly)).toBe('unavailable')
@@ -181,7 +190,7 @@ describe('navigation catalog', () => {
     expect(showsOrganizationSelector('/samples')).toBe(true)
     expect(showsOrganizationSelector('/samples/sample-1')).toBe(true)
     const otherRegistry = input({
-      grants: [grant('requests', 'read', otherOrganization)],
+      grants: [grant('samples', 'read', otherOrganization)],
       organizationId: 101,
     })
     expect(sectionAccess(APP_SECTIONS.find((item) => item.id === 'samples')!, otherRegistry)).toBe('denied-here')

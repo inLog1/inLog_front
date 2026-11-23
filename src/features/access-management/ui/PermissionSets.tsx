@@ -18,6 +18,7 @@ const GROUPS: PermissionGroupId[] = [
   'organizations',
   'projects',
   'requests',
+  'samples',
   'personnel',
   'directories',
   'system-registries',

@@ -57,6 +57,7 @@ export type QuickActionId = 'create-task' | 'open-constructor' | 'build-report'
 const TASKS_READ = { resource: 'tasks', action: 'read' }
 const TASKS_CREATE = { resource: 'tasks', action: 'create' }
 const REQUESTS_READ = { resource: 'requests', action: 'read' }
+const SAMPLES_READ = { resource: 'samples', action: 'read' }
 const SCHEMA_READ = { resource: 'constructor.schema', action: 'read' }
 const REPORTS_READ = { resource: 'reports', action: 'read' }
 const REPORTS_GENERATE = { resource: 'reports', action: 'generate' }
@@ -434,7 +435,8 @@ export function sectionAccess(section: AppSection, input: NavigationInput): Sect
   if (section.id === 'organization-reference') return referenceSection(input)
   if (section.id === 'sections') return sectionsDesk(input)
   if (section.id === 'tasks' || section.id === 'templates') return permissionAccess(input, TASKS_READ, 'project')
-  if (section.id === 'requests' || section.id === 'samples') return permissionAccess(input, REQUESTS_READ, 'organization')
+  if (section.id === 'requests') return permissionAccess(input, REQUESTS_READ, 'organization')
+  if (section.id === 'samples') return permissionAccess(input, SAMPLES_READ, 'organization')
   if (section.id === 'constructor') return permissionAccess(input, SCHEMA_READ, 'organization')
   if (section.id === 'forms') return permissionAccess(input, FORMS_READ, 'organization')
   if (section.id === 'reports') return permissionAccess(input, REPORTS_READ, 'organization')

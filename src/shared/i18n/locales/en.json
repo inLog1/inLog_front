@@ -805,6 +805,7 @@
             "organizations": "Organizations",
             "projects": "Projects",
             "requests": "Requests",
+            "samples": "Sample registry",
             "personnel": "Personnel",
             "directories": "Directories",
             "system-registries": "System registries"
@@ -890,6 +891,11 @@
                 "manage_program": "Prepare a study programme",
                 "approve_program": "Approve a study programme"
             },
+            "samples": {
+                "read": "View the sample registry",
+                "create": "Register samples",
+                "update": "Update samples"
+            },
             "personnel": {
                 "read": "View employees",
                 "create": "Add employees",
@@ -952,7 +958,8 @@
             "organizations": "Reading an organization does not allow editing it. Editing does not allow creating another and does not allow deleting it. Delete is not part of the organization administrator role. Organization create is checked against the corporation, not against a future organization id. Project create is checked against the organization, not against a future project id.",
             "personnel": "Reading employees does not allow create, update, or archive. Archive and delete are different operations. Field setup and the account link do not follow from editing a card. A link does not create a login or assign a role.",
             "directories": "Directory read allows selecting existing values. Editing records, archive, delete, and structure setup do not include one another. Deleting an unused record does not archive it and does not change cards.",
-            "registries": "Department and workplace rights are separate and do not follow from ordinary directory rights. Record view, create, update, archive and delete do not include one another. Attribute view, add, edit and delete are independent too. The system superadmin receives these actions from the system capability, not from a role title."
+            "registries": "Department and workplace rights are separate and do not follow from ordinary directory rights. Record view, create, update, archive and delete do not include one another. Attribute view, add, edit and delete are independent too. The system superadmin receives these actions from the system capability, not from a role title.",
+            "samples": "The Sample registry opens with sample read. Registration and update do not include read and do not include each other. Update covers the card, status, place, documents and removal. Request permissions do not grant these actions."
         },
         "actions": {
             "role.create": "role created",

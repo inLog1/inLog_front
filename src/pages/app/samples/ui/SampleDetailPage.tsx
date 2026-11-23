@@ -39,7 +39,7 @@ export function SampleDetailPage() {
 
 function SampleScreen() {
   const { sampleId = '' } = useParams()
-  const section = useWorkspaceSection('organization', { resource: 'requests', action: 'read' })
+  const section = useWorkspaceSection('organization', { resource: 'samples', action: 'read' })
   if (!sampleId) return <MissingSample />
   if (section.kind !== 'ready') {
     return <WorkspaceStatus status={section.status} reason={section.reason} onRetry={section.refetch} />
@@ -50,8 +50,8 @@ function SampleScreen() {
 function SampleDesk({ organizationId, sampleId }: { organizationId: number; sampleId: string }) {
   const { t } = useTranslation()
   const href = useWorkspaceHref()
-  const canUpdate = useHasOrganizationGrant('requests', 'update', organizationId)
-  const canCreate = useHasOrganizationGrant('requests', 'create', organizationId)
+  const canUpdate = useHasOrganizationGrant('samples', 'update', organizationId)
+  const canCreate = useHasOrganizationGrant('samples', 'create', organizationId)
   const sampleQuery = useGetSampleQuery({ organizationId, sampleId })
   const sample = sampleQuery.currentData?.sample
   const readable = Boolean(sample && !sample.deletedAt)

@@ -2,6 +2,7 @@
  * Permissions the access editor may offer.
  * Only capabilities the application already uses are listed.
  * Equipment and processes are not invented here. Request actions are listed because the request module uses them.
+ * Sample actions are listed because the registry uses them. Update covers every change the registry already performs, including removal.
  * read, update, create, delete and delegate stay independent; this list does not imply one from another.
  * Installation capability covers exactly this list. A resource or action that is not here is not granted by that capability.
  */
@@ -17,6 +18,7 @@ export type PermissionGroupId =
   | 'organizations'
   | 'projects'
   | 'requests'
+  | 'samples'
   | 'personnel'
   | 'directories'
   | 'system-registries'
@@ -117,6 +119,9 @@ export const ACCESS_PERMISSION_CATALOG: readonly CatalogPermission[] = [
   { group: 'requests', resource: 'requests', action: 'cancel', labelKey: 'access.perm.requests.cancel' },
   { group: 'requests', resource: 'requests', action: 'manage_program', labelKey: 'access.perm.requests.manage_program' },
   { group: 'requests', resource: 'requests', action: 'approve_program', labelKey: 'access.perm.requests.approve_program' },
+  { group: 'samples', resource: 'samples', action: 'read', labelKey: 'access.perm.samples.read' },
+  { group: 'samples', resource: 'samples', action: 'create', labelKey: 'access.perm.samples.create' },
+  { group: 'samples', resource: 'samples', action: 'update', labelKey: 'access.perm.samples.update' },
   { group: 'personnel', resource: 'personnel', action: 'read', labelKey: 'access.perm.personnel.read' },
   { group: 'personnel', resource: 'personnel', action: 'create', labelKey: 'access.perm.personnel.create' },
   { group: 'personnel', resource: 'personnel', action: 'update', labelKey: 'access.perm.personnel.update' },

@@ -112,6 +112,49 @@ describe('sample mock storage', () => {
     expect(again?.state.requests).toEqual(seed.requests)
   })
 
+  it('copies sample grants once from the request actions a stored role already has', () => {
+    const seed = createSeed()
+    const snapshot: MockState = {
+      ...seed,
+      schemaVersion: 16,
+      grants: seed.grants.filter((grant) => grant.resource !== 'samples'),
+      roles: [
+        ...seed.roles.map((role) => ({
+          ...role,
+          grantIds: role.grantIds.filter((id) => !id.startsWith('g-samples')),
+          delegationGrantIds: (role.delegationGrantIds ?? []).filter((id) => !id.startsWith('g-samples')),
+        })),
+        {
+          id: 'role-create-only',
+          displayName: 'Только создание заявки',
+          grantIds: ['g-requests-create'],
+          delegationGrantIds: ['g-requests-read'],
+        },
+      ],
+    }
+    const migrated = migrateMockDocument(snapshot)
+    expect(migrated?.state.schemaVersion).toBe(MOCK_SCHEMA_VERSION)
+    expect(migrated?.state.grants.filter((grant) => grant.resource === 'samples').map((grant) => grant.action).sort()).toEqual(['create', 'read', 'update'])
+    const customer = migrated?.state.roles.find((role) => role.id === 'role-customer')
+    expect(customer?.grantIds).toEqual(expect.arrayContaining(['g-samples-read', 'g-samples-create', 'g-samples-update']))
+    expect(migrated?.state.roles.find((role) => role.id === 'role-employee')?.grantIds.some((id) => id.startsWith('g-samples'))).toBe(false)
+    const owner = migrated?.state.roles.find((role) => role.id === 'role-owner')
+    expect(owner?.grantIds.some((id) => id.startsWith('g-samples'))).toBe(false)
+    expect(owner?.delegationGrantIds).toEqual(expect.arrayContaining(['g-samples-read', 'g-samples-create', 'g-samples-update']))
+    const createOnly = migrated?.state.roles.find((role) => role.id === 'role-create-only')
+    expect(createOnly?.grantIds).toEqual(['g-requests-create', 'g-samples-create'])
+    expect(createOnly?.delegationGrantIds).toEqual(['g-requests-read', 'g-samples-read'])
+    const removed: MockState = {
+      ...migrated!.state,
+      roles: migrated!.state.roles.map((role) => role.id === 'role-customer'
+        ? { ...role, grantIds: role.grantIds.filter((id) => id !== 'g-samples-read') }
+        : role),
+    }
+    const again = migrateMockDocument(removed)
+    expect(again?.changed).toBe(false)
+    expect(again?.state.roles.find((role) => role.id === 'role-customer')?.grantIds).not.toContain('g-samples-read')
+  })
+
   it('keeps samples and counters that were already stored', () => {
     const seed = createSeed()
     const stored: Sample = {

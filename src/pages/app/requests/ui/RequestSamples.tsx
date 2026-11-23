@@ -84,12 +84,12 @@ type LinkedState = {
 }
 
 /**
- * Reads one organization the user can already read.
- * Being a party to the request does not open the other organization's registry.
+ * Reads one organization the user can already read in the sample registry.
+ * Request read does not open the registry. Being a party to the request does not open the other organization's registry.
  * Samples already stored on the request are loaded separately, as a limited projection.
  */
 function useRequestSampleRegistry(organizationId: number): RegistryState {
-  const canRead = useHasOrganizationGrant('requests', 'read', organizationId)
+  const canRead = useHasOrganizationGrant('samples', 'read', organizationId)
   const request = sampleRegistryRequest({
     apiMode: import.meta.env.VITE_API_MODE,
     organizationId,

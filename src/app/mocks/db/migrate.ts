@@ -10,6 +10,7 @@ import { DIRECTORY_CATALOG_GRANTS } from './organization-grants'
 import { PERSONNEL_GRANT_DEFINITIONS } from './personnel-grants'
 import { REGISTRY_GRANT_DEFINITIONS } from './registry-grants'
 import { REQUEST_GRANT_DEFINITIONS } from './request-grants'
+import { SAMPLE_GRANT_DEFINITIONS, SAMPLE_GRANT_FROM_REQUEST } from './sample-grants'
 import { ensureAssignedAdministratorStaff } from '../personnel/administrator-card'
 import { ensureOrganizationWorkspaces } from '../personnel/workspace'
 import { withResidentUsers } from './resident-users'
@@ -60,6 +61,10 @@ import type { SampleCodeCounters } from '../../../entities/sample'
  * A missing collection becomes empty. A collection that is already stored, including an empty one, is kept.
  * Registration counters that are already stored are kept. Rows are not invented and numbers are not cleared.
  * Requests, sessions, users and organizations are not rewritten. Running the migration again does not append a second copy.
+ * Version 17 adds the sample-registry grant rows.
+ * A stored role receives samples.read, samples.create or samples.update only when it already holds the matching request action.
+ * The copy runs once, while the document is still older than version 17. A later removal of a sample grant stays removed.
+ * A role without the request action is left unchanged. Employees do not receive the grants.
  */
 export function migrateMockDocument(record: MockState): { state: MockState; changed: boolean } | null {
   if (!Number.isInteger(record.schemaVersion) || record.schemaVersion < 1 || record.schemaVersion > MOCK_SCHEMA_VERSION) {
@@ -108,18 +113,22 @@ export function migrateMockDocument(record: MockState): { state: MockState; chan
   const requestFilesChanged = withRequestFiles !== withRequestBodies
   const withSamples = ensureSampleStorage(withRequestFiles)
   const samplesChanged = withSamples !== withRequestFiles
+  const withSampleGrants = ensureSampleGrants(withSamples)
+  const sampleGrantsChanged = withSampleGrants !== withSamples
   const programRoles = attachRequestProgramGrants(roles)
   const programRolesChanged = programRoles.changed
-  if (!rolesChanged && !revisionChanged && !versionChanged && !tasksChanged && !constructorChanged && !auditChanged && !formsChanged && !viewsChanged && !daysChanged && !sectionsChanged && !roleGrantsChanged && !installationChanged && !revisionsChanged && !personnelChanged && !adminStaffChanged && !residentsChanged && !requestsChanged && !requestBodiesChanged && !requestFilesChanged && !samplesChanged && !programRolesChanged) {
+  const sampleRoles = attachSampleGrants(record, programRoles.roles)
+  const sampleRolesChanged = sampleRoles.changed
+  if (!rolesChanged && !revisionChanged && !versionChanged && !tasksChanged && !constructorChanged && !auditChanged && !formsChanged && !viewsChanged && !daysChanged && !sectionsChanged && !roleGrantsChanged && !installationChanged && !revisionsChanged && !personnelChanged && !adminStaffChanged && !residentsChanged && !requestsChanged && !requestBodiesChanged && !requestFilesChanged && !samplesChanged && !sampleGrantsChanged && !programRolesChanged && !sampleRolesChanged) {
     return { state: record, changed: false }
   }
   return {
     changed: true,
     state: {
-      ...withSamples,
+      ...withSampleGrants,
       schemaVersion: MOCK_SCHEMA_VERSION,
       recordRevision,
-      roles: programRoles.roles,
+      roles: sampleRoles.roles,
     },
   }
 }
@@ -432,6 +441,45 @@ function attachRequestProgramGrants(roles: AccessRole[]): { roles: AccessRole[];
     return { ...role, grantIds: grants.ids, delegationGrantIds: delegation.ids }
   })
   return { roles: changed ? next : roles, changed }
+}
+
+function withMappedSampleGrants(ids: readonly string[]): { ids: string[]; changed: boolean } {
+  const missing = SAMPLE_GRANT_FROM_REQUEST
+    .filter(([requestId, sampleId]) => ids.includes(requestId) && !ids.includes(sampleId))
+    .map(([, sampleId]) => sampleId)
+  if (missing.length === 0) return { ids: [...ids], changed: false }
+  return { ids: [...ids, ...missing], changed: true }
+}
+
+/**
+ * Documents saved before the registry had its own grants keep the access they already had.
+ * The match is the stored request action, not the role display name.
+ * Version 17 and later do not copy the grants again.
+ */
+function attachSampleGrants(record: MockState, roles: AccessRole[]): { roles: AccessRole[]; changed: boolean } {
+  if (record.schemaVersion >= 17) return { roles, changed: false }
+  let changed = false
+  const next = roles.map((role) => {
+    const grants = withMappedSampleGrants(role.grantIds)
+    const delegation = withMappedSampleGrants(role.delegationGrantIds ?? [])
+    if (!grants.changed && !delegation.changed) return role
+    changed = true
+    return { ...role, grantIds: grants.ids, delegationGrantIds: delegation.ids }
+  })
+  return { roles: changed ? next : roles, changed }
+}
+
+function ensureSampleGrants(record: MockState): MockState {
+  const grants = Array.isArray(record.grants) ? [...record.grants] : []
+  let changed = false
+  for (const definition of SAMPLE_GRANT_DEFINITIONS) {
+    if (!grants.some((grant) => grant.id === definition.id)) {
+      grants.push({ id: definition.id, resource: definition.resource, action: definition.action })
+      changed = true
+    }
+  }
+  if (!changed) return record
+  return { ...record, grants }
 }
 
 function ensureRequestGrants(record: MockState): MockState {

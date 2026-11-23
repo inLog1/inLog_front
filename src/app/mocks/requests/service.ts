@@ -88,6 +88,15 @@ function allows(
   })
 }
 
+/** Linking a registry row requires samples.read. Request read does not open the registry. */
+function canReadOwnSampleRegistry(state: MockState, userId: number, organizationId: number): boolean {
+  if (!organizationOf(state, organizationId)) return false
+  return grantAllows(effectiveGrants(toSnapshot(state), userId), 'samples', 'read', {
+    organizationId,
+    projectId: null,
+  })
+}
+
 function titleOf(value: unknown): string | null {
   if (typeof value !== 'string') return null
   const trimmed = value.trim()
@@ -132,7 +141,7 @@ function denyUnstoredSampleLinks(
     storedIds: requestActiveSampleLinkIds(stored),
     nextIds: requestActiveSampleLinkIds(next),
     actorOrganizationId,
-    canReadOwnRegistry: allows(state, userId, actorOrganizationId, 'read'),
+    canReadOwnRegistry: canReadOwnSampleRegistry(state, userId, actorOrganizationId),
   })
   return allowed ? null : problem(state, 400, SAMPLE_LINK_DENIED)
 }
@@ -880,7 +889,7 @@ function derivedRequestDetails(
   details: RequestDraftDetails,
 ): RequestDraftDetails {
   const sameOrganization = isRequestFiler(request, organizationId)
-  const canReadOwnRegistry = allows(state, userId, organizationId, 'read')
+  const canReadOwnRegistry = canReadOwnSampleRegistry(state, userId, organizationId)
   return {
     ...details,
     needs: details.needs.map((need) => {

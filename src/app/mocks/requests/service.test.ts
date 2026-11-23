@@ -303,7 +303,12 @@ describe('request mock service', () => {
     }
     const migrated = migrateMockDocument(snapshot)
     expect(migrated?.state.schemaVersion).toBe(MOCK_SCHEMA_VERSION)
-    expect(migrated?.state.roles.find((role) => role.id === 'role-customer')?.grantIds).toEqual(['g-requests-read', 'g-requests-create'])
+    expect(migrated?.state.roles.find((role) => role.id === 'role-customer')?.grantIds).toEqual([
+      'g-requests-read',
+      'g-requests-create',
+      'g-samples-read',
+      'g-samples-create',
+    ])
     expect(migrated?.state.roles.find((role) => role.id === 'role-lab-admin')?.grantIds.some((id) => id.startsWith('g-requests'))).toBe(false)
     expect(migrated?.state.grants.some((grant) => grant.id === 'g-requests-accept')).toBe(true)
     expect(migrated?.state.organizations).toEqual(seed.organizations)

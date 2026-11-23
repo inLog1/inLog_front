@@ -33,7 +33,7 @@ function RegisterGate() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const [search, setSearch] = useSearchParams()
-  const section = useWorkspaceSection('organization', { resource: 'requests', action: 'create' })
+  const section = useWorkspaceSection('organization', { resource: 'samples', action: 'create' })
   const readyOrg = section.kind === 'ready' ? section.organizationId : null
   const [lockedOrg, setLockedOrg] = useState<number | null>(null)
   const [dirty, setDirty] = useState(false)

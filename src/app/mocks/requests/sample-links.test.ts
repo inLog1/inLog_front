@@ -201,7 +201,7 @@ function withoutRegistryRead(state: MockState): MockState {
   return {
     ...state,
     roles: state.roles.map((role) => role.id === 'role-customer'
-      ? { ...role, grantIds: role.grantIds.filter((id) => id !== 'g-requests-read') }
+      ? { ...role, grantIds: role.grantIds.filter((id) => id !== 'g-samples-read') }
       : role),
   }
 }

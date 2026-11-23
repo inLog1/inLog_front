@@ -48,7 +48,7 @@ export function SamplesPage() {
 }
 
 function SamplesScreen() {
-  const section = useWorkspaceSection('organization', { resource: 'requests', action: 'read' })
+  const section = useWorkspaceSection('organization', { resource: 'samples', action: 'read' })
   if (section.kind !== 'ready') {
     return <WorkspaceStatus status={section.status} reason={section.reason} onRetry={section.refetch} />
   }
@@ -60,7 +60,7 @@ function SamplesDesk({ organizationId }: { organizationId: number }) {
   const navigate = useNavigate()
   const href = useWorkspaceHref()
   const organizations = useRequestOrganizations()
-  const canCreate = useHasOrganizationGrant('requests', 'create', organizationId)
+  const canCreate = useHasOrganizationGrant('samples', 'create', organizationId)
   const query = useGetSamplesQuery({ organizationId })
   const [filters, setFilters] = useState<RegistryFilters>(emptyRegistryFilters)
   const [page, setPage] = useState(1)

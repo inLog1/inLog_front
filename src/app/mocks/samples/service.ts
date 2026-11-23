@@ -40,11 +40,12 @@ import { principal, toSnapshot, type FlowResult } from '../auth/flow'
 import type { MockOrganization, MockState, MockUser } from '../db/types'
 
 /**
- * Temporary access mapping until the registry has its own grants.
- * Read follows requests.read, registration follows requests.create, and every change follows requests.update.
+ * Registry access uses samples.read, samples.create and samples.update.
+ * Read opens the list and the card. Create registers. Update covers every later change, including removal.
  * The check is the grant itself. A role display name is not an input.
- * corporate_superadmin is included only when the existing catalog already grants that requests action
- * on the installation corporation. A grant on one organization does not open another.
+ * Request grants do not open the registry. A grant on one organization does not open another.
+ * corporate_superadmin is included only when the catalog grants that samples action
+ * on the installation corporation.
  */
 
 const DOMAIN_CODES: Record<string, { status: number; code: string }> = {
@@ -105,7 +106,7 @@ function organizationOf(state: MockState, organizationId: number): MockOrganizat
 
 function allows(state: MockState, userId: number, organizationId: number, action: 'read' | 'create' | 'update'): boolean {
   if (!organizationOf(state, organizationId)) return false
-  return grantAllows(effectiveGrants(toSnapshot(state), userId), 'requests', action, {
+  return grantAllows(effectiveGrants(toSnapshot(state), userId), 'samples', action, {
     organizationId,
     projectId: null,
   })
