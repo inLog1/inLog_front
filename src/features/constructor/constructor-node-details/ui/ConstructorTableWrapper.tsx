@@ -1,5 +1,4 @@
-'use client';
-
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import {
@@ -7,15 +6,21 @@ import {
     useAddAdminPanelRowMutation,
     useDeleteAdminPanelGroupMutation,
     useDeleteAdminPanelRowMutation,
+    useLazyPreviewConstructorRecordDeletionQuery,
+    useListConstructorRecordOptionsQuery,
     useUpdateAdminPanelGroupMutation,
     useUpdateAdminPanelRowMutation
 } from "../../../../entities/admin/model/adminSlice";
+import { directoryRef, previewFailureBlocksDelete } from "../../../../entities/admin/model/constructor-refs";
 import type { AdminPanelGroup, AdminPanelRowRequest } from "../../../../entities/admin/model/types";
+import { useGetDirectoriesQuery, useGetDirectoryQuery } from "../../../../entities/personnel";
+import { constructorDirectoryHref } from "../../constructor-tree/model/directory-href";
 import { errorsHandler } from "../../../../shared/lib/errors-handler";
+import { Button } from "../../../../shared/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../../../../shared/ui/dialog";
 import ConstructorTable from "../../constructor-table/ui/ConstructorTable";
-import { useConstructorNodeContext } from "../model/ConstructorNodeContext";
-import { useMemo } from "react";
 import type { ColumnConfig } from "../../constructor-table/model/types";
+import { useConstructorNodeContext } from "../model/ConstructorNodeContext";
 
 interface DataItem {
     key: string
@@ -46,6 +51,10 @@ interface Props {
 
 const ConstructorTableWrapper = ({ groups, data, isShowTitle = true, access }: Props) => {
     const { t } = useTranslation()
+    const directoryList = useGetDirectoriesQuery({ organizationId: data.organizationId })
+    const directoryHref = directoryList.data?.permissions.read
+        ? (directoryId: string) => constructorDirectoryHref(data.organizationId, directoryId)
+        : undefined
     const visibleGroups = useMemo(
         () => data.type === 'group' ? groups.filter((group) => !group.structure_element) : groups,
         [data.type, groups],
@@ -59,6 +68,13 @@ const ConstructorTableWrapper = ({ groups, data, isShowTitle = true, access }: P
         },
         inputType: group.type,
         dropdownOptions: group.dropdown_choices,
+        directoryId: group.directory_id,
+        relationMatchSourceKey: group.relation_match_source_field_id ? String(group.relation_match_source_field_id) : undefined,
+        relationMatchTargetKey: group.relation_match_target_field_id ? String(group.relation_match_target_field_id) : undefined,
+        relationMatchTargetKeys: (group.relation_match_target_field_ids?.length
+            ? group.relation_match_target_field_ids
+            : group.relation_match_target_field_id ? [group.relation_match_target_field_id] : []
+        ).map(String),
         width: 100,
     })), [visibleGroups])
 
@@ -83,7 +99,9 @@ const ConstructorTableWrapper = ({ groups, data, isShowTitle = true, access }: P
                 body: {
                     name_en: column.title.en,
                     name_ru: column.title.ru,
-                    [data.type]: data.entityId, type: column.inputType
+                    [data.type]: data.entityId,
+                    type: column.inputType,
+                    directory_id: column.directoryId ?? undefined,
                 }
             }).unwrap()
             toast.success(t('notice-list.group-updated'))
@@ -106,7 +124,8 @@ const ConstructorTableWrapper = ({ groups, data, isShowTitle = true, access }: P
                     // structure_element: node.id, 
                     [data.type]: data.entityId,
                     type: column.inputType,
-                    dropdown_choices: column.dropdownOptions
+                    dropdown_choices: column.directoryId ? undefined : column.dropdownOptions,
+                    directory_id: column.directoryId ?? null,
                 }
             }).unwrap()
             toast.success(t('notice-list.group-created'))
@@ -178,19 +197,59 @@ const ConstructorTableWrapper = ({ groups, data, isShowTitle = true, access }: P
         }
     }
 
+    const [previewDeletion] = useLazyPreviewConstructorRecordDeletionQuery()
+    const [pendingDelete, setPendingDelete] = useState<{ rowId: string; confirm: string; dependents: Array<{ id: number; label: string }> } | null>(null)
+    const [optionItems, setOptionItems] = useState<Record<string, ColumnConfig['optionItems']>>({})
+
     const onDeleteRow = async (rowId: string) => {
+        try {
+            const preview = await previewDeletion({ organizationId: data.organizationId, rowId: Number(rowId) }).unwrap()
+            if (preview.dependents.length > 0) {
+                setPendingDelete({ rowId, confirm: preview.confirm, dependents: preview.dependents })
+                return
+            }
+        } catch (error) {
+            const status = typeof error === 'object' && error && 'status' in error
+                ? (error as { status?: unknown }).status
+                : null
+            if (previewFailureBlocksDelete(typeof status === 'number' || typeof status === 'string' ? status : null)) {
+                toast.error(t('db-constructor.dependents-unavailable'))
+                return
+            }
+        }
         let toastId: string | undefined
         try {
             toastId = toast.loading(t('notice-list.deleting-row')) as string
             await deleteAdminPanelRow({
                 organizationId: data.organizationId,
-                rowId: Number(rowId)
+                rowId: Number(rowId),
             }).unwrap()
             await refetchRows()
             toast.success(t('notice-list.row-deleted'))
         } catch (error) {
             errorsHandler(error, t)
             throw error
+        } finally {
+            toast.dismiss(toastId)
+        }
+    }
+
+    const confirmDelete = async () => {
+        if (!pendingDelete) return
+        let toastId: string | undefined
+        try {
+            toastId = toast.loading(t('notice-list.deleting-row')) as string
+            await deleteAdminPanelRow({
+                organizationId: data.organizationId,
+                rowId: Number(pendingDelete.rowId),
+                confirm: pendingDelete.confirm,
+            }).unwrap()
+            await refetchRows()
+            setPendingDelete(null)
+            toast.success(t('notice-list.row-deleted'))
+        } catch (error) {
+            errorsHandler(error, t)
+            setPendingDelete(null)
         } finally {
             toast.dismiss(toastId)
         }
@@ -220,15 +279,41 @@ const ConstructorTableWrapper = ({ groups, data, isShowTitle = true, access }: P
         return Array.from(rowsById.values())
     }, [tableRowsData, tableCoumns])
 
+    const columnsWithOptions = useMemo(() => tableCoumns.map((column) => ({
+        ...column,
+        optionItems: optionItems[column.key],
+    })), [optionItems, tableCoumns])
+
     return (
         <div >
+            {visibleGroups.map((group) => (
+                group.directory_id ? (
+                    <DirectoryOptions
+                        key={group.id}
+                        organizationId={data.organizationId}
+                        columnKey={String(group.id)}
+                        directoryId={group.directory_id}
+                        onOptions={setOptionItems}
+                    />
+                ) : (group.relation_target_ids?.length || group.relation_target_id) ? (
+                    <RecordOptions
+                        key={group.id}
+                        organizationId={data.organizationId}
+                        columnKey={String(group.id)}
+                        nodeIds={group.relation_target_ids?.length ? group.relation_target_ids : [group.relation_target_id ?? 0]}
+                        tabId={group.relation_target_tab_id}
+                        onOptions={setOptionItems}
+                    />
+                ) : null
+            ))}
             {isShowTitle && <h4 className="text-sm font-semibold mb-2">{t('admin-page.table')}</h4>}
             {!access.recordsRead && (
                 <p className="mb-2 text-sm text-muted-foreground">{t('admin-page.no-records-read')}</p>
             )}
             <ConstructorTable
-                initialColumns={tableCoumns}
+                initialColumns={columnsWithOptions}
                 initialRows={access.recordsRead ? tableRows : []}
+                organizationId={data.organizationId}
                 permissions={{
                     columnCreate: access.schemaCreate,
                     columnUpdate: access.schemaUpdate,
@@ -243,9 +328,119 @@ const ConstructorTableWrapper = ({ groups, data, isShowTitle = true, access }: P
                 onSaveRow={onSaveRow}
                 onEditRow={onEditRow}
                 onDeleteRow={onDeleteRow}
+                directoryHref={directoryHref}
             />
+            <Dialog open={pendingDelete != null} onOpenChange={(open) => { if (!open) setPendingDelete(null) }}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>{t('db-constructor.dependents-title')}</DialogTitle>
+                    </DialogHeader>
+                    <p className="text-sm text-muted-foreground">{t('db-constructor.dependents-body')}</p>
+                    <ul className="list-disc pl-5 text-sm">
+                        {pendingDelete?.dependents.map((item) => (
+                            <li key={item.id}>{item.label}</li>
+                        ))}
+                    </ul>
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => setPendingDelete(null)}>{t('db-constructor.cancel-delete')}</Button>
+                        <Button type="button" variant="destructive" onClick={() => { void confirmDelete() }}>{t('db-constructor.confirm-delete')}</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </div>
     )
+}
+
+function DirectoryOptions({
+    organizationId,
+    columnKey,
+    directoryId,
+    onOptions,
+}: {
+    organizationId: number
+    columnKey: string
+    directoryId: string
+    onOptions: (update: (current: Record<string, ColumnConfig['optionItems']>) => Record<string, ColumnConfig['optionItems']>) => void
+}) {
+    const query = useGetDirectoryQuery({ organizationId, directoryId })
+    useEffect(() => {
+        const detail = query.data
+        if (detail) {
+            onOptions((current) => ({
+                ...current,
+                [columnKey]: detail.records.map((record) => ({
+                    value: directoryRef(record.id),
+                    label: record.label,
+                    archived: record.archived,
+                })),
+            }))
+        } else if (query.isError) {
+            onOptions((current) => ({ ...current, [columnKey]: [] }))
+        }
+    }, [columnKey, onOptions, query.data, query.isError])
+    return null
+}
+
+function RecordOptions({
+    organizationId,
+    columnKey,
+    nodeIds,
+    tabId,
+    onOptions,
+}: {
+    organizationId: number
+    columnKey: string
+    nodeIds: number[]
+    tabId?: number | null
+    onOptions: (update: (current: Record<string, ColumnConfig['optionItems']>) => Record<string, ColumnConfig['optionItems']>) => void
+}) {
+    const [parts, setParts] = useState<Record<number, NonNullable<ColumnConfig['optionItems']>>>({})
+    const signature = nodeIds.join(',')
+    useEffect(() => {
+        const ids = signature.length === 0 ? [] : signature.split(',').map(Number)
+        const merged = ids.flatMap((id) => parts[id] ?? [])
+        onOptions((current) => ({ ...current, [columnKey]: merged }))
+    }, [columnKey, onOptions, parts, signature])
+    return (
+        <>
+            {nodeIds.map((nodeId) => (
+                <RecordOptionsPart
+                    key={nodeId}
+                    organizationId={organizationId}
+                    nodeId={nodeId}
+                    tabId={tabId}
+                    onPart={(items) => setParts((current) => ({ ...current, [nodeId]: items }))}
+                />
+            ))}
+        </>
+    )
+}
+
+function RecordOptionsPart({
+    organizationId,
+    nodeId,
+    tabId,
+    onPart,
+}: {
+    organizationId: number
+    nodeId: number
+    tabId?: number | null
+    onPart: (items: NonNullable<ColumnConfig['optionItems']>) => void
+}) {
+    const query = useListConstructorRecordOptionsQuery({ organizationId, nodeId, tabId })
+    const onPartRef = useRef(onPart)
+    useEffect(() => {
+        onPartRef.current = onPart
+    }, [onPart])
+    useEffect(() => {
+        if (!query.data) return
+        onPartRef.current(query.data.map((record) => ({
+            value: `@record:${record.id}`,
+            label: record.label,
+            fieldValues: record.values,
+        })))
+    }, [query.data])
+    return null
 }
 
 export default ConstructorTableWrapper;

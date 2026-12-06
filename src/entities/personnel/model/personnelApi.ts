@@ -6,9 +6,15 @@ import type {
   DirectoryField,
   DirectoryPermissions,
   DirectorySource,
+  PersonnelAccessRule,
+  PersonnelBlock,
   PersonnelConfig,
   PersonnelField,
+  PersonnelFieldConstraints,
+  PersonnelFieldOrigin,
   PersonnelPermissions,
+  PersonnelRepeatRow,
+  PersonnelSectionView,
   PersonnelTab,
   PersonnelValue,
   ReferenceOption,
@@ -30,6 +36,13 @@ export type PersonnelConfigResponse = {
   config?: PersonnelConfig
   options?: Record<string, DirectoryOptions>
   permissions?: PersonnelPermissions
+  accessRoles?: {
+    id: string
+    displayName: string
+    personnel?: { read: boolean; create: boolean; update: boolean; archive: boolean }
+  }[]
+  occupiedFieldIds?: string[]
+  viewer?: { roleIds: string[]; superadmin: boolean }
 }
 
 export type EmployeeCard = {
@@ -44,8 +57,10 @@ export type EmployeeCard = {
   account: { id: number; email: string; name: string } | null
   roles: { id: string; displayName: string; assignmentId: string }[] | null
   values: Record<string, PersonnelValue>
+  rows?: PersonnelRepeatRow[]
   references: Record<string, ReferenceOption>
   permissions: PersonnelPermissions
+  editableFieldIds?: string[]
 }
 
 export type EmployeeListSummary = {
@@ -124,9 +139,16 @@ export type DirectoryDetailResponse = {
 export type ConfigWrite = {
   organizationId: number
   expectedRevision: number
-  tabs: Pick<PersonnelTab, 'id' | 'label' | 'order'>[]
-  fields: Pick<PersonnelField, 'id' | 'label' | 'tabId' | 'group' | 'type' | 'directoryKey' | 'required' | 'visible' | 'archived' | 'order'>[]
+  tabs: Array<Pick<PersonnelTab, 'id' | 'label' | 'order'> & Partial<Pick<PersonnelTab, 'visible' | 'archived' | 'access' | 'builtinKey'>>>
+  blocks?: Array<Pick<PersonnelBlock, 'id' | 'tabId' | 'label' | 'kind' | 'order' | 'visible' | 'archived'> & { access?: PersonnelAccessRule }>
+  fields: Array<Pick<PersonnelField, 'id' | 'label' | 'tabId' | 'group' | 'type' | 'directoryKey' | 'required' | 'visible' | 'archived' | 'order'> & {
+    blockId?: string | null
+    constraints?: PersonnelFieldConstraints | null
+    access?: PersonnelAccessRule
+    origin?: PersonnelFieldOrigin
+  }>
   columns: string[]
+  sectionViews?: Array<Pick<PersonnelSectionView, 'id' | 'label' | 'order' | 'visible'>>
 }
 
 export const CORPORATE_OVERVIEW_TAG = { type: 'Personnel' as const, id: 'overview' }
@@ -246,11 +268,19 @@ export const personnelApi = platformApi.injectEndpoints({
     }),
     getPersonnelConfig: build.query<PersonnelConfigResponse, { organizationId: number }>({
       query: ({ organizationId }) => `personnel/config/?organization=${organizationId}`,
-      providesTags: [{ type: 'Personnel', id: 'config' }],
+      providesTags: (_result, _error, arg) => [
+        { type: 'Personnel', id: 'config' },
+        { type: 'Personnel', id: `config-${arg.organizationId}` },
+      ],
     }),
     updatePersonnelConfig: build.mutation<PersonnelConfigResponse, ConfigWrite>({
       query: (body) => ({ url: 'personnel/config/', method: 'PUT', body }),
-      invalidatesTags: [{ type: 'Personnel', id: 'config' }, { type: 'Personnel', id: 'list' }],
+      invalidatesTags: (_result, _error, arg) => [
+        { type: 'Personnel', id: 'config' },
+        { type: 'Personnel', id: `config-${arg.organizationId}` },
+        { type: 'Personnel', id: 'list' },
+        { type: 'Personnel', id: `list-${arg.organizationId}` },
+      ],
     }),
     getEmployees: build.query<EmployeeListResponse, { organizationId: number; archived: boolean; q: string }>({
       query: ({ organizationId, archived, q }) => {
@@ -258,17 +288,24 @@ export const personnelApi = platformApi.injectEndpoints({
         if (q.trim()) params.set('q', q.trim())
         return `personnel/employees/?${params.toString()}`
       },
-      providesTags: [{ type: 'Personnel', id: 'list' }],
+      providesTags: (_result, _error, arg) => [
+        { type: 'Personnel', id: 'list' },
+        { type: 'Personnel', id: `list-${arg.organizationId}` },
+      ],
     }),
     getEmployee: build.query<{ employee: EmployeeCard; config: PersonnelConfig; options: Record<string, DirectoryOptions> }, { organizationId: number; employeeId: string }>({
       query: ({ organizationId, employeeId }) => `personnel/employees/${employeeId}/?organization=${organizationId}`,
-      providesTags: (_result, _error, arg) => [{ type: 'Personnel', id: arg.employeeId }],
+      providesTags: (_result, _error, arg) => [
+        { type: 'Personnel', id: arg.employeeId },
+        { type: 'Personnel', id: 'config' },
+        { type: 'Personnel', id: `config-${arg.organizationId}` },
+      ],
     }),
-    createEmployee: build.mutation<{ employee: EmployeeCard }, { organizationId: number; values: Record<string, PersonnelValue> }>({
+    createEmployee: build.mutation<{ employee: EmployeeCard }, { organizationId: number; values: Record<string, PersonnelValue>; rows?: PersonnelRepeatRow[] }>({
       query: (body) => ({ url: 'personnel/employees/', method: 'POST', body }),
       invalidatesTags: [{ type: 'Personnel', id: 'list' }, CORPORATE_OVERVIEW_TAG],
     }),
-    updateEmployee: build.mutation<{ employee: EmployeeCard }, { employeeId: string; organizationId: number; expectedRevision: number; values: Record<string, PersonnelValue> }>({
+    updateEmployee: build.mutation<{ employee: EmployeeCard }, { employeeId: string; organizationId: number; expectedRevision: number; values: Record<string, PersonnelValue>; rows?: PersonnelRepeatRow[] }>({
       query: ({ employeeId, ...body }) => ({ url: `personnel/employees/${employeeId}/`, method: 'PUT', body }),
       invalidatesTags: (_result, _error, arg) => [{ type: 'Personnel', id: arg.employeeId }, { type: 'Personnel', id: 'list' }, CORPORATE_OVERVIEW_TAG],
     }),

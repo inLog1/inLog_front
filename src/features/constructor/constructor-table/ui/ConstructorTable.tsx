@@ -2,6 +2,7 @@ import { format } from 'date-fns'
 import { enUS, ru } from 'date-fns/locale'
 import {
   AlertCircle,
+  BookOpen,
   Calendar,
   Edit,
   File,
@@ -17,7 +18,9 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import type { AdminPanelGroup, AdminPanelRowRequest } from '../../../../entities/admin/model/types'
+import { isDecimalText, isIntegerText } from '../../../../entities/admin/model/constructor-refs'
 import { DATE_VIEW_FORMAT } from '../../../../shared/config/constants'
 import { errorsHandler } from '../../../../shared/lib/errors-handler'
 import { cn, formatFileName } from '../../../../shared/lib/utils'
@@ -79,6 +82,7 @@ export interface ColumnFormData {
   titleRu: string
   inputType: AdminPanelGroup['type']
   dropdownOptions?: string[]
+  directoryId?: string | null
 }
 
 export interface FileData {
@@ -113,6 +117,15 @@ interface Props {
     rowUpdate?: boolean
     rowDelete?: boolean
   }
+  organizationId?: number | null
+  directoryHref?: (directoryId: string) => string
+}
+
+function columnOptionsKey(column: ColumnConfig): string {
+  if (column.optionItems == null) return 'pending'
+  return column.optionItems
+    .map((item) => `${item.value}\u0000${item.label}\u0000${item.archived ? 1 : 0}`)
+    .join('\u0001')
 }
 
 const ConstructorTable = (props: Props) => {
@@ -127,6 +140,8 @@ const ConstructorTable = (props: Props) => {
     onEditRow,
     onDeleteRow,
     permissions,
+    organizationId = null,
+    directoryHref,
   } = props
   const columnCreate = permissions?.columnCreate !== false
   const columnUpdate = permissions?.columnUpdate !== false
@@ -166,6 +181,8 @@ const ConstructorTable = (props: Props) => {
     switch (inputType) {
       case 'integer':
         return 0
+      case 'decimal':
+        return ''
       case 'date':
       case 'file':
       case 'dropdown':
@@ -181,16 +198,20 @@ const ConstructorTable = (props: Props) => {
     const oldColumnsMap = new Map(columns.map(col => [col.key, col]))
     const newColumnsMap = new Map(initialColumns.map(col => [col.key, col]))
 
-    const columnsChanged =
+    const structureChanged =
       initialColumns.length !== columns.length ||
       initialColumns.some(col => !oldColumnsMap.has(col.key)) ||
       columns.some(col => !newColumnsMap.has(col.key))
+    const optionsChanged = initialColumns.some((col) => {
+      const previous = oldColumnsMap.get(col.key)
+      return previous != null && columnOptionsKey(previous) !== columnOptionsKey(col)
+    })
 
-    if (!columnsChanged) return
+    if (!structureChanged && !optionsChanged) return
 
     setColumns(initialColumns)
 
-    if (rows.length > 0) {
+    if (structureChanged && rows.length > 0) {
       const updatedData = rows.map(row => {
         const newRow = { ...row }
 
@@ -254,7 +275,7 @@ const ConstructorTable = (props: Props) => {
   }
 
   const deleteRow = async(key: string) => {
-    let targetId = rows.find((item) => item.key === key)?.key
+    const targetId = rows.find((item) => item.key === key)?.key
 
     if (targetId) {
     await onDeleteRow?.(targetId).then(() => {
@@ -305,13 +326,16 @@ const ConstructorTable = (props: Props) => {
 
   const validateEditValue = (column: ColumnConfig, value: any): string => {
     if (value == null || value === '') {
+      // File and list/relation cells may be empty. Subsample and exclusion rules are enforced on save.
+      if (column.inputType === 'file' || column.inputType === 'dropdown' || column.optionItems) return ''
       return t('validation.required')
     }
 
-    if (column.inputType === 'integer') {
-      if (value !== '' && isNaN(Number(value))) {
-        return t('validation.invalid-number')
-      }
+    if (column.inputType === 'integer' && !isIntegerText(String(value))) {
+      return t('validation.invalid-number')
+    }
+    if (column.inputType === 'decimal' && !isDecimalText(String(value))) {
+      return t('validation.invalid-number')
     }
     return ''
   }
@@ -341,6 +365,7 @@ const ConstructorTable = (props: Props) => {
         },
         inputType: formData.inputType,
         dropdownOptions: formData.dropdownOptions,
+        directoryId: formData.directoryId,
       }
 
       const updatedColumns = columns.map(col =>
@@ -353,6 +378,7 @@ const ConstructorTable = (props: Props) => {
       } catch {
         setColumns(columns)
         setRows(rows)
+        throw new Error('column-save-failed')
       }
     } else {
       const newColumn: ColumnConfig = {
@@ -364,6 +390,7 @@ const ConstructorTable = (props: Props) => {
         inputType: formData.inputType,
         width: 150,
         dropdownOptions: formData.dropdownOptions,
+        directoryId: formData.directoryId,
       }
 
       const updatedColumns = [...columns, newColumn]
@@ -382,6 +409,7 @@ const ConstructorTable = (props: Props) => {
       } catch {
         setColumns(columns)
         setRows(rows)
+        throw new Error('column-save-failed')
       }
     }
   }
@@ -452,7 +480,6 @@ const ConstructorTable = (props: Props) => {
       setEditErrors({})
     } catch (error) {
       errorsHandler(error, t)
-      setRows(rows.slice(0, -1))
     }
   }
 
@@ -506,6 +533,7 @@ const ConstructorTable = (props: Props) => {
 
     switch (column.inputType) {
       case 'integer':
+      case 'decimal':
         return (
           <div className="space-y-1 min-w-[150px]">
             <Input
@@ -590,21 +618,31 @@ const ConstructorTable = (props: Props) => {
             )}
           </div>
         )
-      case 'dropdown':
-        const options: { label: string, value: string }[] = (column.dropdownOptions || []).map((option) => ({ label: option, value: option }))
+      case 'dropdown': {
+        const options = column.optionItems ?? (column.directoryId ? [] : (column.dropdownOptions || []).map((option) => ({
+          label: option,
+          value: option,
+          archived: false,
+        })))
+        if (column.directoryId && column.optionItems == null) {
+          return <p className="text-xs text-muted-foreground">{t('fields.select-option')}</p>
+        }
+        if (column.directoryId && options.length === 0) {
+          return <p className="text-xs text-muted-foreground">{t('db-constructor.no-directory-access')}</p>
+        }
         return (
           <div className="space-y-1 min-w-[150px]">
             <Select
               value={value || ''}
-              onValueChange={(value: string) => updateEditValue(column.key, value)}
+              onValueChange={(next: string) => updateEditValue(column.key, next)}
             >
               <SelectTrigger>
                 <SelectValue placeholder={t('fields.select-option')} />
               </SelectTrigger>
               <SelectContent>
-                {options.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
+                {options.filter((option) => !option.archived || option.value === value).map((option) => (
+                  <SelectItem key={option.value} value={option.value} disabled={option.archived && option.value !== value}>
+                    {option.label}{option.archived ? ` (${t('db-constructor.archived')})` : ''}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -618,7 +656,32 @@ const ConstructorTable = (props: Props) => {
             )}
           </div>
         )
+      }
       default:
+        if (column.optionItems && column.optionItems.length > 0) {
+          const sourceValue = column.relationMatchSourceKey ? String(record[column.relationMatchSourceKey] ?? '') : ''
+          const matchKeys = column.relationMatchTargetKeys?.length
+            ? column.relationMatchTargetKeys
+            : column.relationMatchTargetKey ? [column.relationMatchTargetKey] : []
+          const relatedOptions = column.optionItems.filter((option) => {
+            if (matchKeys.length === 0 || !sourceValue) return true
+            return matchKeys.some((key) => option.fieldValues?.[key] === sourceValue) || option.value === value
+          })
+          return (
+            <Select value={value || ''} onValueChange={(next: string) => updateEditValue(column.key, next)}>
+              <SelectTrigger>
+                <SelectValue placeholder={t('fields.select-option')} />
+              </SelectTrigger>
+              <SelectContent>
+                {relatedOptions.filter((option) => !option.archived || option.value === value).map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}{option.archived ? ` (${t('db-constructor.archived')})` : ''}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )
+        }
         return (
           <div className="space-y-1 min-w-[150px]">
             <Input
@@ -649,11 +712,15 @@ const ConstructorTable = (props: Props) => {
       case 'date':
         return <span className="text-sm truncate min-w-[150px]">{formatDate(value)}</span>
       case 'integer':
+      case 'decimal':
         return <span className="text-sm truncate min-w-[150px]">{value}</span>
-      case 'dropdown':
+      case 'dropdown': {
+        const option = column.optionItems?.find((item) => item.value === String(value))
+        const label = option?.label ?? (column.dropdownOptions?.includes(String(value)) ? String(value) : String(value))
         return <span className="text-sm truncate min-w-[150px]">
-          {value}
+          {label}{option?.archived ? ` (${t('db-constructor.archived')})` : ''}
         </span>
+      }
       case 'file':
         return (
           <div className="flex items-center gap-2 min-w-[150px]">
@@ -675,12 +742,14 @@ const ConstructorTable = (props: Props) => {
             )}
           </div>
         )
-      default:
+      default: {
+        const option = column.optionItems?.find((item) => item.value === String(value))
         return (
           <div className="whitespace-pre-wrap break-words min-w-[150px]">
-            {value}
+            {option?.label ?? value}{option?.archived ? ` (${t('db-constructor.archived')})` : ''}
           </div>
         )
+      }
     }
   }
 
@@ -703,6 +772,16 @@ const ConstructorTable = (props: Props) => {
                       <span className="font-medium text-sm">
                         {column.title[currentLang]}
                       </span>
+                      {column.inputType === 'dropdown' && column.directoryId && directoryHref && (
+                        <Link
+                          to={directoryHref(column.directoryId)}
+                          className="text-muted-foreground hover:text-foreground"
+                          title={t('db-constructor.open-directory')}
+                          aria-label={t('db-constructor.open-directory')}
+                        >
+                          <BookOpen className="h-3.5 w-3.5" />
+                        </Link>
+                      )}
                       <div className="flex items-center text-muted-foreground/60 ml-1">
                         {getTypeIcon(column.inputType, "h-3 w-3")}
                       </div>
@@ -823,6 +902,7 @@ const ConstructorTable = (props: Props) => {
         onSubmit={handleColumnSubmit}
         initialData={selectedColumn}
         isEditing={isEditingColumn}
+        organizationId={organizationId}
       />
 
       <AlertDialog open={isDeleteAlertOpen} onOpenChange={setIsDeleteAlertOpen}>

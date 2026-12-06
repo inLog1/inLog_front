@@ -1,4 +1,6 @@
 import { can } from '../../../entities/access/model/grants'
+import { isDecimalText, parseDirectoryRef, parseRecordRef, dependentRecordIds, deletionToken } from '../../../entities/admin/model/constructor-refs'
+import { ruleMatchesDirectoryValue } from '../../../entities/admin/model/constructor-rule-keys'
 import { principal, toSnapshot, type FlowResult } from '../auth/flow'
 import type {
   ConstructorFieldType,
@@ -9,7 +11,7 @@ import type {
   MockState,
 } from '../db/types'
 
-const FIELD_TYPES: readonly ConstructorFieldType[] = ['string', 'integer', 'date', 'file', 'dropdown']
+const FIELD_TYPES: readonly ConstructorFieldType[] = ['string', 'integer', 'decimal', 'date', 'file', 'dropdown']
 
 const DEPENDENT_DETAIL = 'Linked nodes, tabs, fields, or records still exist. Remove them first. Nothing was deleted.'
 const TYPE_DETAIL = 'This field already has saved values. The type was not changed, and the values were kept.'
@@ -119,6 +121,18 @@ function fieldDto(field: MockConstructorField) {
     structure_element: field.tabId ?? 0,
     type: field.type,
     dropdown_choices: field.dropdownChoices,
+    directory_id: field.directoryId ?? null,
+    relation_target_id: field.relationTargetNodeId ?? null,
+    relation_target_ids: field.relationTargetNodeIds?.length
+      ? field.relationTargetNodeIds
+      : field.relationTargetNodeId != null ? [field.relationTargetNodeId] : [],
+    relation_target_tab_id: field.relationTargetTabId ?? null,
+    system_relation: field.systemRelation === true,
+    relation_match_source_field_id: field.relationMatchSourceFieldId ?? null,
+    relation_match_target_field_id: field.relationMatchTargetFieldId ?? null,
+    relation_match_target_field_ids: field.relationMatchTargetFieldIds?.length
+      ? field.relationMatchTargetFieldIds
+      : field.relationMatchTargetFieldId != null ? [field.relationMatchTargetFieldId] : [],
     parent_node: field.nodeId,
     parent_tab: field.tabId ?? undefined,
   }
@@ -131,6 +145,7 @@ function tabDto(state: MockState, tab: MockConstructorTab) {
     name_en: tab.nameEn,
     name_ru: tab.nameRu,
     related_structure_elements: tab.relatedTabIds,
+    report_tab_mode: tab.reportTabMode ?? 'paths',
     structure_element_fields: state.constructorFields
       .filter((field) => field.tabId === tab.id && field.organizationId === tab.organizationId)
       .map(fieldDto),
@@ -145,6 +160,10 @@ function nodeDto(state: MockState, node: MockConstructorNode) {
     organization: node.organizationId,
     parent: node.parentId ?? 0,
     related_groups: node.relatedNodeIds,
+    ...(node.reportMode ? { report_tab_mode: node.reportMode } : {}),
+    structure_element_fields: state.constructorFields
+      .filter((field) => field.nodeId === node.id && field.organizationId === node.organizationId && field.tabId == null)
+      .map(fieldDto),
     pre_made_structure_elements: state.constructorTabs
       .filter((tab) => tab.nodeId === node.id && tab.organizationId === node.organizationId)
       .map((tab) => tabDto(state, tab)),
@@ -260,12 +279,19 @@ export function updateNode(
     if (!checked) return problem(state, 400, 'invalid_relation', RELATION_DETAIL)
     related = checked
   }
+  let reportMode = current.reportMode
+  if (body.report_tab_mode === 'paths' || body.report_tab_mode === 'columns') {
+    reportMode = body.report_tab_mode
+  } else if ('report_tab_mode' in body && body.report_tab_mode != null) {
+    return problem(state, 400, 'invalid_report_mode', 'Choose paths or columns for the node report layout. Nothing was saved.')
+  }
   const node: MockConstructorNode = {
     ...current,
     nameEn: names.nameEn,
     nameRu: names.nameRu,
     parentId,
     relatedNodeIds: related,
+    reportMode,
   }
   const next: MockState = {
     ...state,
@@ -318,6 +344,7 @@ export function createTab(state: MockState, token: string | null, organizationId
     nameEn: names.nameEn,
     nameRu: names.nameRu,
     relatedTabIds: related,
+    reportTabMode: body.report_tab_mode === 'columns' ? 'columns' : 'paths',
   }
   const next: MockState = { ...state, constructorTabs: [...state.constructorTabs, tab] }
   return done(next, 201, tabDto(next, tab))
@@ -333,7 +360,7 @@ export function updateTabs(state: MockState, token: string | null, organizationI
   const source = Array.isArray(body.structure_elements) && body.structure_elements.length > 0
     ? body.structure_elements
     : [body]
-  const patches: Array<{ id: number; nameEn: string; nameRu: string; related: number[] | null }> = []
+  const patches: Array<{ id: number; nameEn: string; nameRu: string; related: number[] | null; mode: 'paths' | 'columns' | null }> = []
   for (const item of source) {
     if (!item || typeof item !== 'object') return problem(state, 400, 'invalid_relation', RELATION_DETAIL)
     const record = item as Record<string, unknown>
@@ -354,7 +381,13 @@ export function updateTabs(state: MockState, token: string | null, organizationI
       }
       related = parsed
     }
-    patches.push({ id: tab.id, nameEn: names.nameEn, nameRu: names.nameRu, related })
+    patches.push({
+      id: tab.id,
+      nameEn: names.nameEn,
+      nameRu: names.nameRu,
+      related,
+      mode: record.report_tab_mode === 'columns' || record.report_tab_mode === 'paths' ? record.report_tab_mode : null,
+    })
   }
   if (!patches.some((patch) => patch.id === targetId)) {
     return problem(state, 400, 'invalid_relation', RELATION_DETAIL)
@@ -369,6 +402,7 @@ export function updateTabs(state: MockState, token: string | null, organizationI
         nameEn: patch.nameEn,
         nameRu: patch.nameRu,
         relatedTabIds: patch.related ?? tab.relatedTabIds,
+        reportTabMode: patch.mode ?? tab.reportTabMode,
       }
     }),
   }
@@ -454,6 +488,40 @@ function duplicateLabel(fields: MockConstructorField[], nameEn: string, nameRu: 
   })
 }
 
+function constructorDirectory(state: MockState, organizationId: number, directoryId: string) {
+  const definition = state.directoryDefinitions.find((item) => item.id === directoryId && item.organizationId === organizationId)
+  if (!definition || definition.archived) return null
+  if (!(definition.sections ?? []).includes('constructor')) return null
+  return definition
+}
+
+function relationBinding(
+  state: MockState,
+  organizationId: number,
+  body: Record<string, unknown>,
+): { nodeId: number | null; tabId: number | null } | FlowResult {
+  const nodeRaw = body.relation_target_id
+  const tabRaw = body.relation_target_tab_id
+  const nodeId = nodeRaw == null || nodeRaw === '' || nodeRaw === 0 ? null : positive(nodeRaw)
+  const tabId = tabRaw == null || tabRaw === '' || tabRaw === 0 ? null : positive(tabRaw)
+  if ((nodeRaw != null && nodeRaw !== '' && nodeRaw !== 0 && nodeId == null) || (tabRaw != null && tabRaw !== '' && tabRaw !== 0 && tabId == null)) {
+    return problem(state, 400, 'invalid_relation', RELATION_DETAIL)
+  }
+  if (nodeId != null && !nodeIn(state, organizationId, nodeId)) return problem(state, 400, 'invalid_relation', RELATION_DETAIL)
+  if (tabId != null) {
+    const tab = tabIn(state, organizationId, tabId)
+    if (!tab || (nodeId != null && tab.nodeId !== nodeId)) return problem(state, 400, 'invalid_relation', RELATION_DETAIL)
+  }
+  return { nodeId, tabId }
+}
+
+function matchFieldId(state: MockState, organizationId: number, value: unknown): number | null | FlowResult {
+  if (value == null || value === '' || value === 0) return null
+  const id = positive(value)
+  if (id == null || !fieldIn(state, organizationId, id)) return problem(state, 400, 'invalid_relation', RELATION_DETAIL)
+  return id
+}
+
 export function createField(state: MockState, token: string | null, organizationId: number, body: Record<string, unknown>): FlowResult {
   const access = gate(state, token, organizationId, 'constructor.schema', 'create')
   if (!access.ok) return access.result
@@ -465,10 +533,24 @@ export function createField(state: MockState, token: string | null, organization
     return problem(state, 400, 'invalid_type', 'The field type is not supported. Nothing was saved.')
   }
   const type = body.type as ConstructorFieldType
-  const choices = type === 'dropdown' ? choicesOf(body.dropdown_choices) : []
-  if (type === 'dropdown' && (!choices || choices.length === 0)) {
-    return problem(state, 400, 'invalid_type', 'A dropdown needs at least one choice. Nothing was saved.')
+  const directoryRaw = body.directory_id
+  const directoryId = typeof directoryRaw === 'string' && directoryRaw.trim() !== '' ? directoryRaw.trim() : null
+  if (directoryRaw != null && directoryRaw !== '' && directoryId == null) {
+    return problem(state, 400, 'invalid_relation', RELATION_DETAIL)
   }
+  if (directoryId && !constructorDirectory(state, organizationId, directoryId)) {
+    return problem(state, 400, 'invalid_relation', 'The directory is not an available constructor directory. Nothing was saved.')
+  }
+  const choices = type === 'dropdown' && !directoryId ? choicesOf(body.dropdown_choices) : []
+  if (type === 'dropdown' && !directoryId && (!choices || choices.length === 0)) {
+    return problem(state, 400, 'invalid_type', 'A dropdown needs a constructor directory or at least one choice. Nothing was saved.')
+  }
+  const relation = relationBinding(state, organizationId, body)
+  if ('status' in relation) return relation
+  const sourceMatch = matchFieldId(state, organizationId, body.relation_match_source_field_id)
+  if (sourceMatch && typeof sourceMatch === 'object') return sourceMatch
+  const targetMatch = matchFieldId(state, organizationId, body.relation_match_target_field_id)
+  if (targetMatch && typeof targetMatch === 'object') return targetMatch
   const place = placement(state, organizationId, body)
   if ('status' in place) return place
   const scope = state.constructorFields.filter((field) => field.nodeId === place.nodeId && field.tabId === place.tabId)
@@ -484,6 +566,12 @@ export function createField(state: MockState, token: string | null, organization
     nameRu: names.nameRu,
     type,
     dropdownChoices: choices ?? [],
+    directoryId,
+    relationTargetNodeId: relation.nodeId,
+    relationTargetTabId: relation.tabId,
+    systemRelation: false,
+    relationMatchSourceFieldId: typeof sourceMatch === 'number' ? sourceMatch : null,
+    relationMatchTargetFieldId: typeof targetMatch === 'number' ? targetMatch : null,
   }
   const next: MockState = { ...state, constructorFields: [...state.constructorFields, field] }
   return done(next, 201, fieldDto(field))
@@ -510,11 +598,34 @@ export function updateField(
   const type = body.type as ConstructorFieldType
   const used = fieldHasValues(state, current.id)
   if (used && type !== current.type) return problem(state, 409, 'type_change_blocked', TYPE_DETAIL)
+  const directoryRaw = 'directory_id' in body ? body.directory_id : current.directoryId ?? null
+  const directoryId = directoryRaw == null || directoryRaw === '' ? null : typeof directoryRaw === 'string' ? directoryRaw : null
+  if (directoryRaw != null && directoryRaw !== '' && directoryId == null) {
+    return problem(state, 400, 'invalid_relation', RELATION_DETAIL)
+  }
+  if (directoryId && !constructorDirectory(state, organizationId, directoryId)) {
+    return problem(state, 400, 'invalid_relation', 'The directory is not an available constructor directory. Nothing was saved.')
+  }
+  const relation = 'relation_target_id' in body || 'relation_target_tab_id' in body
+    ? relationBinding(state, organizationId, body)
+    : { nodeId: current.relationTargetNodeId ?? null, tabId: current.relationTargetTabId ?? null }
+  if ('status' in relation) return relation
+  if (current.systemRelation && (
+    type !== current.type
+    || directoryId !== (current.directoryId ?? null)
+    || relation.nodeId !== (current.relationTargetNodeId ?? null)
+    || relation.tabId !== (current.relationTargetTabId ?? null)
+  )) {
+    return problem(state, 409, 'system_field', 'This relation field is maintained by the structure. Its source was not changed.')
+  }
+  if (used && (directoryId !== (current.directoryId ?? null) || relation.nodeId !== (current.relationTargetNodeId ?? null))) {
+    return problem(state, 409, 'source_change_blocked', 'Saved values still use the current list or relation. The source was not changed.')
+  }
   let choices = current.dropdownChoices
-  if (type === 'dropdown') {
+  if (type === 'dropdown' && !directoryId) {
     const parsed = choicesOf(body.dropdown_choices ?? current.dropdownChoices)
     if (!parsed || parsed.length === 0) {
-      return problem(state, 400, 'invalid_type', 'A dropdown needs at least one choice. Nothing was saved.')
+      return problem(state, 400, 'invalid_type', 'A dropdown needs a constructor directory or at least one choice. Nothing was saved.')
     }
     if (used) {
       const removed = current.dropdownChoices.filter((choice) => !parsed.includes(choice))
@@ -524,7 +635,7 @@ export function updateField(
       if (blocked) return problem(state, 409, 'choice_in_use', CHOICE_DETAIL)
     }
     choices = parsed
-  } else {
+  } else if (type !== 'dropdown') {
     choices = []
   }
   let nodeId = current.nodeId
@@ -551,7 +662,10 @@ export function updateField(
     nameEn: names.nameEn,
     nameRu: names.nameRu,
     type,
-    dropdownChoices: choices,
+    dropdownChoices: directoryId ? current.dropdownChoices : choices,
+    directoryId,
+    relationTargetNodeId: relation.nodeId,
+    relationTargetTabId: relation.tabId,
   }
   const next: MockState = {
     ...state,
@@ -565,6 +679,9 @@ export function deleteField(state: MockState, token: string | null, organization
   if (!access.ok) return access.result
   const field = fieldIn(state, organizationId, fieldId)
   if (!field) return done(state, 404, { code: 'not_found' })
+  if (field.systemRelation) {
+    return problem(state, 409, 'system_field', 'This relation field is maintained by the structure. It was not deleted.')
+  }
   if (fieldHasValues(state, field.id)) return problem(state, 409, 'has_dependents', DEPENDENT_DETAIL)
   return done({
     ...state,
@@ -588,18 +705,49 @@ function resolveField(fields: MockConstructorField[], key: string): MockConstruc
   return null
 }
 
-function normalizeValue(field: MockConstructorField, entry: unknown): string | null {
+function targetNodeIds(field: MockConstructorField): number[] {
+  if (field.relationTargetNodeIds && field.relationTargetNodeIds.length > 0) return field.relationTargetNodeIds
+  return field.relationTargetNodeId != null ? [field.relationTargetNodeId] : []
+}
+
+function storedLabel(state: MockState, field: MockConstructorField | undefined, value: string): string {
+  if (!field || value === '') return ''
+  if (!field.directoryId) return value
+  const entryId = parseDirectoryRef(value)
+  if (!entryId) return value
+  const entry = state.directoryEntries.find((item) =>
+    item.id === entryId && item.directoryId === field.directoryId && item.organizationId === field.organizationId,
+  )
+  const definition = state.directoryDefinitions.find((item) => item.id === field.directoryId)
+  const title = definition?.fields.find((item) => item.key === 'title') ?? definition?.fields[0]
+  return entry && title ? entry.values[title.id] ?? '' : ''
+}
+
+function normalizeValue(
+  state: MockState,
+  field: MockConstructorField,
+  entry: unknown,
+  previous: string | null,
+  selfId: number | null,
+): string | null {
   if (!entry || typeof entry !== 'object') return null
   const record = entry as { type?: unknown; value?: unknown }
   if (typeof record.type === 'string' && record.type !== field.type) {
     const dropdownAlias = field.type === 'dropdown' && record.type === 'string'
-    if (!dropdownAlias) return null
+    const relationAlias = field.relationTargetNodeId != null && (record.type === 'string' || record.type === 'dropdown')
+    if (!dropdownAlias && !relationAlias) return null
   }
   const raw = record.value
   if (field.type === 'integer') {
     if (typeof raw === 'number' && Number.isInteger(raw)) return String(raw)
     if (typeof raw === 'string' && /^-?\d+$/.test(raw)) return String(Number(raw))
     return null
+  }
+  if (field.type === 'decimal') {
+    if (raw == null || raw === '') return ''
+    const text = typeof raw === 'number' && Number.isFinite(raw) ? String(raw) : typeof raw === 'string' ? raw.trim() : null
+    if (text == null || !isDecimalText(text)) return null
+    return text
   }
   let value = ''
   if (typeof raw === 'string') value = raw
@@ -609,8 +757,132 @@ function normalizeValue(field: MockConstructorField, entry: unknown): string | n
   } else return null
   if (value.startsWith('blob:')) return null
   if (field.type === 'date' && value !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+  if (field.directoryId) {
+    if (value === '') return ''
+    const entryId = parseDirectoryRef(value)
+    if (!entryId) return null
+    const directoryEntry = state.directoryEntries.find((item) =>
+      item.id === entryId && item.directoryId === field.directoryId && item.organizationId === field.organizationId,
+    )
+    if (!directoryEntry) return null
+    if (directoryEntry.archived && value !== previous) return null
+    return value
+  }
+  const targets = targetNodeIds(field)
+  if (targets.length > 0) {
+    if (value === '') return ''
+    const recordId = parseRecordRef(value)
+    if (recordId == null) return null
+    const target = state.constructorRecords.find((item) => item.id === recordId && item.organizationId === field.organizationId)
+    if (!target || !targets.includes(target.nodeId)) return null
+    if (selfId != null && target.id === selfId) return null
+    if (field.relationTargetTabId != null && target.tabId !== field.relationTargetTabId) return null
+    return value
+  }
   if (field.type === 'dropdown' && value !== '' && !field.dropdownChoices.includes(value)) return null
   return value
+}
+
+function matchTargetIds(field: MockConstructorField): number[] {
+  const ids = [
+    ...(field.relationMatchTargetFieldId != null ? [field.relationMatchTargetFieldId] : []),
+    ...(field.relationMatchTargetFieldIds ?? []),
+  ]
+  return [...new Set(ids)]
+}
+
+function directoryIdentity(
+  state: MockState,
+  field: MockConstructorField | undefined,
+  value: string,
+): { label: string; semanticKey: string | null } {
+  const label = storedLabel(state, field, value)
+  if (!field?.directoryId || value === '') return { label, semanticKey: null }
+  const entryId = parseDirectoryRef(value)
+  if (!entryId) return { label, semanticKey: null }
+  const entry = state.directoryEntries.find((item) =>
+    item.id === entryId && item.directoryId === field.directoryId && item.organizationId === field.organizationId,
+  )
+  return { label, semanticKey: entry?.semanticKey ?? null }
+}
+
+function ruleHit(labels: string[] | undefined, identity: { label: string; semanticKey: string | null }): boolean {
+  return ruleMatchesDirectoryValue(labels, identity.label, identity.semanticKey)
+}
+
+function relationsMatch(
+  state: MockState,
+  fields: MockConstructorField[],
+  values: MockConstructorRecord['values'],
+  selfId: number | null,
+): boolean {
+  for (const field of fields) {
+    const selected = values.find((item) => item.fieldId === field.id)?.value ?? ''
+    const targets = matchTargetIds(field)
+    if (field.relationMatchSourceFieldId != null && targets.length > 0 && selected !== '') {
+      const source = values.find((item) => item.fieldId === field.relationMatchSourceFieldId)?.value ?? ''
+      const targetId = parseRecordRef(selected)
+      const target = targetId == null ? null : state.constructorRecords.find((item) => item.id === targetId && item.organizationId === field.organizationId)
+      const targetValue = targets
+        .map((id) => target?.values.find((item) => item.fieldId === id)?.value ?? '')
+        .find((item) => item !== '') ?? ''
+      if (source === '' || source !== targetValue) return false
+      if (field.targetLinkMustBeEmpty) {
+        const ownLink = target?.values.find((item) => item.fieldId === field.id)?.value ?? ''
+        if (ownLink !== '') return false
+      }
+    }
+    const required = directoryIdentity(
+      state,
+      fields.find((item) => item.id === field.requiredWhenFieldId),
+      values.find((item) => item.fieldId === field.requiredWhenFieldId)?.value ?? '',
+    )
+    if (ruleHit(field.requiredWhenLabels, required) && selected === '') return false
+    const forbidden = directoryIdentity(
+      state,
+      fields.find((item) => item.id === field.forbiddenWhenFieldId),
+      values.find((item) => item.fieldId === field.forbiddenWhenFieldId)?.value ?? '',
+    )
+    if (ruleHit(field.forbiddenWhenLabels, forbidden) && selected !== '') return false
+    if (field.exclusiveGroup && selected !== '') {
+      const selectedId = parseRecordRef(selected)
+      const peers = state.constructorFields.filter((item) =>
+        item.organizationId === field.organizationId
+        && item.exclusiveGroup === field.exclusiveGroup
+        && item.nodeId !== field.nodeId,
+      )
+      const blocked = selectedId != null && state.constructorRecords.some((record) => {
+        if (record.organizationId !== field.organizationId || (selfId != null && record.id === selfId)) return false
+        if (!peers.some((item) => item.nodeId === record.nodeId)) return false
+        return record.values.some((value) => peers.some((item) => item.id === value.fieldId) && parseRecordRef(value.value) === selectedId)
+      })
+      if (blocked) return false
+    }
+    const uniqueRoot = directoryIdentity(
+      state,
+      fields.find((item) => item.id === field.uniqueRootFieldId),
+      values.find((item) => item.fieldId === field.uniqueRootFieldId)?.value ?? '',
+    )
+    if (field.uniqueRootFieldId != null && field.relationMatchSourceFieldId != null && ruleHit(field.uniqueRootLabels, uniqueRoot)) {
+      const anchor = values.find((item) => item.fieldId === field.relationMatchSourceFieldId)?.value ?? ''
+      if (anchor !== '') {
+        const duplicate = state.constructorRecords.some((record) => {
+          if (record.organizationId !== field.organizationId || record.nodeId !== field.nodeId) return false
+          if (selfId != null && record.id === selfId) return false
+          const otherAnchor = record.values.find((item) => item.fieldId === field.relationMatchSourceFieldId)?.value ?? ''
+          if (otherAnchor !== anchor) return false
+          const otherLabel = directoryIdentity(
+            state,
+            fields.find((item) => item.id === field.uniqueRootFieldId),
+            record.values.find((item) => item.fieldId === field.uniqueRootFieldId)?.value ?? '',
+          )
+          return ruleHit(field.uniqueRootLabels, otherLabel)
+        })
+        if (duplicate) return false
+      }
+    }
+  }
+  return true
 }
 
 function applyValues(
@@ -618,6 +890,7 @@ function applyValues(
   fields: MockConstructorField[],
   current: MockConstructorRecord['values'],
   data: unknown,
+  selfId: number | null,
 ): MockConstructorRecord['values'] | FlowResult {
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     return problem(state, 400, 'invalid_value', 'The record data is not an object. Nothing was saved.')
@@ -628,12 +901,16 @@ function applyValues(
     if (field == null || field === 'ambiguous') {
       return problem(state, 400, 'invalid_field', 'A value does not match a field of this table. Nothing was saved.')
     }
-    const value = normalizeValue(field, entry)
+    const previous = current.find((item) => item.fieldId === field.id)?.value ?? null
+    const value = normalizeValue(state, field, entry, previous, selfId)
     if (value == null) return problem(state, 400, 'invalid_value', 'A value does not match the field type. Nothing was saved.')
     const index = next.findIndex((item) => item.fieldId === field.id)
     const stored = { fieldId: field.id, value }
     if (index >= 0) next[index] = stored
     else next.push(stored)
+  }
+  if (!relationsMatch(state, fields, next, selfId)) {
+    return problem(state, 400, 'invalid_relation', 'A linked record does not satisfy the relation rules. Nothing was saved.')
   }
   return next
 }
@@ -650,7 +927,7 @@ export function createRecord(state: MockState, token: string | null, organizatio
   const place = recordPlace(state, organizationId, body)
   if ('status' in place) return place
   const fields = scopeFields(state, organizationId, place.nodeId, place.tabId)
-  const values = applyValues(state, fields, [], body.data)
+  const values = applyValues(state, fields, [], body.data, null)
   if (!Array.isArray(values)) return values
   const record: MockConstructorRecord = {
     id: nextId(state.constructorRecords.map((item) => item.id)),
@@ -681,7 +958,7 @@ export function updateRecord(
     return problem(state, 400, 'invalid_relation', RELATION_DETAIL)
   }
   const fields = scopeFields(state, organizationId, current.nodeId, current.tabId)
-  const values = applyValues(state, fields, current.values, body.data)
+  const values = applyValues(state, fields, current.values, body.data, current.id)
   if (!Array.isArray(values)) return values
   const record: MockConstructorRecord = { ...current, values }
   return done({
@@ -690,13 +967,85 @@ export function updateRecord(
   }, 200, { id: record.id })
 }
 
-export function deleteRecord(state: MockState, token: string | null, organizationId: number, recordId: number): FlowResult {
+export function deleteRecord(
+  state: MockState,
+  token: string | null,
+  organizationId: number,
+  recordId: number,
+  confirm: string | null = null,
+): FlowResult {
   const access = gate(state, token, organizationId, 'constructor.records', 'delete')
   if (!access.ok) return access.result
   const current = state.constructorRecords.find((record) => record.id === recordId && record.organizationId === organizationId)
   if (!current) return done(state, 404, { code: 'not_found' })
+  const sameOrg = state.constructorRecords.filter((record) => record.organizationId === organizationId)
+  const dependents = dependentRecordIds(sameOrg, current.id)
+  if (dependents.length > 0 && confirm !== deletionToken(dependents)) {
+    return done(state, 409, {
+      code: 'stale_dependents',
+      detail: 'The related records changed or were not confirmed. Nothing was deleted.',
+      dependents,
+      confirm: deletionToken(dependents),
+    })
+  }
+  const remove = new Set([current.id, ...dependents])
   return done({
     ...state,
-    constructorRecords: state.constructorRecords.filter((record) => record.id !== current.id),
+    constructorRecords: state.constructorRecords.filter((record) => !remove.has(record.id)),
   }, 204, null)
+}
+
+export function previewRecordDeletion(
+  state: MockState,
+  token: string | null,
+  organizationId: number,
+  recordId: number,
+): FlowResult {
+  const access = gate(state, token, organizationId, 'constructor.records', 'delete')
+  if (!access.ok) return access.result
+  const current = state.constructorRecords.find((record) => record.id === recordId && record.organizationId === organizationId)
+  if (!current) return done(state, 404, { code: 'not_found' })
+  const sameOrg = state.constructorRecords.filter((record) => record.organizationId === organizationId)
+  const dependents = dependentRecordIds(sameOrg, current.id)
+  return done(state, 200, {
+    id: current.id,
+    dependents: dependents.map((id) => ({ id, label: recordLabel(state, organizationId, id) })),
+    confirm: deletionToken(dependents),
+  })
+}
+
+function recordLabel(state: MockState, organizationId: number, recordId: number): string {
+  const record = state.constructorRecords.find((item) => item.id === recordId && item.organizationId === organizationId)
+  if (!record) return `#${recordId}`
+  const fields = state.constructorFields.filter((field) => field.organizationId === organizationId && field.nodeId === record.nodeId)
+  for (const field of fields) {
+    if (field.relationTargetNodeId != null || field.type !== 'string') continue
+    const value = record.values.find((item) => item.fieldId === field.id)?.value ?? ''
+    if (value) return value
+  }
+  return `#${recordId}`
+}
+
+export function listRecordOptions(
+  state: MockState,
+  token: string | null,
+  organizationId: number,
+  nodeId: number,
+  tabId: number | null,
+): FlowResult {
+  const access = gate(state, token, organizationId, 'constructor.records', 'read')
+  if (!access.ok) return access.result
+  if (!nodeIn(state, organizationId, nodeId)) return done(state, 404, { code: 'not_found' })
+  if (tabId != null && !tabIn(state, organizationId, tabId)) return done(state, 404, { code: 'not_found' })
+  const records = state.constructorRecords.filter((record) =>
+    record.organizationId === organizationId
+    && record.nodeId === nodeId
+    && (tabId == null || record.tabId === tabId),
+  )
+  return done(state, 200, records.map((record) => ({
+    id: record.id,
+    label: recordLabel(state, organizationId, record.id),
+    tabId: record.tabId,
+    values: Object.fromEntries(record.values.map((item) => [String(item.fieldId), item.value])),
+  })))
 }

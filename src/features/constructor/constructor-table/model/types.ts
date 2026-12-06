@@ -9,4 +9,9 @@ export interface ColumnConfig {
     inputType: AdminPanelGroup['type']
     width?: number
     dropdownOptions?: string[]
+    directoryId?: string | null
+    relationMatchSourceKey?: string
+    relationMatchTargetKey?: string
+    relationMatchTargetKeys?: string[]
+    optionItems?: Array<{ value: string; label: string; archived?: boolean; fieldValues?: Record<string, string> }>
   }

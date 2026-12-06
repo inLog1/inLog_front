@@ -11,13 +11,25 @@ import {
   deleteTab,
   listFields,
   listNodes,
+  listRecordOptions,
   listTabs,
+  previewRecordDeletion,
   readNode,
   updateField,
   updateNode,
   updateRecord,
   updateTabs,
 } from './service'
+import {
+  applyConstructorTemplate,
+  deleteConstructorTemplate,
+  initializeEmptyConstructor,
+  listConstructorTemplates,
+  saveConstructorTemplate,
+} from './templates'
+import { migrateLegacyDropdownFields } from './legacy-dropdown'
+import { can } from '../../../entities/access/model/grants'
+import { principal, toSnapshot } from '../auth/flow'
 
 function organizationIdOf(raw: string | readonly string[] | undefined): number | null {
   return positiveId(raw)
@@ -176,6 +188,92 @@ export const constructorHandlers: HttpHandler[] = [
     const organizationId = organizationIdOf(params.organizationId)
     const rowId = positiveId(params.rowId)
     if (organizationId == null || rowId == null) return json({ code: 'not_found' }, 404)
-    return commit((state) => deleteRecord(state, bearer(request), organizationId, rowId))
+    return commit((state) => deleteRecord(state, bearer(request), organizationId, rowId, new URL(request.url).searchParams.get('confirm')))
+  }),
+
+  http.get(`${MOCK_PREFIX}/organizations/:organizationId/structure-element-object/:rowId/dependents/`, async ({ request, params }) => {
+    const ready = await load('organizations/:organizationId/structure-element-object/:rowId/dependents/')
+    if (ready instanceof Response) return ready
+    const organizationId = organizationIdOf(params.organizationId)
+    const rowId = positiveId(params.rowId)
+    if (organizationId == null || rowId == null) return json({ code: 'not_found' }, 404)
+    return reply(previewRecordDeletion(ready, bearer(request), organizationId, rowId))
+  }),
+
+  http.get(`${MOCK_PREFIX}/organizations/:organizationId/structure-element-object/`, async ({ request, params }) => {
+    const ready = await load('organizations/:organizationId/structure-element-object/')
+    if (ready instanceof Response) return ready
+    const organizationId = organizationIdOf(params.organizationId)
+    if (organizationId == null) return json({ code: 'not_found' }, 404)
+    const url = new URL(request.url)
+    const group = optionalQueryId(url.searchParams.get('group'))
+    const element = optionalQueryId(url.searchParams.get('structure_element'))
+    if (group === 'invalid' || element === 'invalid' || group == null) return json({ code: 'invalid_relation' }, 400)
+    return reply(listRecordOptions(ready, bearer(request), organizationId, group, element))
+  }),
+
+  http.get(`${MOCK_PREFIX}/organizations/:organizationId/constructor-templates/`, async ({ request, params }) => {
+    const ready = await load('organizations/:organizationId/constructor-templates/')
+    if (ready instanceof Response) return ready
+    const organizationId = organizationIdOf(params.organizationId)
+    if (organizationId == null) return json({ code: 'not_found' }, 404)
+    return reply(listConstructorTemplates(ready, bearer(request), organizationId))
+  }),
+
+  http.post(`${MOCK_PREFIX}/organizations/:organizationId/constructor-templates/`, async ({ request, params }) => {
+    const ready = await load('organizations/:organizationId/constructor-templates/')
+    if (ready instanceof Response) return ready
+    const organizationId = organizationIdOf(params.organizationId)
+    if (organizationId == null) return json({ code: 'not_found' }, 404)
+    const body = await readJson(request)
+    return commit((state) => saveConstructorTemplate(state, bearer(request), organizationId, body))
+  }),
+
+  http.post(`${MOCK_PREFIX}/organizations/:organizationId/constructor-templates/:templateId/apply/`, async ({ request, params }) => {
+    const ready = await load('organizations/:organizationId/constructor-templates/:templateId/apply/')
+    if (ready instanceof Response) return ready
+    const organizationId = organizationIdOf(params.organizationId)
+    const templateId = typeof params.templateId === 'string' ? params.templateId : null
+    if (organizationId == null || !templateId) return json({ code: 'not_found' }, 404)
+    return commit((state) => applyConstructorTemplate(state, bearer(request), organizationId, templateId))
+  }),
+
+  http.delete(`${MOCK_PREFIX}/organizations/:organizationId/constructor-templates/:templateId/`, async ({ request, params }) => {
+    const ready = await load('organizations/:organizationId/constructor-templates/:templateId/')
+    if (ready instanceof Response) return ready
+    const organizationId = organizationIdOf(params.organizationId)
+    const templateId = typeof params.templateId === 'string' ? params.templateId : null
+    if (organizationId == null || !templateId) return json({ code: 'not_found' }, 404)
+    return commit((state) => deleteConstructorTemplate(state, bearer(request), organizationId, templateId))
+  }),
+
+  http.post(`${MOCK_PREFIX}/organizations/:organizationId/constructor-setup/`, async ({ request, params }) => {
+    const ready = await load('organizations/:organizationId/constructor-setup/')
+    if (ready instanceof Response) return ready
+    const organizationId = organizationIdOf(params.organizationId)
+    if (organizationId == null) return json({ code: 'not_found' }, 404)
+    return commit((state) => initializeEmptyConstructor(state, bearer(request), organizationId))
+  }),
+
+  http.post(`${MOCK_PREFIX}/organizations/:organizationId/constructor-dropdown-migration/`, async ({ request, params }) => {
+    const ready = await load('organizations/:organizationId/constructor-dropdown-migration/')
+    if (ready instanceof Response) return ready
+    const organizationId = organizationIdOf(params.organizationId)
+    if (organizationId == null) return json({ code: 'not_found' }, 404)
+    return commit((state) => {
+      const who = principal(state, bearer(request))
+      if (!who.ok) return who.result
+      const organization = state.organizations.find((item) => item.id === organizationId)
+      if (!organization || organization.corporationId !== state.corporation.id) return { state, status: 404, body: { code: 'not_found' } }
+      const scope = { type: 'organization' as const, organizationId, corporationId: organization.corporationId }
+      const snapshot = toSnapshot(state)
+      const schema = can(snapshot, who.user.id, 'constructor.schema', 'update', scope)
+      const structure = can(snapshot, who.user.id, 'directories.structure', 'update', scope)
+      const records = can(snapshot, who.user.id, 'constructor.records', 'update', scope)
+      if (!schema || !structure || !records) return { state, status: 403, body: { code: 'forbidden' } }
+      const next = migrateLegacyDropdownFields(state, organizationId)
+      const migrated = next.constructorFields.filter((field, index) => field.directoryId && field.directoryId !== state.constructorFields[index]?.directoryId).length
+      return { state: next, status: 200, body: { migrated } }
+    })
   }),
 ]

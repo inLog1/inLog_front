@@ -16,7 +16,9 @@ import {
   type DirectoryRecord,
   type EmployeeCard,
 } from '../../../entities/personnel'
-import type { PersonnelConfig, PersonnelField, PersonnelValue } from '../../../entities/personnel/model/types'
+import { previewValue } from '../../../entities/personnel/model/field-rules'
+import { fieldOnRepeatingBlock, resolvedStructure, tabIsShown } from '../../../entities/personnel/model/structure'
+import type { PersonnelConfig, PersonnelField, PersonnelRepeatRow, PersonnelValue } from '../../../entities/personnel/model/types'
 import { routes } from '../../../shared/lib/routes'
 import { useUnsavedSource } from '../../../shared/session/unsaved-work'
 import { cn } from '../../../shared/lib/utils'
@@ -131,7 +133,9 @@ function EmployeeEditor({
 }) {
   const { t } = useTranslation()
   const initial = useMemo(() => employee?.values ?? {}, [employee])
+  const initialRows = useMemo(() => employee?.rows ?? [], [employee])
   const [values, setValues] = useState<Record<string, PersonnelValue>>(initial)
+  const [rows, setRows] = useState<PersonnelRepeatRow[]>(initialRows)
   const [recordHints, setRecordHints] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
   const [formTab, setFormTab] = useState('employee')
@@ -139,9 +143,12 @@ function EmployeeEditor({
   const [createEmployee, createState] = useCreateEmployeeMutation()
   const [updateEmployee, updateState] = useUpdateEmployeeMutation()
   const [archiveEmployee, archiveState] = useArchiveEmployeeMutation()
-  const dirty = JSON.stringify(values) !== JSON.stringify(initial)
+  const dirty = JSON.stringify(values) !== JSON.stringify(initial) || JSON.stringify(rows) !== JSON.stringify(initialRows)
   useUnsavedSource(employee ? `employee:${employee.id}` : 'employee:new', dirty)
-  const tabs = [...config.tabs].sort((a, b) => a.order - b.order)
+  const structure = resolvedStructure(config)
+  const tabs = structure.blocks.length >= 0
+    ? [...config.tabs].filter((tab) => tabIsShown(tab)).sort((a, b) => a.order - b.order)
+    : []
   const [tabId, setTabId] = useState(tabs[0]?.id ?? '')
 
   const save = async () => {
@@ -153,19 +160,20 @@ function EmployeeEditor({
           employeeId: employee.id,
           organizationId,
           expectedRevision: employee.revision,
-          values: payload,
-        }).unwrap()
+        values: payload,
+        rows,
+      }).unwrap()
         onClose(employee.id)
       } else {
-        const created = await createEmployee({ organizationId, values: payload }).unwrap()
+        const created = await createEmployee({ organizationId, values: payload, rows }).unwrap()
         onClose(created.employee.id)
       }
     } catch (caught) {
       const parsed = personnelError(caught)
       const field = config.fields.find((item) => item.id === parsed.fieldId)
       if (field) {
-        setSection(field.group)
-        setFormTab(formTabFor(config, field))
+        setTabId(field.tabId)
+        setFormTab(field.tabId)
         requestAnimationFrame(() => {
           document.getElementById(`personnel-field-${field.id}`)?.scrollIntoView({ block: 'center' })
         })
@@ -174,8 +182,8 @@ function EmployeeEditor({
     }
   }
 
-  const renderFields = (tab: string, group: (typeof PERSONNEL_GROUPS)[number]) => config.fields
-    .filter((field) => field.tabId === tab && field.group === group && field.visible && !field.archived)
+  const renderFields = (tab: string, group: (typeof PERSONNEL_GROUPS)[number]) => structure.fields
+    .filter((field) => field.tabId === tab && field.group === group && field.visible && !field.archived && !fieldOnRepeatingBlock(field, structure.blocks))
     .sort((a, b) => a.order - b.order)
   const sections = PERSONNEL_GROUPS.filter((group) => (
     tabs.some((tab) => renderFields(tab.id, group).length > 0) || (group === 'work' && !hideOrganization)
@@ -238,6 +246,8 @@ function EmployeeEditor({
         recordHints={recordHints}
         saving={createState.isLoading || updateState.isLoading}
         archiving={archiveState.isLoading}
+        rows={rows}
+        onRows={setRows}
         onTab={setFormTab}
         onChange={changeValue}
         onArchive={() => void archiveEmployee({
@@ -306,13 +316,29 @@ function EmployeeEditor({
                     organizationId={organizationId}
                     options={options}
                     value={values[field.id] ?? null}
-                    disabled={!canSave || (employee?.source === 'integration' && field.sourceOwned)}
+                    disabled={!canSave || (employee?.source === 'integration' && field.sourceOwned) || (employee?.editableFieldIds != null && !employee.editableFieldIds.includes(field.id))}
                     onChange={(next) => changeValue(field, next)}
                   />
                 ))}
               </fieldset>
             )
           })}
+          {structure.blocks.filter((block) => block.tabId === tab.id && block.kind === 'repeating' && block.visible && !block.archived).map((block) => (
+            <RepeatRows
+              key={block.id}
+              blockId={block.id}
+              title={block.label}
+              fields={structure.fields.filter((field) => field.blockId === block.id && field.visible && !field.archived)}
+              rows={rows.filter((row) => row.blockId === block.id)}
+              organizationId={organizationId}
+              options={options}
+              config={config}
+              values={values}
+              canSave={canSave}
+              locked={(field) => !canSave || (employee?.editableFieldIds != null && !employee.editableFieldIds.includes(field.id))}
+              onChange={(next) => setRows([...rows.filter((row) => row.blockId !== block.id), ...next])}
+            />
+          ))}
         </div>
       ))}
       {employee ? (
@@ -360,35 +386,19 @@ function fieldSpan(field: PersonnelField, layout: 'page' | 'columns') {
 }
 
 function visiblePayload(config: PersonnelConfig, values: Record<string, PersonnelValue>) {
+  const structure = resolvedStructure(config)
   const payload: Record<string, PersonnelValue> = {}
-  for (const field of config.fields) {
-    if (!field.visible || field.archived) continue
+  for (const field of structure.fields) {
+    if (!field.visible || field.archived || fieldOnRepeatingBlock(field, structure.blocks)) continue
     payload[field.id] = values[field.id] ?? (field.type === 'checkbox' ? false : null)
   }
   return payload
-}
-
-const RELATED_TABS = ['permits', 'education', 'training', 'medical', 'methods', 'documents'] as const
-const PERSONAL_KEYS = ['last-name', 'first-name', 'patronymic', 'birth-date', 'personnel-number', 'department', 'position', 'workplace', 'office', 'start-date', 'duties']
-const CONTACT_KEYS = ['mobile-phone', 'email', 'work-phone']
-
-function formTabFor(config: PersonnelConfig, field: PersonnelField): string {
-  const system = config.tabs.find((tab) => tab.system)?.id ?? config.tabs[0]?.id
-  if (system && field.tabId !== system) return field.tabId
-  if (field.group === 'qualification' || field.group === 'tenure') return 'qualification'
-  return 'employee'
 }
 
 function storedText(config: PersonnelConfig, values: Record<string, PersonnelValue>, key: string): string {
   const field = config.fields.find((item) => item.key === key)
   const value = field ? values[field.id] : null
   return typeof value === 'string' ? value.trim() : ''
-}
-
-function orderedFields(fields: PersonnelField[], keys: readonly string[]): PersonnelField[] {
-  const known = keys.flatMap((key) => fields.filter((field) => field.key === key))
-  const rest = fields.filter((field) => !keys.includes(field.key)).sort((left, right) => left.order - right.order)
-  return [...known, ...rest]
 }
 
 function EmployeeSheet({
@@ -408,11 +418,14 @@ function EmployeeSheet({
   recordHints,
   saving,
   archiving,
+  rows,
+  onRows,
   onTab,
   onChange,
   onArchive,
   onClose,
   onSubmit,
+  previewMarks,
 }: {
   organizationId: number
   organizationName: string
@@ -430,55 +443,60 @@ function EmployeeSheet({
   recordHints: Record<string, string>
   saving: boolean
   archiving: boolean
+  rows: PersonnelRepeatRow[]
+  onRows: (rows: PersonnelRepeatRow[]) => void
   onTab: (tab: string) => void
   onChange: (field: PersonnelField, value: PersonnelValue) => void
   onArchive: () => void
   onClose: (savedId?: string) => void
   onSubmit: () => void
+  previewMarks?: Record<string, 'edit' | 'view'>
 }) {
   const { t } = useTranslation()
-  const systemTabId = config.tabs.find((tab) => tab.system)?.id ?? config.tabs[0]?.id ?? ''
-  const extraTabs = [...config.tabs].filter((tab) => tab.id !== systemTabId).sort((left, right) => left.order - right.order)
-  const tabs = [
-    { id: 'employee', label: t('personnel.form-tabs.employee') },
-    { id: 'permits', label: t('personnel.form-tabs.permits') },
-    { id: 'education', label: t('personnel.form-tabs.education') },
-    { id: 'training', label: t('personnel.form-tabs.training') },
-    { id: 'medical', label: t('personnel.form-tabs.medical') },
-    { id: 'qualification', label: t('personnel.form-tabs.qualification') },
-    { id: 'methods', label: t('personnel.form-tabs.methods') },
-    { id: 'documents', label: t('personnel.form-tabs.documents') },
-    ...extraTabs.map((tab) => ({ id: tab.id, label: tab.label })),
-  ]
-  const active = tabs.some((tab) => tab.id === formTab) ? formTab : 'employee'
+  const structure = resolvedStructure(config)
+  const tabs = [...config.tabs].filter((tab) => tabIsShown(tab)).sort((left, right) => left.order - right.order)
+  const active = tabs.some((tab) => tab.id === formTab) ? formTab : (tabs.find((tab) => tab.system)?.id ?? tabs[0]?.id ?? '')
+  const activeTab = tabs.find((tab) => tab.id === active)
   const name = [storedText(config, values, 'last-name'), storedText(config, values, 'first-name'), storedText(config, values, 'patronymic')].filter(Boolean).join(' ')
   const positionId = storedText(config, values, 'position')
   const departmentId = storedText(config, values, 'department')
   const position = options.positions?.records.find((item) => item.id === positionId)?.label ?? ''
   const department = options.departments?.records.find((item) => item.id === departmentId)?.label ?? ''
   const place = [organizationName, department].filter(Boolean).join(' / ')
-  const visibleFields = (groups: readonly PersonnelField['group'][]) => config.fields
-    .filter((field) => field.tabId === systemTabId && groups.includes(field.group) && field.visible && !field.archived)
+  const locked = (field: PersonnelField) => {
+    if (!canSave || (employee?.source === 'integration' && field.sourceOwned)) return true
+    if (!employee?.editableFieldIds) return false
+    return !employee.editableFieldIds.includes(field.id)
+  }
+  const tabBlocks = structure.blocks
+    .filter((block) => block.tabId === active && block.visible && !block.archived)
+    .sort((left, right) => left.order - right.order)
+  const looseFields = structure.fields
+    .filter((field) => field.tabId === active && !field.blockId && field.visible && !field.archived)
     .sort((left, right) => left.order - right.order)
 
   const renderFields = (fields: PersonnelField[]) => (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+    <div className="grid min-w-0 grid-cols-1 gap-4 @min-[40rem]:grid-cols-2 @min-[60rem]:grid-cols-3">
       {fields.map((field) => (
-        <div key={field.id} className="contents">
+        <div key={field.id} className={cn('min-w-0', field.type === 'textarea' || field.type === 'checkbox' ? '@min-[40rem]:col-span-2 @min-[60rem]:col-span-3' : undefined)}>
           <FieldInput
             field={field}
-            className={field.type === 'textarea' || field.type === 'checkbox' ? 'md:col-span-2 xl:col-span-3' : undefined}
             organizationId={organizationId}
             options={options}
             directory={workplaceChoices(config, options, values, field)}
             value={values[field.id] ?? null}
-            disabled={!canSave || (employee?.source === 'integration' && field.sourceOwned)}
+            disabled={locked(field)}
             onChange={(next) => onChange(field, next)}
             onCreateOption={onCreateOption}
             recordHints={recordHints}
           />
+          {previewMarks?.[field.id] ? (
+            <p className="text-xs text-muted-foreground">
+              {t(previewMarks[field.id] === 'edit' ? 'personnel.constructor.preview-editable' : 'personnel.constructor.preview-readonly')}
+            </p>
+          ) : null}
           {field.key === 'workplace' && workplaceNote ? (
-            <p className="text-xs text-amber-700 md:col-span-2 xl:col-span-3">{t('personnel.workplace-cleared')}</p>
+            <p className="text-xs text-amber-700">{t('personnel.workplace-cleared')}</p>
           ) : null}
         </div>
       ))}
@@ -486,7 +504,7 @@ function EmployeeSheet({
   )
 
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => { event.preventDefault(); onSubmit() }}>
+    <form className="@container flex min-h-0 min-w-0 flex-1 flex-col" onSubmit={(event) => { event.preventDefault(); onSubmit() }}>
       <div className="shrink-0 border-b border-border px-6 py-4">
         <div className="flex gap-4 rounded-xl border border-border bg-muted/30 p-4">
           <div className="flex h-[88px] w-[88px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-emerald-50 text-emerald-800">
@@ -518,30 +536,48 @@ function EmployeeSheet({
         ))}
       </div>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
-        {active === 'employee' ? (
-          <>
-            <FormSection title={t('personnel.groups.personal')}>
-              {renderFields(orderedFields(visibleFields(['personal', 'work']), PERSONAL_KEYS))}
+        {tabBlocks.map((block) => {
+          const fields = structure.fields
+            .filter((field) => field.blockId === block.id && field.visible && !field.archived)
+            .sort((left, right) => left.order - right.order)
+          if (block.kind === 'repeating') {
+            return (
+              <RepeatRows
+                key={block.id}
+                blockId={block.id}
+                title={block.label}
+                fields={fields}
+                rows={rows.filter((row) => row.blockId === block.id)}
+                organizationId={organizationId}
+                options={options}
+                config={config}
+                values={values}
+                canSave={canSave}
+                locked={locked}
+                onCreateOption={onCreateOption}
+                recordHints={recordHints}
+                onChange={(next) => onRows([
+                  ...rows.filter((row) => row.blockId !== block.id),
+                  ...next,
+                ])}
+              />
+            )
+          }
+          return (
+            <FormSection key={block.id} title={block.label}>
+              {renderFields(fields)}
             </FormSection>
-            <FormSection title={t('personnel.groups.contacts')}>
-              {renderFields(orderedFields(visibleFields(['contacts']), CONTACT_KEYS))}
-            </FormSection>
-            {employee ? <AccountLink organizationId={organizationId} employee={employee} canLink={canLink} /> : null}
-          </>
-        ) : null}
-        {active === 'qualification' ? (
-          <FormSection title={t('personnel.form-tabs.qualification')}>
-            {renderFields(visibleFields(['qualification', 'tenure']))}
+          )
+        })}
+        {looseFields.length > 0 ? (
+          <FormSection title={activeTab?.label ?? ''}>
+            {renderFields(looseFields)}
           </FormSection>
         ) : null}
-        {(RELATED_TABS as readonly string[]).includes(active) ? (
-          <p className="text-sm text-muted-foreground">{t('personnel.related-missing')}</p>
+        {tabBlocks.length === 0 && looseFields.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t('personnel.card-empty')}</p>
         ) : null}
-        {extraTabs.some((tab) => tab.id === active) ? (
-          <FormSection title={extraTabs.find((tab) => tab.id === active)?.label ?? ''}>
-            {renderFields(config.fields.filter((field) => field.tabId === active && field.visible && !field.archived).sort((left, right) => left.order - right.order))}
-          </FormSection>
-        ) : null}
+        {activeTab?.system && employee ? <AccountLink organizationId={organizationId} employee={employee} canLink={canLink} /> : null}
         {employee?.source === 'integration' ? (
           <p className="text-sm text-muted-foreground">
             {t('personnel.integration-source', { source: employee.sourceId || employee.source, externalId: employee.externalId || '—' })}
@@ -549,7 +585,7 @@ function EmployeeSheet({
         ) : null}
         {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
       </div>
-      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border px-6 py-4">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-6 py-4">
         {employee && canArchive ? (
           <Button type="button" variant="outline" className="mr-auto" disabled={archiving} onClick={onArchive}>
             {employee.archived ? t('directories.restore') : t('directories.archive')}
@@ -683,6 +719,28 @@ function FieldInput({
       </label>
     )
   }
+  if (field.type === 'file' || field.type === 'photo') {
+    const meta = typeof value === 'string' ? fileMeta(value) : null
+    return (
+      <div id={anchorId} className={cn('grid gap-1 text-sm', className)}>
+        <span>{label}</span>
+        <Input
+          type="file"
+          accept={field.type === 'photo' ? 'image/*' : undefined}
+          disabled={disabled}
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            if (!file) {
+              onChange(null)
+              return
+            }
+            onChange(JSON.stringify({ name: file.name, mime: file.type, size: file.size }))
+          }}
+        />
+        {meta ? <span className="text-xs text-muted-foreground">{meta.name}</span> : null}
+      </div>
+    )
+  }
   if (field.type === 'date') {
     const year = new Date().getFullYear()
     return (
@@ -703,7 +761,7 @@ function FieldInput({
       <label id={anchorId} className={cn('grid gap-1 text-sm', className)}>
       {label}
       <Input
-        type={field.key === 'email' ? 'email' : field.key === 'mobile-phone' || field.key === 'work-phone' ? 'tel' : field.type === 'number' ? 'number' : 'text'}
+        type={field.type === 'email' || field.key === 'email' ? 'email' : field.type === 'phone' || field.key === 'mobile-phone' || field.key === 'work-phone' ? 'tel' : field.type === 'number' ? 'number' : 'text'}
         value={value == null ? '' : String(value)}
         disabled={disabled}
         onChange={(event) => {
@@ -771,5 +829,169 @@ function AccountLink({
         </>
       ) : null}
     </div>
+  )
+}
+
+export function PersonnelSchemaPreview({
+  organizationId,
+  organizationName,
+  config,
+  options,
+  summary,
+}: {
+  organizationId: number
+  organizationName: string
+  config: PersonnelConfig
+  options: Record<string, DirectoryOptions>
+  summary?: { closed: boolean; registry: boolean; hiddenTabs: string[]; marks: Record<string, 'edit' | 'view'> } | null
+}) {
+  const { t } = useTranslation()
+  const structure = resolvedStructure(config)
+  const values: Record<string, PersonnelValue> = {}
+  const rows: PersonnelRepeatRow[] = []
+  for (const field of structure.fields) {
+    if (fieldOnRepeatingBlock(field, structure.blocks) || field.type === 'directory') continue
+    values[field.id] = previewValue(field)
+  }
+  for (const block of structure.blocks.filter((item) => item.kind === 'repeating')) {
+    const rowValues: Record<string, PersonnelValue> = {}
+    for (const field of structure.fields.filter((item) => item.blockId === block.id)) {
+      rowValues[field.id] = field.type === 'date' && field.constraints?.compareDateOp === 'gte' ? '2026-12-31' : previewValue(field)
+    }
+    rows.push({ id: `preview-${block.id}`, blockId: block.id, values: rowValues })
+  }
+  const first = [...config.tabs].filter((tab) => tabIsShown(tab)).sort((left, right) => left.order - right.order)[0]?.id ?? ''
+  const [formTab, setFormTab] = useState(first)
+  return (
+    <div className="grid min-h-0 min-w-0 gap-3">
+      <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">{t('personnel.constructor.preview-banner')}</p>
+      {summary ? (
+        <div className="grid gap-1 text-sm">
+          <p>{summary.registry ? t('personnel.constructor.preview-registry-open') : t('personnel.constructor.preview-registry-closed')}</p>
+          {summary.closed ? null : (
+            <p>{summary.hiddenTabs.length > 0 ? t('personnel.constructor.preview-hidden-tabs', { names: summary.hiddenTabs.join(', ') }) : t('personnel.constructor.preview-tabs-open')}</p>
+          )}
+        </div>
+      ) : null}
+      {summary?.closed ? <p className="text-sm text-muted-foreground">{t('personnel.constructor.preview-closed')}</p> : null}
+      {summary?.closed ? null : <EmployeeSheet
+        organizationId={organizationId}
+        organizationName={organizationName}
+        config={config}
+        options={options}
+        employee={null}
+        values={values}
+        error=""
+        formTab={formTab}
+        workplaceNote={false}
+        canSave={false}
+        canArchive={false}
+        canLink={false}
+        recordHints={{}}
+        saving={false}
+        archiving={false}
+        rows={rows}
+        onRows={() => undefined}
+        onTab={setFormTab}
+        onChange={() => undefined}
+        onArchive={() => undefined}
+        onClose={() => undefined}
+        onSubmit={() => undefined}
+        previewMarks={summary?.marks}
+      />
+      }
+    </div>
+  )
+}
+
+function fileMeta(value: string): { name: string } | null {
+  try {
+    const parsed = JSON.parse(value) as { name?: unknown }
+    return typeof parsed.name === 'string' ? { name: parsed.name } : null
+  } catch {
+    return null
+  }
+}
+
+function RepeatRows({
+  blockId,
+  title,
+  fields,
+  rows,
+  organizationId,
+  options,
+  config,
+  values,
+  canSave,
+  locked,
+  onCreateOption,
+  recordHints,
+  onChange,
+}: {
+  blockId: string
+  title: string
+  fields: PersonnelField[]
+  rows: PersonnelRepeatRow[]
+  organizationId: number
+  options: Record<string, DirectoryOptions>
+  config: PersonnelConfig
+  values: Record<string, PersonnelValue>
+  canSave: boolean
+  locked: (field: PersonnelField) => boolean
+  onCreateOption?: (request: DirectoryCreateRequest) => void
+  recordHints?: Record<string, string>
+  onChange: (rows: PersonnelRepeatRow[]) => void
+}) {
+  const { t } = useTranslation()
+  const update = (rowId: string, field: PersonnelField, next: PersonnelValue) => {
+    onChange(rows.map((row) => row.id === rowId ? { ...row, values: { ...row.values, [field.id]: next } } : row))
+  }
+  return (
+    <section className="min-w-0 overflow-x-auto rounded-xl border border-border p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="min-w-0 break-words text-sm font-semibold">{title}</h3>
+        {canSave ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onChange([...rows, { id: `new:${crypto.randomUUID()}`, blockId, values: {} }])}
+          >
+            {t('personnel.row-add')}
+          </Button>
+        ) : null}
+      </div>
+      {rows.length === 0 ? <p className="text-sm text-muted-foreground">{t('personnel.rows-empty')}</p> : null}
+      <div className="grid gap-3">
+        {rows.map((row, index) => (
+          <div key={row.id} className="grid gap-3 rounded-md border border-border p-3">
+            <div className="flex items-center justify-between">
+              <p className="text-xs text-muted-foreground">{index + 1}</p>
+              {canSave ? (
+                <Button type="button" variant="outline" size="sm" onClick={() => onChange(rows.filter((item) => item.id !== row.id))}>
+                  {t('personnel.row-remove')}
+                </Button>
+              ) : null}
+            </div>
+            <div className="grid min-w-0 grid-cols-1 gap-3 @min-[40rem]:grid-cols-2">
+              {fields.map((field) => (
+                <FieldInput
+                  key={field.id}
+                  field={field}
+                  organizationId={organizationId}
+                  options={options}
+                  directory={workplaceChoices(config, options, { ...values, ...row.values }, field)}
+                  value={row.values[field.id] ?? null}
+                  disabled={locked(field)}
+                  onChange={(next) => update(row.id, field, next)}
+                  onCreateOption={onCreateOption}
+                  recordHints={recordHints}
+                />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
   )
 }

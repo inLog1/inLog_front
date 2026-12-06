@@ -1,9 +1,20 @@
 export const PERSONNEL_TEMPLATE_ID = 'personnel-starter'
-export const PERSONNEL_TEMPLATE_VERSION = 1
+export const PERSONNEL_TEMPLATE_VERSION = 2
 export const COLUMN_FIO = 'column.fio'
 export const COLUMN_STATE = 'column.state'
 
-export const PERSONNEL_FIELD_TYPES = ['text', 'textarea', 'number', 'date', 'checkbox', 'directory'] as const
+export const PERSONNEL_FIELD_TYPES = [
+  'text',
+  'textarea',
+  'number',
+  'date',
+  'checkbox',
+  'directory',
+  'file',
+  'photo',
+  'phone',
+  'email',
+] as const
 export type PersonnelFieldType = (typeof PERSONNEL_FIELD_TYPES)[number]
 
 export const CATALOG_ATTRIBUTE_TYPES = [
@@ -42,8 +53,55 @@ export type DirectoryAttributeConstraints = {
   maxEmailLength?: number | null
 }
 
-export const PERSONNEL_GROUPS = ['personal', 'contacts', 'work', 'tenure', 'qualification'] as const
+export const PERSONNEL_GROUPS = ['personal', 'contacts', 'work', 'tenure', 'qualification', 'custom'] as const
 export type PersonnelGroup = (typeof PERSONNEL_GROUPS)[number]
+
+export const PERSONNEL_BLOCK_KINDS = ['single', 'repeating'] as const
+export type PersonnelBlockKind = (typeof PERSONNEL_BLOCK_KINDS)[number]
+
+export const PERSONNEL_ACCESS_MODES = ['inherit', 'roles'] as const
+export type PersonnelAccessMode = (typeof PERSONNEL_ACCESS_MODES)[number]
+
+/** Card tabs created with a new organization. The employee tab stays on the card. */
+export const STANDARD_CARD_TABS = [
+  { key: 'employee', label: 'Сотрудник', system: true },
+  { key: 'permits', label: 'Допуски', system: false },
+  { key: 'education', label: 'Образование', system: false },
+  { key: 'training', label: 'Обучение', system: false },
+  { key: 'medical', label: 'Мед. осмотры', system: false },
+  { key: 'qualification', label: 'Квалификация и МСИ', system: false },
+  { key: 'methods', label: 'Методики', system: false },
+  { key: 'documents', label: 'Документы', system: false },
+] as const
+
+/** Section tabs, separate from the employee card. */
+export const STANDARD_SECTION_VIEWS = [
+  { key: 'registry', label: 'Реестр сотрудников', system: true, configurable: true },
+  { key: 'structure', label: 'Орг. структура', system: false, configurable: true },
+  { key: 'schedules', label: 'Графики', system: false, configurable: false },
+  { key: 'admitted', label: 'Списки допущенных', system: false, configurable: false },
+  { key: 'courses', label: 'Курсы обучения', system: false, configurable: false },
+  { key: 'documents', label: 'Документы', system: false, configurable: false },
+] as const
+
+export type PersonnelAccessRule = {
+  mode: PersonnelAccessMode
+  viewRoleIds: string[]
+  editRoleIds: string[]
+}
+
+export type PersonnelFieldConstraints = DirectoryAttributeConstraints & {
+  /** Stable id of another date field. The label is not the reference. */
+  compareDateFieldId?: string | null
+  /** This value must be on or after (`gte`) or on or before (`lte`) the other field. */
+  compareDateOp?: 'gte' | 'lte' | null
+}
+
+export type PersonnelFieldOrigin =
+  | { type: 'custom' }
+  | { type: 'directory' }
+  | { type: 'attribute'; attributeId: string }
+  | { type: 'attribute-copy'; attributeId: string }
 
 export const IDENTITY_FIELD_KEYS = ['last-name', 'first-name'] as const
 
@@ -58,6 +116,7 @@ export const DIRECTORY_CATALOG_SECTIONS = [
   'org-structure',
   'personnel',
   'measurements',
+  'constructor',
   'other',
 ] as const
 export type DirectoryCatalogSection = (typeof DIRECTORY_CATALOG_SECTIONS)[number]
@@ -95,6 +154,11 @@ export type DirectoryEntry = {
   values: Record<string, string>
   revision: number
   archived: boolean
+  /**
+   * Identity of the title at creation. Renaming the visible title does not change it.
+   * Relation rules compare this key with the original template labels.
+   */
+  semanticKey?: string
 }
 
 export type Department = {
@@ -124,6 +188,23 @@ export type PersonnelTab = {
   label: string
   order: number
   system: boolean
+  /** Stable key of a standard card tab. A renamed label does not change it. */
+  builtinKey?: string | null
+  visible?: boolean
+  archived?: boolean
+  access?: PersonnelAccessRule
+}
+
+export type PersonnelBlock = {
+  id: string
+  tabId: string
+  label: string
+  kind: PersonnelBlockKind
+  order: number
+  system: boolean
+  visible: boolean
+  archived: boolean
+  access?: PersonnelAccessRule
 }
 
 export type PersonnelField = {
@@ -131,6 +212,8 @@ export type PersonnelField = {
   key: string
   label: string
   tabId: string
+  /** Null places the field directly on the tab. */
+  blockId?: string | null
   group: PersonnelGroup
   type: PersonnelFieldType
   directoryKey: string | null
@@ -141,6 +224,20 @@ export type PersonnelField = {
   order: number
   /** True when a future external source owns the value. The starter leaves this false. */
   sourceOwned: boolean
+  constraints?: PersonnelFieldConstraints
+  access?: PersonnelAccessRule
+  origin?: PersonnelFieldOrigin
+}
+
+export type PersonnelSectionView = {
+  id: string
+  key: string
+  label: string
+  order: number
+  visible: boolean
+  system: boolean
+  /** False when the section has no subject model yet. Hiding it does not invent that model. */
+  configurable: boolean
 }
 
 export type PersonnelConfig = {
@@ -149,8 +246,18 @@ export type PersonnelConfig = {
   templateId: string
   templateVersion: number
   tabs: PersonnelTab[]
+  blocks?: PersonnelBlock[]
   fields: PersonnelField[]
   columns: string[]
+  sectionViews?: PersonnelSectionView[]
+  createdAt?: string
+  updatedAt?: string
+}
+
+export type PersonnelRepeatRow = {
+  id: string
+  blockId: string
+  values: Record<string, PersonnelValue>
 }
 
 export type EmployeeSource = 'manual' | 'integration'
@@ -167,6 +274,8 @@ export type Employee = {
   sourceId: string | null
   externalId: string | null
   values: Record<string, PersonnelValue>
+  /** Rows of repeating blocks. Scalar field values stay in `values`. */
+  rows?: PersonnelRepeatRow[]
 }
 
 export type OrganizationWorkspace = {

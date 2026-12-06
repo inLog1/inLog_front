@@ -1,11 +1,15 @@
+import { inheritAccess } from './access'
+import { defaultSectionViews, personnelBlockId, personnelNamedTabId } from './structure'
 import {
   COLUMN_FIO,
   COLUMN_STATE,
   PERSONNEL_TEMPLATE_ID,
   PERSONNEL_TEMPLATE_VERSION,
+  STANDARD_CARD_TABS,
   type DirectoryDefinition,
   type DirectoryEntry,
   type DirectoryField,
+  type PersonnelBlock,
   type PersonnelConfig,
   type PersonnelField,
   type PersonnelFieldType,
@@ -33,7 +37,7 @@ export function personnelFieldId(organizationId: number, key: string): string {
 }
 
 export function personnelTabId(organizationId: number): string {
-  return `tab:${organizationId}:employee`
+  return personnelNamedTabId(organizationId, 'employee')
 }
 
 export function qualificationEntryId(organizationId: number, key: string): string {
@@ -66,12 +70,14 @@ function personnelField(
   required: boolean,
   order: number,
   directoryKey: string | null = null,
+  tabKey: 'employee' | 'qualification' = 'employee',
 ): PersonnelField {
   return {
     id: personnelFieldId(organizationId, key),
     key,
     label,
-    tabId: personnelTabId(organizationId),
+    tabId: personnelNamedTabId(organizationId, tabKey),
+    blockId: personnelBlockId(organizationId, group),
     group,
     type,
     directoryKey,
@@ -81,6 +87,8 @@ function personnelField(
     archived: false,
     order,
     sourceOwned: false,
+    access: inheritAccess(),
+    origin: directoryKey ? { type: 'directory' } : { type: 'custom' },
   }
 }
 
@@ -168,19 +176,50 @@ export function buildStarter(organizationId: number): StarterParts {
     personnelField(organizationId, 'start-date', 'Дата начала работы', 'work', 'date', false, 11),
     personnelField(organizationId, 'workplace', 'Рабочее место', 'work', 'directory', false, 12, 'workplaces'),
     personnelField(organizationId, 'duties', 'Основные функции', 'work', 'textarea', false, 13),
-    personnelField(organizationId, 'lab-start', 'Дата начала лабораторной деятельности', 'tenure', 'date', false, 14),
-    personnelField(organizationId, 'function-start', 'Дата начала работы по текущей функции', 'tenure', 'date', false, 15),
-    personnelField(organizationId, 'qualification-status', 'Статус квалификации', 'qualification', 'directory', false, 16, 'qualification-status'),
-    personnelField(organizationId, 'certification-until', 'Аттестация действует до', 'qualification', 'date', false, 17),
-    personnelField(organizationId, 'in-accreditation', 'В области аккредитации', 'qualification', 'checkbox', false, 18),
+    personnelField(organizationId, 'lab-start', 'Дата начала лабораторной деятельности', 'tenure', 'date', false, 14, null, 'qualification'),
+    personnelField(organizationId, 'function-start', 'Дата начала работы по текущей функции', 'tenure', 'date', false, 15, null, 'qualification'),
+    personnelField(organizationId, 'qualification-status', 'Статус квалификации', 'qualification', 'directory', false, 16, 'qualification-status', 'qualification'),
+    personnelField(organizationId, 'certification-until', 'Аттестация действует до', 'qualification', 'date', false, 17, null, 'qualification'),
+    personnelField(organizationId, 'in-accreditation', 'В области аккредитации', 'qualification', 'checkbox', false, 18, null, 'qualification'),
   ]
+  const now = new Date().toISOString()
+  const blocks: PersonnelBlock[] = [
+    ['personal', 'Личная информация', 'employee'],
+    ['contacts', 'Контакты', 'employee'],
+    ['work', 'Работа', 'employee'],
+    ['tenure', 'Стаж', 'qualification'],
+    ['qualification', 'Квалификация', 'qualification'],
+  ].map(([key, label, tabKey], order) => ({
+    id: personnelBlockId(organizationId, key),
+    tabId: personnelNamedTabId(organizationId, tabKey),
+    label,
+    kind: 'single' as const,
+    order,
+    system: true,
+    visible: true,
+    archived: false,
+    access: inheritAccess(),
+  }))
   const config: PersonnelConfig = {
     organizationId,
     revision: 1,
     templateId: PERSONNEL_TEMPLATE_ID,
     templateVersion: PERSONNEL_TEMPLATE_VERSION,
-    tabs: [{ id: personnelTabId(organizationId), label: 'Сотрудник', order: 0, system: true }],
+    tabs: STANDARD_CARD_TABS.map((tab, order) => ({
+      id: personnelNamedTabId(organizationId, tab.key),
+      label: tab.label,
+      order,
+      system: tab.system,
+      builtinKey: tab.key,
+      visible: true,
+      archived: false,
+      access: inheritAccess(),
+    })),
+    blocks,
     fields,
+    sectionViews: defaultSectionViews(organizationId),
+    createdAt: now,
+    updatedAt: now,
     columns: [
       COLUMN_FIO,
       personnelFieldId(organizationId, 'position'),

@@ -21,6 +21,7 @@ import type {
 } from '../../../entities/personnel/model/types'
 import type { RequestRecord } from '../../../entities/request/model/types'
 import type { Sample, SampleAttachment, SampleCodeCounters } from '../../../entities/sample'
+import type { ConstructorTemplatePayload } from '../../../entities/admin/model/constructor-template'
 
 export type MockUser = {
   id: number
@@ -189,7 +190,8 @@ export type MockRequestEvent = {
   comment?: string
 }
 
-export type ConstructorFieldType = 'string' | 'integer' | 'date' | 'file' | 'dropdown'
+export type ConstructorFieldType = 'string' | 'integer' | 'decimal' | 'date' | 'file' | 'dropdown'
+export type ConstructorReportTabMode = 'paths' | 'columns'
 
 export type MockConstructorNode = {
   id: number
@@ -198,6 +200,8 @@ export type MockConstructorNode = {
   nameEn: string
   nameRu: string
   relatedNodeIds: number[]
+  /** When set, reports for this node use this layout instead of each tab's layout. */
+  reportMode?: ConstructorReportTabMode
 }
 
 export type MockConstructorTab = {
@@ -207,6 +211,7 @@ export type MockConstructorTab = {
   nameEn: string
   nameRu: string
   relatedTabIds: number[]
+  reportTabMode?: ConstructorReportTabMode
 }
 
 /** Stable field identity. nameEn and nameRu are labels and are not the value key. */
@@ -219,6 +224,27 @@ export type MockConstructorField = {
   nameRu: string
   type: ConstructorFieldType
   dropdownChoices: string[]
+  /** Directory that supplies dropdown values. Absent on fields saved before directory lists. */
+  directoryId?: string | null
+  relationTargetNodeId?: number | null
+  relationTargetTabId?: number | null
+  systemRelation?: boolean
+  relationMatchSourceFieldId?: number | null
+  relationMatchTargetFieldId?: number | null
+  /** Other nodes that may supply the linked record. Includes the primary target when set. */
+  relationTargetNodeIds?: number[]
+  /** Other fields on the linked record that may satisfy the match. */
+  relationMatchTargetFieldIds?: number[]
+  exclusiveGroup?: string | null
+  requiredWhenFieldId?: number | null
+  requiredWhenLabels?: string[]
+  forbiddenWhenFieldId?: number | null
+  forbiddenWhenLabels?: string[]
+  targetLinkMustBeEmpty?: boolean
+  uniqueRootFieldId?: number | null
+  uniqueRootLabels?: string[]
+  /** Set after a legacy dropdown list was copied into a directory. A second run must not copy it again. */
+  legacyMigrationKey?: string | null
 }
 
 export type MockConstructorValue = {
@@ -232,6 +258,23 @@ export type MockConstructorRecord = {
   nodeId: number
   tabId: number | null
   values: MockConstructorValue[]
+}
+
+export type MockConstructorTemplate = {
+  id: string
+  organizationId: number
+  system: false
+  title: string
+  industry: string
+  description: string
+  payload: ConstructorTemplatePayload
+  createdAt: string
+}
+
+export type MockConstructorSetup = {
+  organizationId: number
+  initialized: boolean
+  templateId: string | null
 }
 
 export type MockForm = {
@@ -391,6 +434,9 @@ export type MockState = {
   constructorTabs: MockConstructorTab[]
   constructorFields: MockConstructorField[]
   constructorRecords: MockConstructorRecord[]
+  /** Absent on a document from before templates. Migration adds an empty list and does not invent structures. */
+  constructorTemplates?: MockConstructorTemplate[]
+  constructorSetups?: MockConstructorSetup[]
   forms: MockForm[]
   formDrafts: MockFormDraft[]
   formVersions: MockFormVersion[]

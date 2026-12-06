@@ -1,8 +1,10 @@
 'use client'
 
 import { MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
+import { runCreateAgain } from '../../constructor-table/model/create-again'
 import type { AdminPanelNode, AdminPanelNodeTab } from '../../../../entities/admin/model/types'
 import {
     AlertDialog,
@@ -25,6 +27,7 @@ import {
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../../../shared/ui/dropdown-menu'
 import { Input } from '../../../../shared/ui/input'
 import { Label } from '../../../../shared/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../../shared/ui/select'
 import { Tabs, TabsList, TabsTrigger } from '../../../../shared/ui/tabs'
 import ConstructorTab from './ConstructorTab'
 
@@ -34,13 +37,15 @@ interface Props {
         name_en: string
         name_ru: string
         related_structure_elements?: number[]
-    }) => void
+        report_tab_mode?: 'paths' | 'columns'
+    }) => Promise<unknown>
     updateTab: (tab: {
         id: number
         name_en: string
         name_ru: string
         related_structure_elements?: number[]
-    }) => void
+        report_tab_mode?: 'paths' | 'columns'
+    }) => Promise<unknown>
     deleteTab: (tabId: number) => void
     organizationId: number
     access: {
@@ -52,17 +57,24 @@ interface Props {
         recordsUpdate: boolean
         recordsDelete: boolean
     }
+    onOpenNode?: (nodeId: number, tabId?: number) => void
 }
 
-const ConstructorTabs = ({ node, addTab, updateTab, deleteTab, organizationId, access }: Props) => {
+const ConstructorTabs = ({ node, addTab, updateTab, deleteTab, organizationId, access, onOpenNode }: Props) => {
     const { t, i18n } = useTranslation()
+    const [searchParams, setSearchParams] = useSearchParams()
+    const createNameRef = useRef<HTMLInputElement>(null)
+    const createLock = useRef(false)
     const currentLang = i18n.language === 'ru' ? 'ru' : 'en'
     const [tabs, setTabs] = useState<AdminPanelNodeTab[]>([])
 
     useEffect(() => {
         if (node?.pre_made_structure_elements) {
-            setTabs(node?.pre_made_structure_elements?.map((tab: AdminPanelNodeTab, i: number, arr: AdminPanelNodeTab[]) =>
-                tab.id ? tab : { ...tab, id: i === 0 ? 0 : arr[i - 1]?.id! + 1 }) || [])
+            setTabs(node.pre_made_structure_elements.map((tab: AdminPanelNodeTab, i: number, arr: AdminPanelNodeTab[]) => {
+                if (tab.id != null) return tab
+                const previous = arr[i - 1]?.id ?? 0
+                return { ...tab, id: i === 0 ? 0 : previous + 1 }
+            }))
         }else{
             setTabs([])
         }
@@ -73,14 +85,15 @@ const ConstructorTabs = ({ node, addTab, updateTab, deleteTab, organizationId, a
     const [isDeleteAlertOpen, setIsDeleteAlertOpen] = useState(false)
     const [selectedTab, setSelectedTab] = useState<AdminPanelNodeTab | null>(null)
 
-    const [formData, setFormData] = useState({ ru: '', en: '' })
+    const [formData, setFormData] = useState({ ru: '', en: '', mode: 'paths' as 'paths' | 'columns' })
+    const [pending, setPending] = useState(false)
 
     if (isCreateModalOpen && !access.schemaCreate) setIsCreateModalOpen(false)
     if (isEditModalOpen && !access.schemaUpdate) setIsEditModalOpen(false)
     if (isDeleteAlertOpen && !access.schemaDelete) setIsDeleteAlertOpen(false)
 
     const handleOpenCreateModal = () => {
-        setFormData({ ru: '', en: '' })
+        setFormData({ ru: '', en: '', mode: 'paths' })
         setIsCreateModalOpen(true)
     }
 
@@ -89,6 +102,7 @@ const ConstructorTabs = ({ node, addTab, updateTab, deleteTab, organizationId, a
         setFormData({
             ru: tab.name_ru,
             en: tab.name_en,
+            mode: tab.report_tab_mode === 'columns' ? 'columns' : 'paths',
         })
         setIsEditModalOpen(true)
     }
@@ -103,32 +117,52 @@ const ConstructorTabs = ({ node, addTab, updateTab, deleteTab, organizationId, a
         setIsEditModalOpen(false)
         setIsDeleteAlertOpen(false)
         setSelectedTab(null)
-        setFormData({ ru: '', en: '' })
+        setFormData({ ru: '', en: '', mode: 'paths' })
     }
 
-    const handleCreateTab = () => {
-        if (!formData.ru || !formData.en) {
-            // Можно добавить валидацию и тост
-            return
-        }
-        addTab({
-            name_en: formData.en,
-            name_ru: formData.ru,
+    const handleCreateTab = async (again: boolean) => {
+        if (createLock.current) return
+        const valid = Boolean(formData.ru.trim() && formData.en.trim())
+        if (!valid) return
+        createLock.current = true
+        setPending(true)
+        const outcome = await runCreateAgain({
+            pending: false,
+            valid: true,
+            again,
+            submit: () => addTab({
+                name_en: formData.en.trim(),
+                name_ru: formData.ru.trim(),
+                report_tab_mode: formData.mode,
+            }),
         })
-        handleCloseModals()
+        if (outcome === 'again') {
+            setFormData({ ru: '', en: '', mode: 'paths' })
+            requestAnimationFrame(() => createNameRef.current?.focus())
+        } else if (outcome === 'closed') {
+            handleCloseModals()
+        }
+        createLock.current = false
+        setPending(false)
     }
 
-    const handleUpdateTab = () => {
-        if (!selectedTab || !formData.ru || !formData.en) {
-            return
+    const handleUpdateTab = async () => {
+        if (!selectedTab || !formData.ru || !formData.en || pending) return
+        setPending(true)
+        try {
+            await updateTab({
+                id: selectedTab.id!,
+                name_en: formData.en,
+                name_ru: formData.ru,
+                report_tab_mode: formData.mode,
+                related_structure_elements: selectedTab.related_structure_elements || [],
+            })
+            handleCloseModals()
+        } catch {
+            // The page shows the error and the draft stays in this dialog.
+        } finally {
+            setPending(false)
         }
-        updateTab({
-            id: selectedTab.id!,
-            name_en: formData.en,
-            name_ru: formData.ru,
-            // related_structure_elements: selectedTab.related_structure_elements || [],
-        })
-        handleCloseModals()
     }
 
     // const handleChangeTabConnections = (tab: AdminPanelNodeTab) => {
@@ -165,7 +199,14 @@ const ConstructorTabs = ({ node, addTab, updateTab, deleteTab, organizationId, a
             )}
 
             {tabs.length > 0 && (
-                <Tabs defaultValue={tabs[0]?.id?.toString()}>
+                <Tabs
+                    value={tabs.some((tab) => String(tab.id) === searchParams.get('tab')) ? searchParams.get('tab')! : tabs[0]?.id?.toString()}
+                    onValueChange={(value) => {
+                        const next = new URLSearchParams(searchParams)
+                        next.set('tab', value)
+                        setSearchParams(next, { replace: true })
+                    }}
+                >
                     <TabsList className="flex h-auto w-full max-w-full flex-wrap">
                         {tabs.map((tab) => (
                             <div key={tab.id} className="relative">
@@ -234,6 +275,7 @@ const ConstructorTabs = ({ node, addTab, updateTab, deleteTab, organizationId, a
                             tab={tab}
                             organizationId={organizationId}
                             access={access}
+                            onOpenNode={onOpenNode}
                         />
                     ))}
                 </Tabs>
@@ -247,10 +289,12 @@ const ConstructorTabs = ({ node, addTab, updateTab, deleteTab, organizationId, a
                     <div className="grid gap-4 py-4">
                         <div className="flex flex-col space-y-2">
                             <Label htmlFor="create-name-ru">
-                                {t('fields.name-in-russian')} <span className="text-destructive">*</span>
+                                {t('fields.name-in-russian')} <span aria-hidden="true" className="text-destructive">*</span>
+                                <span className="sr-only">{t('db-constructor.required')}</span>
                             </Label>
                             <Input
                                 id="create-name-ru"
+                                ref={createNameRef}
                                 value={formData.ru}
                                 onChange={(e) => setFormData({ ...formData, ru: e.target.value })}
                                 className="w-full"
@@ -260,7 +304,8 @@ const ConstructorTabs = ({ node, addTab, updateTab, deleteTab, organizationId, a
                         </div>
                         <div className="flex flex-col space-y-2">
                             <Label htmlFor="create-name-en">
-                                {t('fields.name-in-english')} <span className="text-destructive">*</span>
+                                {t('fields.name-in-english')} <span aria-hidden="true" className="text-destructive">*</span>
+                                <span className="sr-only">{t('db-constructor.required')}</span>
                             </Label>
                             <Input
                                 id="create-name-en"
@@ -270,12 +315,27 @@ const ConstructorTabs = ({ node, addTab, updateTab, deleteTab, organizationId, a
                                 placeholder={t('fields.enter-name-in-english')}
                             />
                         </div>
+                        <div className="flex flex-col space-y-2">
+                            <Label htmlFor="create-report-mode">{t('db-constructor.report-tab-mode')}</Label>
+                            <Select value={formData.mode} onValueChange={(mode: 'paths' | 'columns') => setFormData({ ...formData, mode })}>
+                                <SelectTrigger id="create-report-mode">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="paths">{t('db-constructor.report-tab-paths')}</SelectItem>
+                                    <SelectItem value="columns">{t('db-constructor.report-tab-columns')}</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
                     </div>
                     <DialogFooter>
-                        <Button variant="outline" onClick={handleCloseModals}>
+                        <Button variant="outline" onClick={handleCloseModals} disabled={pending}>
                             {t('buttons.cancel')}
                         </Button>
-                        <Button onClick={handleCreateTab} disabled={!formData.ru || !formData.en}>
+                        <Button variant="outline" onClick={() => { void handleCreateTab(true) }} disabled={!formData.ru || !formData.en || pending}>
+                            {t('db-constructor.save-and-add')}
+                        </Button>
+                        <Button onClick={() => { void handleCreateTab(false) }} disabled={!formData.ru || !formData.en || pending}>
                             {t('buttons.create')}
                         </Button>
                     </DialogFooter>
@@ -291,7 +351,8 @@ const ConstructorTabs = ({ node, addTab, updateTab, deleteTab, organizationId, a
                     <div className="grid gap-4 py-4">
                         <div className="flex flex-col space-y-2">
                             <Label htmlFor="edit-name-ru">
-                                {t('fields.name-in-russian')} <span className="text-destructive">*</span>
+                                {t('fields.name-in-russian')} <span aria-hidden="true" className="text-destructive">*</span>
+                                <span className="sr-only">{t('db-constructor.required')}</span>
                             </Label>
                             <Input
                                 id="edit-name-ru"
@@ -304,7 +365,8 @@ const ConstructorTabs = ({ node, addTab, updateTab, deleteTab, organizationId, a
                         </div>
                         <div className="flex flex-col space-y-2">
                             <Label htmlFor="edit-name-en">
-                                {t('fields.name-in-english')} <span className="text-destructive">*</span>
+                                {t('fields.name-in-english')} <span aria-hidden="true" className="text-destructive">*</span>
+                                <span className="sr-only">{t('db-constructor.required')}</span>
                             </Label>
                             <Input
                                 id="edit-name-en"
@@ -314,12 +376,24 @@ const ConstructorTabs = ({ node, addTab, updateTab, deleteTab, organizationId, a
                                 placeholder={t('fields.enter-name-in-english')}
                             />
                         </div>
+                        <div className="flex flex-col space-y-2">
+                            <Label htmlFor="edit-report-mode">{t('db-constructor.report-tab-mode')}</Label>
+                            <Select value={formData.mode} onValueChange={(mode: 'paths' | 'columns') => setFormData({ ...formData, mode })}>
+                                <SelectTrigger id="edit-report-mode">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="paths">{t('db-constructor.report-tab-paths')}</SelectItem>
+                                    <SelectItem value="columns">{t('db-constructor.report-tab-columns')}</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
                     </div>
                     <DialogFooter>
-                        <Button variant="outline" onClick={handleCloseModals}>
+                        <Button variant="outline" onClick={handleCloseModals} disabled={pending}>
                             {t('buttons.cancel')}
                         </Button>
-                        <Button onClick={handleUpdateTab} disabled={!formData.ru || !formData.en}>
+                        <Button onClick={() => { void handleUpdateTab() }} disabled={!formData.ru || !formData.en || pending}>
                             {t('buttons.save')}
                         </Button>
                     </DialogFooter>

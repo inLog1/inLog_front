@@ -32,7 +32,15 @@ export function ensureOrganizationWorkspace(state: MockState, organizationId: nu
   if (!organization) return null
   const ready = withArrays(state)
   if (ready.organizationWorkspaces.some((item) => item.organizationId === organizationId)) {
-    return ready === state ? state : ready
+    if (ready.personnelConfigs.some((item) => item.organizationId === organizationId)) {
+      return ready === state ? state : ready
+    }
+    const starter = buildStarter(organizationId)
+    const withConfig = {
+      ...ready,
+      personnelConfigs: [...ready.personnelConfigs, starter.config],
+    }
+    return withConfig
   }
   const starter = buildStarter(organizationId)
   return {

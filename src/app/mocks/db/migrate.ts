@@ -7,13 +7,15 @@ import { SECTION_GRANT_DEFINITIONS } from './section-grants'
 import { TABLE_VIEW_GRANT_DEFINITIONS } from './table-view-grants'
 import { MOCK_SCHEMA_VERSION } from './constants'
 import { DIRECTORY_CATALOG_GRANTS } from './organization-grants'
-import { PERSONNEL_GRANT_DEFINITIONS } from './personnel-grants'
+import { LABORATORY_FIXTURE_BASE_GRANT_IDS, PERSONNEL_FIXTURE_GRANT_IDS, PERSONNEL_GRANT_DEFINITIONS } from './personnel-grants'
 import { REGISTRY_GRANT_DEFINITIONS } from './registry-grants'
 import { REQUEST_GRANT_DEFINITIONS } from './request-grants'
 import { SAMPLE_GRANT_DEFINITIONS, SAMPLE_GRANT_FROM_REQUEST } from './sample-grants'
 import { ensureAssignedAdministratorStaff } from '../personnel/administrator-card'
 import { ensureOrganizationWorkspaces } from '../personnel/workspace'
 import { withResidentUsers } from './resident-users'
+import { directorySemanticKey } from '../../../entities/admin/model/constructor-rule-keys'
+import { migrateLegacyDropdownFields } from '../constructor/legacy-dropdown'
 import type { MockState } from './types'
 import type { AccessRole } from '../../../entities/access/model/types'
 import type { SampleCodeCounters } from '../../../entities/sample'
@@ -65,6 +67,15 @@ import type { SampleCodeCounters } from '../../../entities/sample'
  * A stored role receives samples.read, samples.create or samples.update only when it already holds the matching request action.
  * The copy runs once, while the document is still older than version 17. A later removal of a sample grant stays removed.
  * A role without the request action is left unchanged. Employees do not receive the grants.
+ * Version 20 adds personnel grants to the seeded laboratory administrator only when that role
+ * still holds exactly the grant list from before those rows existed.
+ * A role with any other grant list, including one a person edited, is left unchanged.
+ * The match is the role id of the fixture together with that grant list, not the display name.
+ * Delegation grants are not extended. Other roles are not extended.
+ * Version 18 adds empty constructor template and setup lists when they are missing.
+ * Dropdown fields that still store choices are copied into a constructor directory once.
+ * Field ids and record ids stay the same. A second migration does not create another directory.
+ * Working records, files and templates are not invented.
  */
 export function migrateMockDocument(record: MockState): { state: MockState; changed: boolean } | null {
   if (!Number.isInteger(record.schemaVersion) || record.schemaVersion < 1 || record.schemaVersion > MOCK_SCHEMA_VERSION) {
@@ -119,18 +130,46 @@ export function migrateMockDocument(record: MockState): { state: MockState; chan
   const programRolesChanged = programRoles.changed
   const sampleRoles = attachSampleGrants(record, programRoles.roles)
   const sampleRolesChanged = sampleRoles.changed
-  if (!rolesChanged && !revisionChanged && !versionChanged && !tasksChanged && !constructorChanged && !auditChanged && !formsChanged && !viewsChanged && !daysChanged && !sectionsChanged && !roleGrantsChanged && !installationChanged && !revisionsChanged && !personnelChanged && !adminStaffChanged && !residentsChanged && !requestsChanged && !requestBodiesChanged && !requestFilesChanged && !samplesChanged && !sampleGrantsChanged && !programRolesChanged && !sampleRolesChanged) {
+  const fixturePersonnel = attachFixturePersonnelGrants(record, sampleRoles.roles)
+  const fixturePersonnelChanged = fixturePersonnel.changed
+  const roleState = fixturePersonnel.roles === withSampleGrants.roles
+    ? withSampleGrants
+    : { ...withSampleGrants, roles: fixturePersonnel.roles }
+  const withTemplates = ensureConstructorTemplates(roleState)
+  const templatesChanged = withTemplates !== roleState
+  const withDropdowns = record.schemaVersion < 18 ? migrateLegacyDropdownFields(withTemplates) : withTemplates
+  const dropdownsChanged = withDropdowns !== withTemplates
+  const withSemanticKeys = record.schemaVersion < 19 ? ensureDirectorySemanticKeys(withDropdowns) : withDropdowns
+  const semanticKeysChanged = withSemanticKeys !== withDropdowns
+  if (!rolesChanged && !revisionChanged && !versionChanged && !tasksChanged && !constructorChanged && !auditChanged && !formsChanged && !viewsChanged && !daysChanged && !sectionsChanged && !roleGrantsChanged && !installationChanged && !revisionsChanged && !personnelChanged && !adminStaffChanged && !residentsChanged && !requestsChanged && !requestBodiesChanged && !requestFilesChanged && !samplesChanged && !sampleGrantsChanged && !programRolesChanged && !sampleRolesChanged && !fixturePersonnelChanged && !templatesChanged && !dropdownsChanged && !semanticKeysChanged) {
     return { state: record, changed: false }
   }
   return {
     changed: true,
     state: {
-      ...withSampleGrants,
+      ...withSemanticKeys,
       schemaVersion: MOCK_SCHEMA_VERSION,
       recordRevision,
-      roles: sampleRoles.roles,
+      roles: fixturePersonnel.roles,
     },
   }
+}
+
+function ensureDirectorySemanticKeys(state: MockState): MockState {
+  let changed = false
+  const entries = (state.directoryEntries ?? []).map((entry) => {
+    if (entry.semanticKey) return entry
+    const definition = state.directoryDefinitions.find((item) => item.id === entry.directoryId)
+    if (!definition) return entry
+    const title = definition.fields.find((field) => field.key === 'title') ?? definition.fields[0]
+    const label = title ? entry.values[title.id] ?? '' : ''
+    const semanticKey = directorySemanticKey(label)
+    if (!semanticKey) return entry
+    changed = true
+    return { ...entry, semanticKey }
+  })
+  if (!changed) return state
+  return { ...state, directoryEntries: entries }
 }
 
 function migrateStoredCreatedAtDays(record: MockState): MockState {
@@ -299,6 +338,15 @@ function ensureRoleAdminGrants(record: MockState): MockState {
 function ensureAccessAudit(record: MockState): MockState {
   if (Array.isArray(record.accessAudit)) return record
   return { ...record, accessAudit: [] }
+}
+
+function ensureConstructorTemplates(record: MockState): MockState {
+  if (Array.isArray(record.constructorTemplates) && Array.isArray(record.constructorSetups)) return record
+  return {
+    ...record,
+    constructorTemplates: Array.isArray(record.constructorTemplates) ? record.constructorTemplates : [],
+    constructorSetups: Array.isArray(record.constructorSetups) ? record.constructorSetups : [],
+  }
 }
 
 function ensureConstructorCatalog(record: MockState): MockState {
@@ -493,6 +541,29 @@ function ensureRequestGrants(record: MockState): MockState {
   }
   if (!changed) return record
   return { ...record, grants }
+}
+
+function sameGrantIds(left: readonly string[], right: readonly string[]): boolean {
+  if (left.length !== right.length) return false
+  const sortedLeft = [...left].sort()
+  const sortedRight = [...right].sort()
+  return sortedLeft.every((id, index) => id === sortedRight[index])
+}
+
+/**
+ * The demonstration laboratory administrator was stored before personnel grants existed.
+ * Only that untouched fixture receives them. A renamed or edited copy is not a fixture.
+ */
+function attachFixturePersonnelGrants(record: MockState, roles: AccessRole[]): { roles: AccessRole[]; changed: boolean } {
+  if (record.schemaVersion >= 20) return { roles, changed: false }
+  let changed = false
+  const next = roles.map((role) => {
+    if (role.id !== 'role-lab-admin') return role
+    if (!sameGrantIds(role.grantIds, LABORATORY_FIXTURE_BASE_GRANT_IDS)) return role
+    changed = true
+    return { ...role, grantIds: [...role.grantIds, ...PERSONNEL_FIXTURE_GRANT_IDS] }
+  })
+  return { roles: changed ? next : roles, changed }
 }
 
 function ensurePersonnelCatalog(record: MockState): MockState {

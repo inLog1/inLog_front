@@ -2,6 +2,7 @@ export { COLUMN_FIO, COLUMN_STATE, PERSONNEL_GROUPS } from './model/types'
 export { personnelMode } from './model/availability'
 export type { PersonnelConfig, PersonnelField, PersonnelGroup, PersonnelPermissions, PersonnelValue } from './model/types'
 export { personnelError } from './model/personnelApi'
+export { personnelApi } from './model/personnelApi'
 export type { DirectoryOptions, DirectoryRecord, EmployeeCard, EmployeeListResponse, EmployeeListSummary, PersonnelConfigResponse } from './model/personnelApi'
 export {
   avatarIndex,

@@ -1,12 +1,20 @@
 import { Loader2 } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { useDispatch, useSelector } from "react-redux"
 import { useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
 import { useAddAdminPanelNodeMutation, useAddAdminPanelNodeTabMutation, useDeleteAdminPanelNodeMutation, useDeleteAdminPanelNodeTabMutation, useGetAdminPanelNodesQuery, useUpdateAdminPanelNodeMutation, useUpdateAdminPanelNodeTabMutation } from "../../../../entities/admin/model/adminSlice"
 import type { AdminPanelNode, AdminPanelNodeRequest } from "../../../../entities/admin/model/types"
 import ConstructorNodeDetails from "../../../../features/constructor/constructor-node-details/ui/ConstructorNodeDetails"
+import { ConstructorSetup } from "../../../../features/constructor/constructor-setup/ui/ConstructorSetup"
+import { ConstructorScaledPanel } from "../../../../features/constructor/constructor-scale"
 import { ConstructorTree } from "../../../../features/constructor/constructor-tree"
+import { personnelApi, useGetDirectoriesQuery } from "../../../../entities/personnel"
+import { selectSession } from "../../../../entities/session"
+import { patchConstructorUiPreferences, readConstructorUiPreferences } from "../../../../features/constructor/constructor-scale/model/constructor-ui-preferences"
+import { constructorDirectoryHref } from "../../../../features/constructor/constructor-tree/model/directory-href"
+import { constructorSelectionSearch } from "../../../../features/constructor/constructor-tree/model/tree-search"
 import { WorkspaceStatus } from "../../../../features/org-project-selector"
 import { constructorResultMatchesScreen, selectConstructorNode } from "../model/select-constructor-node"
 import { useConstructorAccess, useWorkspaceSection } from "../../../../features/org-project-selector/model/useWorkspaceSection"
@@ -17,9 +25,12 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "../../../.
 
 const AdminConstructorPage = () => {
     const { t } = useTranslation()
+    const dispatch = useDispatch()
+    const userId = useSelector(selectSession).subjectId
     const [searchParams, setSearchParams] = useSearchParams()
     const narrow = useMatchMedia('(max-width: 1023px)')
     const [treeOpen, setTreeOpen] = useState(false)
+    const [layoutEpoch, setLayoutEpoch] = useState(0)
     const section = useWorkspaceSection('organization', { resource: 'constructor.schema', action: 'read' })
     const currentOrgId = section.kind === 'ready' ? section.organizationId : null
     const access = useConstructorAccess(currentOrgId)
@@ -60,12 +71,26 @@ const AdminConstructorPage = () => {
         setSearchParams(params, { replace: true })
     }, [adminPanelNodes, currentOrgId, searchParams, selectedNodeId, setSearchParams])
 
-    const handleSelectEntity = useCallback((nodeId: number) => {
-        const params = new URLSearchParams(searchParams)
-        params.set('node', String(nodeId))
-        setSearchParams(params, { replace: true })
+    const directoryList = useGetDirectoriesQuery(
+        { organizationId: currentOrgId ?? 0 },
+        { skip: currentOrgId == null },
+    )
+    const directoryHref = currentOrgId != null && directoryList.data?.permissions.read
+        ? (directoryId: string) => constructorDirectoryHref(currentOrgId, directoryId)
+        : undefined
+    const treePanelPercent = userId != null && currentOrgId != null
+        ? readConstructorUiPreferences(userId, currentOrgId).treePanelPercent
+        : null
+
+    const openNode = useCallback((nodeId: number, tabId?: number) => {
+        if (currentOrgId == null) return
+        setSearchParams(constructorSelectionSearch(searchParams, currentOrgId, nodeId, tabId), { replace: true })
         setTreeOpen(false)
-    }, [searchParams, setSearchParams])
+    }, [currentOrgId, searchParams, setSearchParams])
+
+    const handleSelectEntity = useCallback((nodeId: number) => {
+        openNode(nodeId)
+    }, [openNode])
 
     const showResult = (started: { organizationId: number; nodeId?: number | null }, message: string) => {
         if (!constructorResultMatchesScreen(started, screenRef.current)) return
@@ -83,6 +108,7 @@ const AdminConstructorPage = () => {
             showResult({ organizationId }, t('notice-list.node-created'))
         } catch (error) {
             errorsHandler(error, t)
+            throw error
         } finally {
             toast.dismiss(toastId)
         }
@@ -100,6 +126,7 @@ const AdminConstructorPage = () => {
             showResult({ organizationId, nodeId: node.id }, t('notice-list.node-updated'))
         } catch (error) {
             errorsHandler(error, t)
+            throw error
         } finally {
             toast.dismiss(toastId)
         }
@@ -125,6 +152,7 @@ const AdminConstructorPage = () => {
         name_en: string
         name_ru: string
         related_structure_elements?: number[]
+        report_tab_mode?: 'paths' | 'columns'
     }) => {
         const organizationId = currentOrgId
         const nodeId = selectedNodeId
@@ -140,11 +168,13 @@ const AdminConstructorPage = () => {
                     name_ru: body.name_ru,
                     group: nodeId,
                     related_structure_elements: body.related_structure_elements || [],
+                    report_tab_mode: body.report_tab_mode ?? 'paths',
                 }
             }).unwrap()
             showResult({ organizationId, nodeId }, t('notice-list.node-tab-added'))
         } catch (error) {
             errorsHandler(error, t)
+            throw error
         } finally {
             toast.dismiss(toastId)
         }
@@ -155,6 +185,7 @@ const AdminConstructorPage = () => {
         name_en: string
         name_ru: string
         related_structure_elements?: number[]
+        report_tab_mode?: 'paths' | 'columns'
     }) => {
         const organizationId = currentOrgId
         const nodeId = selectedNodeId
@@ -181,13 +212,15 @@ const AdminConstructorPage = () => {
                     name_en: tab.name_en,
                     name_ru: tab.name_ru,
                     related_structure_elements: tab.related_structure_elements || [],
-                    structure_elements: validNodeTabs as { id: number, name_en: string, name_ru: string }[],
+                    report_tab_mode: tab.report_tab_mode,
+                    structure_elements: validNodeTabs as { id: number, name_en: string, name_ru: string, report_tab_mode?: 'paths' | 'columns' }[],
                 }
             }).unwrap()
 
             showResult({ organizationId, nodeId }, t('notice-list.node-tab-updated'))
         } catch (error) {
             errorsHandler(error, t)
+            throw error
         } finally {
             toast.dismiss(toastId)
         }
@@ -241,6 +274,19 @@ const AdminConstructorPage = () => {
     }
 
     const tree = (
+        <div className="flex h-full min-h-0 flex-col">
+            {(adminPanelNodes?.length ?? 0) > 0 && (
+                <ConstructorSetup
+                    organizationId={currentOrgId}
+                    canCreate={access.schemaCreate}
+                    canDelete={access.schemaDelete}
+                    hasStructure
+                    onChanged={() => {
+                        dispatch(personnelApi.util.invalidateTags([{ type: 'Directories', id: `org-${currentOrgId}` }]))
+                    }}
+                />
+            )}
+            <div className="min-h-0 flex-1">
         <ConstructorTree
             nodes={adminPanelNodes || []}
             selectedIds={selectedNodeId ? [selectedNodeId] : []}
@@ -251,7 +297,13 @@ const AdminConstructorPage = () => {
             canCreate={access.schemaCreate}
             canUpdate={access.schemaUpdate}
             canDelete={access.schemaDelete}
+            organizationId={currentOrgId}
+            directoryHref={directoryHref}
+            onOpen={openNode}
+            onResetLayout={() => setLayoutEpoch((value) => value + 1)}
         />
+            </div>
+        </div>
     )
 
     const details = nodesPending ? (
@@ -259,6 +311,7 @@ const AdminConstructorPage = () => {
             <Loader2 className="h-4 w-4 animate-spin" />
         </div>
     ) : selectedNodeId ? (
+        <ConstructorScaledPanel organizationId={currentOrgId}>
         <ConstructorNodeDetails
             key={`${currentOrgId}-${selectedNodeId}`}
             nodeId={selectedNodeId}
@@ -269,6 +322,18 @@ const AdminConstructorPage = () => {
             updateTab={handleUpdateNodeTab}
             deleteTab={handleDeleteNodeTab}
             updateNode={handleUpdateNode}
+            onOpenNode={openNode}
+        />
+        </ConstructorScaledPanel>
+    ) : (adminPanelNodes?.length ?? 0) === 0 ? (
+        <ConstructorSetup
+            organizationId={currentOrgId}
+            canCreate={access.schemaCreate}
+            canDelete={access.schemaDelete}
+            hasStructure={false}
+            onChanged={() => {
+                dispatch(personnelApi.util.invalidateTags([{ type: 'Directories', id: `org-${currentOrgId}` }]))
+            }}
         />
     ) : !nodesError ? (
         <div className="flex h-full items-center justify-center">
@@ -319,11 +384,17 @@ const AdminConstructorPage = () => {
 
     return (
         <ResizablePanelGroup
-            key={currentOrgId}
+            key={`${currentOrgId}-${layoutEpoch}`}
             className="h-full min-w-0 max-w-full overflow-hidden rounded-lg border border-border"
             orientation="horizontal"
+            onLayoutChanged={(layout) => {
+                if (userId == null || currentOrgId == null) return
+                const size = layout['constructor-tree']
+                if (typeof size !== 'number' || size < 20 || size > 60) return
+                patchConstructorUiPreferences(userId, currentOrgId, { treePanelPercent: Math.round(size) })
+            }}
         >
-            <ResizablePanel defaultSize={32} minSize={20} className="min-w-0 overflow-hidden">
+            <ResizablePanel id="constructor-tree" defaultSize={treePanelPercent ?? 32} minSize={20} className="min-w-0 overflow-hidden">
                 <div className="h-full w-full min-w-0 overflow-auto p-4">
                     {nodesPending ? (
                         <div className="flex items-center justify-center h-full w-full">
@@ -344,7 +415,7 @@ const AdminConstructorPage = () => {
                 </div>
             </ResizablePanel>
             <ResizableHandle withHandle />
-            <ResizablePanel defaultSize={68} minSize={40} className="min-w-0 overflow-hidden border-none rounded-none">
+            <ResizablePanel id="constructor-details" defaultSize={treePanelPercent != null ? Math.max(40, 100 - treePanelPercent) : 68} minSize={40} className="min-w-0 overflow-hidden border-none rounded-none">
                 <div className="h-full min-w-0 overflow-auto p-4">
                     {details}
                 </div>

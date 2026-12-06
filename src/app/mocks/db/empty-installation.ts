@@ -52,6 +52,8 @@ export function createEmptyInstallation(namespace: string): MockState {
     constructorTabs: [],
     constructorFields: [],
     constructorRecords: [],
+    constructorTemplates: [],
+    constructorSetups: [],
     forms: [],
     formDrafts: [],
     formVersions: [],

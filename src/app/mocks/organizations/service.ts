@@ -332,6 +332,8 @@ export function deleteOrganizationRecord(
       constructorTabs: state.constructorTabs.filter((item) => item.organizationId !== organizationId),
       constructorFields: state.constructorFields.filter((item) => item.organizationId !== organizationId),
       constructorRecords: state.constructorRecords.filter((item) => item.organizationId !== organizationId),
+      constructorTemplates: (state.constructorTemplates ?? []).filter((item) => item.organizationId !== organizationId),
+      constructorSetups: (state.constructorSetups ?? []).filter((item) => item.organizationId !== organizationId),
       forms: state.forms.filter((item) => item.organizationId !== organizationId),
       formDrafts: state.formDrafts.filter((item) => !formIds.has(item.formId)),
       formVersions: state.formVersions.filter((item) => item.organizationId !== organizationId),

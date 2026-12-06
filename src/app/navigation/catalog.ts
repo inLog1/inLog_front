@@ -137,7 +137,6 @@ export const APP_SECTIONS: readonly AppSection[] = [
     group: 'settings',
     context: 'organization',
     surface: 'navigation',
-    listed: false,
   },
   {
     id: 'organizations-settings',

@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Конструктор заявок · inLog</title>
+<style>
+:root{color-scheme:light;--ink:#1c3442;--muted:#516972;--line:#d7e1e3;--accent:#006c58;--pale:#e6f3ed;--bg:#f5f7f6}*{box-sizing:border-box}body{margin:0;font:15px/1.45 "Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--bg)}header{background:#193941;color:white}.bar,main{max-width:1350px;margin:auto;padding:0 clamp(16px,3vw,48px)}.bar,.flex,.head,.foot,.tools,.nav{display:flex;align-items:center;gap:10px}.bar{min-height:58px}.brand{font-size:25px;font-weight:700;letter-spacing:-1.6px}.crumb{border-left:1px solid #698285;padding-left:16px;margin-left:8px;color:#dce8e5}.right{margin-left:auto}.role{font-size:13px;color:#e5efed}main{padding-top:27px;padding-bottom:48px}h1,h2,h3,p{margin:0}h1{font-size:clamp(26px,3vw,34px);letter-spacing:-1.2px}h2{font-size:23px;letter-spacing:-.5px}h3{font-size:16px}.muted,small{color:var(--muted)}small{font-size:12px}.head,.foot{justify-content:space-between;flex-wrap:wrap}.tools,.flex{flex-wrap:wrap}.tools{justify-content:flex-end}.btn,button,select,input,textarea{font:inherit}button,select{cursor:pointer}button{color:var(--ink);border:1px solid var(--line);background:white;border-radius:7px;padding:7px 12px;font-weight:550}button:hover{border-color:#79a49a;background:#f2f8f5}button.primary{color:white;background:var(--accent);border-color:var(--accent)}button.primary:hover{background:#005542}button:disabled{opacity:.43;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #5aa89a;outline-offset:2px}.nav{border-bottom:1px solid var(--line);margin:21px 0;gap:14px;overflow:auto}.nav button{border:0;border-radius:0;background:transparent;padding:10px 2px;white-space:nowrap;color:var(--muted);border-bottom:3px solid transparent}.nav button[aria-pressed=true]{color:var(--accent);border-bottom-color:var(--accent)}.layout{display:grid;grid-template-columns:minmax(235px,29%) minmax(0,1fr);gap:18px;align-items:start}.card{background:white;border:1px solid var(--line);border-radius:13px;min-width:0;overflow:hidden}.pad{padding:20px}.cardtop{padding:17px 20px;border-bottom:1px solid var(--line)}.steps{padding:9px}.step{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid transparent;background:white;padding:9px 11px;position:relative}.step[aria-current=step]{background:var(--pale);border-color:#bfdcd1}.dot{height:13px;width:13px;flex:none;border:2px solid #98b1ae;border-radius:50%;background:white;z-index:1}.step[aria-current=step] .dot{border:4px solid var(--accent)}.step+.step:before{content:'';position:absolute;top:-19px;left:17px;width:1px;height:38px;background:#c6d7d3}.step b,.step small{display:block}.step b{font-size:14px}.step small{font-weight:400}.step .arr{margin-left:auto;color:var(--accent)}.foot{padding:13px 20px;border-top:1px solid var(--line)}.subnav{margin:0;padding:0 20px}.intro{margin:4px 0 0}.block{margin-top:19px}.block:first-child{margin-top:0}.blocktitle{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid #e8eded}.row .grow{flex:1;min-width:0}.row b,.row small{display:block}.quiet{color:var(--muted);font-size:13px}.mini{font-size:13px;padding:4px 8px}.tag{display:inline-block;color:#246652;background:var(--pale);border-radius:20px;padding:3px 9px;font-size:12px;font-weight:600}.field{display:grid;gap:5px;font-size:14px;font-weight:600;margin-bottom:14px}.field input,.field select,.field textarea,.row select,.roleSelect{width:100%;padding:8px 10px;min-height:36px;color:var(--ink);border:1px solid #bfcfcd;border-radius:6px;background:white}.field input:disabled,.field select:disabled,.field textarea:disabled{background:#f1f5f3;color:#485e63;opacity:1}.row select{width:auto;max-width:48%}.pair{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.note{color:var(--muted);font-size:14px}.empty{color:var(--muted);padding:16px 0}.notice{margin-bottom:14px;padding:12px 16px;background:#fff4d9;color:#6d4300;border-radius:8px}.error{color:#943d2e}.status{font-size:13px;color:var(--muted)}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid var(--line);padding:10px 13px;text-align:left;white-space:nowrap}th{color:var(--muted);font-weight:600;background:#f6f9f8}dialog{width:min(480px,92vw);max-height:85vh;overflow:auto;color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:0;box-shadow:0 18px 80px #10263233}dialog::backdrop{background:#152e3b55}.check{display:flex;gap:8px;align-items:center;margin-bottom:14px}.check input{accent-color:var(--accent)}.actions{display:flex;gap:8px;flex-wrap:wrap}.darkred{color:#923d33}.timeline{margin:0;padding-left:20px}.timeline li{padding:4px}.testgrid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(220px,1fr);gap:18px;align-items:start}.testgrid .card+.card{margin-top:0}#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#173d35;color:white;padding:9px 16px;border-radius:8px;z-index:3}#toast:empty,#warning:empty{display:none}label small{font-weight:400}.divider{height:1px;background:var(--line);margin:14px 0}summary{cursor:pointer;font-weight:600}button,.row,.field,td{overflow-wrap:anywhere}.stage-name{max-width:100%}@media(max-width:760px){.layout,.testgrid,.pair{grid-template-columns:1fr}.role{display:none}.bar{min-height:47px}.head{gap:12px}.steps{max-height:260px;overflow:auto}.pad,.cardtop{padding:15px}.nav{gap:10px}.row{gap:6px}.tools{justify-content:flex-start}.step+.step:before{height:32px}.pair{gap:0}}
+.blocknav{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 22px}.blocknav button{font-size:13px;padding:6px 10px}.blocknav [aria-pressed=true]{background:var(--pale);border-color:#80b5a3;color:var(--accent)}.row details{margin:4px 0;color:var(--muted);font-size:13px}.row details div{padding:2px 0}.fieldactions{margin-top:16px}.trail{background:var(--pale);padding:9px 12px;border-radius:8px;margin:12px 0}.pathlist:not(:empty){border-bottom:1px solid var(--line);margin-bottom:15px}.upload{cursor:pointer;position:relative;border:1px solid var(--line);padding:7px 12px;border-radius:7px}.upload input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}.upload:focus-within{outline:2px solid var(--accent)}.blocktitle{gap:10px}.row .grow{overflow-wrap:anywhere}@media(max-width:600px){.row:has([data-mode]){flex-wrap:wrap}.row:has([data-mode]) .grow{flex-basis:100%}}
+main{max-width:none;padding:12px 6px 32px}body{background:#fff}.nav{margin-top:12px}.subnav{margin-top:0}h1{font-size:25px}:root{--ink:var(--app-foreground,#172235);--muted:var(--app-muted-foreground,#596579);--line:var(--app-border,#e2e8f0);--accent:var(--app-primary,#1f7160);--bg:var(--app-background,#f5f7fa);--surface:var(--app-card,#fff);--pale:color-mix(in srgb,var(--accent) 10%,var(--surface))}body{font-size:14px;color:var(--ink);background:var(--bg)}main{padding:14px 20px 24px}main>.head{justify-content:flex-end}main>.head>div:first-child{display:none}.nav{margin:8px 0 16px}.card,.step,button,dialog,.field input,.field select,.field textarea,.row select,.roleSelect{background:var(--surface);color:var(--ink);border-color:var(--line)}.card,dialog{border-radius:8px}.cardtop,.pad{padding:16px}.step{border-color:transparent}.step:hover,button:hover,.field input:disabled,.field select:disabled,.field textarea:disabled,th{color:var(--ink);background:var(--app-muted)}.step[aria-current=step],.tag,.blocknav [aria-pressed=true]{background:var(--pale);color:var(--accent)}.card h2{font-size:18px;font-weight:600}.card h3{font-size:14px}.subnav{margin:0;padding:0 16px}.row{border-color:var(--line)}.btn,button{font-weight:500}button.primary{color:var(--app-primary-foreground,#fff);background:var(--accent)}.blocknav button{border-radius:6px}.layout{gap:12px;grid-template-columns:minmax(190px,26%) minmax(0,1fr)}@media(max-width:720px){main{padding:10px}.layout{grid-template-columns:1fr}}
+</style></head><body>
+<header><div class="bar"><span class="brand">inLog</span><span class="crumb">Настройки организации</span><span class="role right">Лаборатория · Суперадминистратор</span></div></header>
+<main><div class="head"><div><h1>Конструктор заявок</h1><p class="muted">Настройки лаборатории кернохранилища</p></div><div class="tools"><span id="state" class="status"></span><button id="publish" class="primary">Опубликовать</button></div></div>
+<nav class="nav" aria-label="Настройки раздела" id="menu"></nav><div id="warning" role="alert"></div><div id="view"></div></main>
+<dialog id="modal" aria-labelledby="dialogTitle"><form id="modalForm"><div class="cardtop head"><h2 id="dialogTitle"></h2><button type="button" data-close aria-label="Закрыть">×</button></div><div class="pad" id="dialogBody"></div><div class="foot"><button type="button" data-close>Отмена</button><button class="primary">Сохранить</button></div></form></dialog><div role="status" id="toast"></div>
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clone=v=>structuredClone(v);
+const uid=()=>crypto.randomUUID();
+const boot=window.requestBuilderBoot;
+const tell=(type,data={})=>parent.postMessage({channel:'inlog.request-builder',type,...data},'*');
+const roles={customer:'Заказчик',lab:'Лаборатория'};
+const blocks=['Общие сведения','Объекты исследования','Программа исследований','Документ-основание'];
+const types={text:'Текст',list:'Список',number:'Число',date:'Дата',file:'Файл'};
+const access={hidden:'Скрыто',read:'Только чтение',edit:'Редактирование',required:'Обязательно'};
+const F=(id,name,block,type='text',source='')=>({id,name,block,type,source});
+function stage(id,name,owner,end=false){return {id,name,owner,end,modes:{},edges:[]}}
+const {draft:initialDraft,live:initialLive,version:initialVersion}=boot.settings;let draft=initialDraft,live=initialLive,version=initialVersion,storageIssue='';
+let page='route',active=draft.stages[0].id,panel='fields',test=null,testing='draft',warn='',onSubmit;
+const menus={route:'Маршрут и формы',diagram:'Схема',registry:'Реестр заявок',test:'Проверка маршрута',resources:'Структуры БД',reference:'Справочники'};
+const tabs={fields:'Поля формы',edges:'Переходы',settings:'Настройки этапа'};
+const dirty=()=>JSON.stringify(draft)!==JSON.stringify(live);
+const opt=(v,label,current)=>'<option value="'+esc(v)+'" '+(String(v)===String(current)?'selected':'')+'>'+esc(label)+'</option>';
+const options=(map,current)=>Object.entries(map).map(([v,l])=>opt(v,l,current)).join('');
+const label=(title,control)=>'<label class="field">'+esc(title)+control+'</label>';
+const choices=(name,map,curr)=>'<select name="'+name+'">'+options(map,curr)+'</select>';
+const input=(name,val='',hint='')=>'<input required maxlength="90" name="'+name+'" value="'+esc(val)+'" placeholder="'+esc(hint)+'">';
+const btn=(action,name,id='',cls='')=>'<button type="button" data-action="'+action+'" data-id="'+esc(id)+'" class="'+cls+'">'+esc(name)+'</button>';
+const byId=(arr,id)=>arr.find(x=>x.id===id);
+const current=()=>byId(draft.stages,active);
+function persist(){tell('save',{settings:{draft,live,version}})}
+let toastTimer;
+function toast(msg){$('#toast').textContent=msg;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').textContent='',2700)}
+function changed(){warn='';persist();render()}
+function dialog(title,body,save){$('#dialogTitle').textContent=title;$('#dialogBody').innerHTML=body;onSubmit=save;$('#modal').showModal()}
+$('#modalForm').onsubmit=e=>{e.preventDefault();const fd=new FormData(e.target);if(onSubmit(fd)===false)return;$('#modal').close()};
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$('#modal').close());
+const researchUi={};
+function routeIssues(c){
+ const ids=new Set(c.stages.map(s=>s.id)),errors=[];
+ for(const s of c.stages){if(!s.end&&!s.edges.length)errors.push('Добавьте переход из этапа «'+s.name+'».');
+ if(s.edges.some(e=>!ids.has(e.to)))errors.push('Проверьте цели переходов из этапа «'+s.name+'».');}
+ const found=new Set(),stack=[c.stages[0].id];while(stack.length){const id=stack.pop();if(found.has(id))continue;found.add(id);const s=byId(c.stages,id);if(s)stack.push(...s.edges.map(e=>e.to))}
+ const ends=new Set(c.stages.filter(s=>s.end).map(s=>s.id));let n=-1;while(n!==ends.size){n=ends.size;for(const s of c.stages)if(s.edges.some(e=>ends.has(e.to)))ends.add(s.id)}
+ for(const s of c.stages){if(!found.has(s.id))errors.push('В этап «'+s.name+'» нет пути из начального этапа.');else if(!ends.has(s.id))errors.push('Из этапа «'+s.name+'» нет пути к завершению.')}
+ for(const f of c.fields.filter(f=>f.type==='db'&&f.block===2&&c.stages.some(s=>s.modes[f.id]&&s.modes[f.id]!=='hidden'))){
+  const objects=c.fields.filter(o=>o.type==='db'&&o.block===1&&o.schema===f.schema&&c.stages.some(s=>s.modes[o.id]&&s.modes[o.id]!=='hidden'));
+  if(objects.length&&f.paths.some(p=>!objects.some(o=>o.paths.some(q=>startsFrom(byId(c.sources.schemas,f.schema)?.graph??[],p[0],q.at(-1))))))errors.push('Для поля «'+f.name+'» выберите путь от настроенного объекта исследования.');
+ }
+ return errors;
+}
+function render(){ $('#state').textContent='Версия '+version+(dirty()?' · Есть изменения':' · Опубликована');$('#publish').disabled=!dirty();
+ $('#menu').innerHTML=Object.entries(menus).map(([k,v])=>'<button data-page="'+k+'" aria-pressed="'+(k===page)+'">'+v+'</button>').join('');
+ $('#warning').className=warn||storageIssue?'notice':'';$('#warning').textContent=[storageIssue,warn].filter(Boolean).join(' ');
+ $('#view').innerHTML=page==='route'?routeView():page==='resources'?resources():page==='registry'?registryView():testView();
+ if(page==='test'&&test){const s=byId(test.config.stages,test.stage);
+  for(const host of document.querySelectorAll('[data-research]')){const f=byId(test.config.fields,host.dataset.research);
+   renderResearchPicker(host,researchModel(test.config,s,test.values,f),f.block,test.values[f.id],s.modes[f.id]==='read'||s.end||s.owner!==test.role,v=>{
+    test.values[f.id]=v;
+    if(f.block===1)for(const p of test.config.fields.filter(p=>p.type==='db'&&p.block===2))test.values[p.id]=cleanResearch(researchModel(test.config,s,test.values,p),2,test.values[p.id]);
+    render()
+   },researchUi[f.id]??={})
+  }
+ }
+}
+function routeView(){const s=current();return '<div class="layout"><aside class="card"><div class="cardtop head"><h3>Этапы заявки</h3><small>'+draft.stages.length+'</small></div><div class="steps">'+draft.stages.map((v,i)=>'<button class="step" data-stage="'+v.id+'" aria-current="'+(s.id===v.id?'step':'false')+'"><span class="dot"></span><span><b>'+esc(v.name)+'</b><small>'+(v.end?'Завершение':i===0?'Начало · '+roles[v.owner]:roles[v.owner])+'</small></span>'+(v.id===active?'<span class="arr">›</span>':'')+'</button>').join('')+'</div><div class="foot">'+btn('new-stage','＋ Добавить этап')+'</div></aside><section class="card"><div class="cardtop head"><div><h2 class="stage-name">'+esc(s.name)+'</h2><p class="intro note">Ответственная сторона · '+roles[s.owner]+'</p></div>'+btn('try-stage','Проверить этап')+'</div><nav class="nav subnav">'+Object.entries(tabs).map(([k,v])=>'<button data-panel="'+k+'" aria-pressed="'+(panel===k)+'">'+v+(k==='edges'?' ('+s.edges.length+')':'')+'</button>').join('')+'</nav><div class="pad">'+(panel==='fields'?blockFields(s):panel==='edges'?edgeSettings(s):stageSettings(s))+'</div></section></div>'}
+function edgeSettings(s){return '<p class="note">Каждый переход задаёт действие в карточке заявки и сторону, которая может его выполнить.</p>'+s.edges.map(e=>'<div class="row"><div class="grow"><b>'+esc(e.name)+'</b><span>→ '+esc(byId(draft.stages,e.to)?.name)+'</span><small>'+roles[e.role]+(e.reason?' · Требуется причина':'')+(e.checkFields?' · Проверка полей':'')+'</small></div>'+btn('edit-edge','Изменить',e.id,'mini')+btn('drop-edge','Удалить',e.id,'mini')+'</div>').join('')+(s.end?'<p class="empty">На этом этапе маршрут завершается.</p>':'<div class="divider"></div>'+btn('new-edge','＋ Добавить переход'))}
+function stageSettings(s){return '<div class="pair">'+label('Название этапа','<input data-stage-name maxlength="90" value="'+esc(s.name)+'">')+label('Ответственная сторона','<select data-owner>'+options(roles,s.owner)+'</select>')+'</div><p class="note">'+(s.end?'Конечный этап. Карточка доступна для просмотра.':s===draft.stages[0]?'Начальный этап каждой новой заявки.':'Промежуточный этап маршрута.')+'</p>'+(s!==draft.stages[0]?'<div class="divider"></div>'+btn('drop-stage','Удалить этап',s.id,'darkred'):'')}
+
+const demoValues={project:'Исследование керна скважины 101',customer:'Севергеология',lab:'Лаборатория кернохранилища',priority:'Высокий',well:'101',material:'Керн',work:'Пористость',qty:'4',due:'2026-12-18',basis:'Программа отбора керна.pdf'};
+function columnNames(c){return Object.fromEntries([['number','Номер заявки'],['status','Статус'],...c.fields.map(f=>[f.id,f.name])])}
+function registryView(){const names=columnNames(draft),cols=draft.columns,rows=[
+ {...demoValues,number:'З-001',status:draft.stages[0].name},{...demoValues,number:'З-002',status:(draft.stages[1]??draft.stages[0]).name,project:'Анализ пластовой воды',material:'Флюид',customer:'Южнефтепроект',priority:'Средний',work:'Вязкость',qty:'2',well:'201'}];
+ for(const [index,row] of rows.entries()){for(const f of draft.fields.filter(f=>f.type==='db')){const path=f.paths.find(p=>index===0?p.includes('t5'):p.includes('t6'))??f.paths[0];row[f.id]=path?pathLabel(schemaFor(draft,f),path):'—'}}
+ return '<div class="layout"><section class="card"><div class="cardtop"><h3>Колонки реестра</h3></div><div class="pad">'+[...cols,...Object.keys(names).filter(k=>!cols.includes(k))].map(k=>{const i=cols.indexOf(k);return '<div class="row"><label class="grow"><input type="checkbox" data-col="'+k+'" '+(i>=0?'checked':'')+' '+(k==='number'?'disabled':'')+'> '+esc(names[k])+'</label>'+(i<0?'':'<button class="mini" aria-label="Сдвинуть '+esc(names[k])+' влево" data-move="-1" data-id="'+k+'" '+(i===0?'disabled':'')+'>←</button><button class="mini" aria-label="Сдвинуть '+esc(names[k])+' вправо" data-move="1" data-id="'+k+'" '+(i===cols.length-1?'disabled':'')+'>→</button>')+'</div>'}).join('')+'</div></section><section class="card"><div class="cardtop"><h2>Реестр заявок</h2><p class="note">Предпросмотр на двух примерах</p></div><div class="scroll"><table><thead><tr>'+cols.map(k=>'<th>'+esc(names[k])+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+cols.map(k=>'<td>'+esc(r[k]??'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></section></div>'}
+function startTest(stageId,source=testing){testing=source;const config=clone(source==='live'?live:draft),s=byId(config.stages,stageId)??config.stages[0];test={config,stage:s.id,role:s.owner,values:{...demoValues},history:[{name:s.name,actor:'Начало проверки'}],reason:'',error:''};initTestValues();page='test';warn='';render()}
+function previewControl(f,s){const mode=s.modes[f.id],val=test.values[f.id]??'',readonly=mode==='read'||s.end||s.owner!==test.role,attrs=' aria-label="'+esc(f.name)+'" data-value="'+f.id+'" '+(readonly?'disabled':'');let c;
+ if(f.type==='db')return '<div style="grid-column:1/-1"><b>'+esc(f.name)+(mode==='required'?' *':'')+'</b><div data-research="'+esc(f.id)+'"></div></div>';
+ if(f.type==='list')c=addedControl(f,val,attrs);
+ else if(f.type==='file')c='<small>'+esc(val||'Файл не выбран')+'</small>'+(readonly?'':'<input type="file"'+attrs+'>');
+ else c='<input type="'+f.type+'" '+(f.type==='number'?'step="any"':'')+attrs+' value="'+esc(val)+'">';
+ return label(f.name+(mode==='required'?' *':''),c)}
+function testView(){if(!test)return '';const c=test.config,s=byId(c.stages,test.stage),allowed=s.edges.filter(e=>e.role===test.role);
+ return '<div class="card cardtop head" style="margin-bottom:16px"><div><h3>Тестовая заявка</h3><p class="note">'+(JSON.stringify(c)!==JSON.stringify(testing==='draft'?draft:live)?'Настройки изменились. Нажмите «Начать заново», чтобы проверить новую конфигурацию.':'Проверка использует копию настроек на момент старта.')+'</p></div><div class="tools"><select class="roleSelect" style="width:auto" aria-label="Версия для проверки" id="source">'+options({draft:'Черновик настроек',live:'Опубликованная версия'},testing)+'</select>'+btn('restart','Начать заново')+'</div></div><div class="testgrid"><section class="card"><div class="cardtop head"><div><small>Заявка З-001</small><h2>'+esc(s.name)+'</h2></div><label>Действовать как <select class="roleSelect" style="width:auto" id="role">'+options(roles,test.role)+'</select></label></div><div class="pad">'+blocks.map((b,i)=>{const fs=c.fields.filter(f=>f.block===i&&s.modes[f.id]&&s.modes[f.id]!=='hidden');return fs.length?'<section class="block"><h3 style="margin-bottom:10px">'+b+'</h3><div class="pair">'+fs.map(f=>previewControl(f,s)).join('')+'</div></section>':''}).join('')+'</div><div class="cardtop">'+(allowed.some(e=>e.reason)?label('Причина возврата или отказа','<textarea rows="2" id="reason" maxlength="1000">'+esc(test.reason)+'</textarea>'):'')+'<p role="alert" class="error" id="testError">'+esc(test.error)+'</p><div class="actions">'+(allowed.length?allowed.map((e,i)=>btn('go',e.name,e.id,i===0?'primary':'')).join(''):s.end?'<span class="tag">Маршрут завершён</span>':'<p class="note">Для этой стороны нет действий на этапе. Выберите другую сторону для проверки.</p>')+'</div></div></section><aside class="card"><div class="cardtop"><h3>История заявки</h3></div><div class="pad"><ol class="timeline">'+test.history.map(h=>'<li><b>'+esc(h.name)+'</b><br><small>'+esc(h.actor)+(h.reason?' · '+esc(h.reason):'')+'</small></li>').join('')+'</ol></div></aside></div>'}
+function advance(id){const s=byId(test.config.stages,test.stage),e=byId(s.edges,id);if(!e||e.role!==test.role)return;
+ const missing=e.checkFields&&test.config.fields.find(f=>s.modes[f.id]==='required'&&!String(test.values[f.id]??'').trim());
+ const message=missing?'Заполните поле «'+missing.name+'».':e.reason&&!test.reason.trim()?'Укажите причину действия «'+e.name+'».':'';
+ if(message){test.error=message;$('#testError').textContent=message;const el=missing?document.querySelector('[data-value="'+missing.id+'"]'):$('#reason');el?.focus();return}
+ const dest=byId(test.config.stages,e.to);test.history.push({name:dest.name,actor:roles[e.role]+' · '+e.name,reason:e.reason?test.reason.trim():''});test.stage=dest.id;test.role=dest.owner;test.reason='';test.error='';render()}
+function uniqueName(fd,items,exclude){const n=String(fd.get('name')).trim(),ctrl=$('#modal [name=name]');if(!n||items.some(x=>x.id!==exclude&&x.name.toLocaleLowerCase()===n.toLocaleLowerCase())){ctrl.setCustomValidity(n?'Такое название уже есть.':'Введите название.');ctrl.reportValidity();return ''}return n}
+function addStage(){dialog('Новый этап',label('Название',input('name','','Например, проверка комплектности'))+label('Ответственная сторона',choices('owner',roles,'lab'))+label('Назначение',choices('kind',{normal:'Промежуточный этап',end:'Завершение маршрута'},'normal'))+'<p class="note">После создания добавьте переход на этот этап из нужной карточки маршрута.</p>',fd=>{const name=uniqueName(fd,draft.stages);if(!name)return false;const s=stage(uid(),name,fd.get('owner'),fd.get('kind')==='end');s.modes=Object.fromEntries(draft.fields.map(f=>[f.id,'read']));draft.stages.push(s);active=s.id;panel='edges';changed()})}
+function editEdge(id){const s=current(),existing=byId(s.edges,id),toChoices=Object.fromEntries(draft.stages.filter(t=>t!==s).map(t=>[t.id,t.name]));dialog(existing?'Изменить переход':'Новый переход',label('Название кнопки',input('name',existing?.name,'Например, передать на проверку'))+label('Следующий этап',choices('to',toChoices,existing?.to))+label('Кто выполняет действие',choices('role',roles,existing?.role??s.owner))+'<label class="check"><input type="checkbox" name="reason" '+(existing?.reason?'checked':'')+'>Запрашивать причину</label><label class="check"><input type="checkbox" name="checkFields" '+((existing?.checkFields??true)?'checked':'')+'>Проверять обязательные поля этапа</label>',fd=>{const name=uniqueName(fd,s.edges,id);if(!name)return false;const item={id:existing?.id??uid(),name,to:fd.get('to'),role:fd.get('role'),reason:fd.has('reason'),checkFields:fd.has('checkFields')};if(existing)Object.assign(existing,item);else s.edges.push(item);changed()})}
+function removeStage(){const s=current(),incoming=draft.stages.flatMap(v=>v.edges.filter(e=>e.to===s.id).map(e=>v.name+' → '+e.name));
+ dialog('Удалить этап «'+s.name+'»?','<p>Из черновика будут удалены этап и его переходы.</p>'+(incoming.length?'<p class="note">Входящие действия</p><ul>'+incoming.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul>':''),()=>{for(const st of draft.stages)st.edges=st.edges.filter(e=>e.to!==s.id);draft.stages=draft.stages.filter(st=>st!==s);active=draft.stages[0].id;panel='fields';changed()});$('#modalForm .primary').textContent='Удалить этап'}
+function openPage(p){if(p==='diagram'){page=p;render();$('#view').hidden=true;tell('diagram',{stages:draft.stages,height:$('#menu').getBoundingClientRect().bottom+window.scrollY+16});return}$('#view').hidden=false;tell('page');if(p==='reference'){tell('reference');return}if(p==='test'&&!test)return startTest(null,'draft');page=p;warn='';render()}
+$('#publish').onclick=()=>{const errors=routeIssues(draft);if(errors.length){warn=errors.join(' ');render();return}dialog('Опубликовать версию '+(version+1)+'?','<p>Новые заявки будут создаваться по этой версии. Новые колонки появятся в рабочем реестре сразу после публикации.</p>',()=>{live=clone(draft);version++;changed();toast('Версия '+version+' опубликована')});$('#modalForm .primary').textContent='Опубликовать'};
+document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;
+ if(b.dataset.page)return openPage(b.dataset.page);
+ if(b.hasAttribute('data-block')){activeBlock=Number(b.dataset.block);render();return}
+ if(b.dataset.resource){resourceTab=b.dataset.resource;render();return}
+ if(b.dataset.stage){active=b.dataset.stage;render();return}
+ if(b.dataset.panel){panel=b.dataset.panel;render();return}
+ if(b.dataset.move){const a=draft.columns,i=a.indexOf(b.dataset.id),j=i+Number(b.dataset.move);if(i>=0&&j>=0&&j<a.length){[a[i],a[j]]=[a[j],a[i]];changed()}return}
+ const action=b.dataset.action;if(!action)return;$('#modalForm .primary').textContent='Сохранить';
+ switch(action){case 'new-stage':addStage();break;case 'new-field':sourceEditor(true);break;case 'new-resource':sourceEditor(false);break;case 'open-dir':openDirectory(b.dataset.id);break;case 'show-schema':showSchema(b.dataset.id);break;case 'binding':configureBinding();break;case 'edit-binding':configureBinding(b.dataset.id);break;case 'try-stage':startTest(active,'draft');break;case 'new-edge':editEdge();break;case 'edit-edge':editEdge(b.dataset.id);break;case 'drop-edge':{const s=current(),id=b.dataset.id;dialog('Удалить переход?', '<p>'+esc(byId(s.edges,id).name)+'</p>',()=>{s.edges=s.edges.filter(e=>e.id!==id);changed()});$('#modalForm .primary').textContent='Удалить';break}case 'drop-stage':removeStage();break;case 'restart':startTest();break;case 'go':advance(b.dataset.id);break}
+});
+document.addEventListener('input',ev=>{const e=ev.target;if(e.name==='name')e.setCustomValidity('');if(e.hasAttribute('data-value')&&e.type!=='file')test.values[e.dataset.value]=e.value;if(e.id==='reason')test.reason=e.value});
+document.addEventListener('change',ev=>{const e=ev.target;
+ if(e.id==='scope'){scope=e.value;render();return}
+ if(e.id==='importSchema'){void importSchema(e.files[0]);return}
+ if(e.dataset.value&&e.tagName==='SELECT'){test.values[e.dataset.value]=e.value;if(e.dataset.value==='customer'){if(!partyChoices(boot.org,boot.orgs,null,test.values,'lab').some(o=>o.key===test.values.lab))test.values.lab='org:'+boot.org;render();return}return}
+ if(e.dataset.mode){current().modes[e.dataset.mode]=e.value;changed()}
+ else if(e.hasAttribute('data-stage-name')){const n=e.value.trim();if(!n||draft.stages.some(s=>s!==current()&&s.name.toLocaleLowerCase()===n.toLocaleLowerCase())){toast('Введите уникальное название этапа');render();return}current().name=n;changed()}
+ else if(e.hasAttribute('data-owner')){current().owner=e.value;changed()}
+ else if(e.dataset.col){const c=e.dataset.col;if(e.checked)draft.columns.push(c);else draft.columns=draft.columns.filter(k=>k!==c);changed()}
+ else if(e.id==='role'){test.role=e.value;test.error='';render()}
+ else if(e.id==='source')startTest(null,e.value);
+ else if(e.dataset.value&&e.type==='file'&&e.files[0]){test.values[e.dataset.value]=e.files[0].name;render()}
+});
+const attrTypes={text:'Текст',number:'Число',date:'Дата',file:'Файл'};
+const recordList=(id,name,values,used=false)=>({id,name,used,columns:[{id:'title',name:'Название'}],rows:values.map((v,i)=>({id:'r'+i,values:{title:v}}))});
+let activeBlock=0,resourceTab='schemas',scope='requests';
+const schemaFor=(c,f)=>byId(c.sources.schemas,f.schema);
+function pathLabel(schema,path){return path.map(id=>byId(schema.graph,id)?.name??'—').join(' → ')}
+function fieldDescription(c,f){
+ if(f.id==='customer'||f.id==='lab')return 'Список · Организации';
+ if(f.type==='db')return schemaFor(c,f)?.name+' · '+f.paths.length+' '+(f.paths.length===1?'путь':'путей');
+ if(f.type==='list'){const d=byId(c.sources.dirs,f.source);return 'Список · '+(d?.name??'')+(f.column&&f.column!=='title'?' · '+byId(d.columns,f.column)?.name:'')}
+ return types[f.type]+' · Каталог атрибутов';
+}
+function blockFields(s){
+ const items=draft.fields.filter(f=>f.block===activeBlock);
+ return '<nav class="blocknav" aria-label="Блоки формы">'+blocks.map((b,i)=>'<button data-block="'+i+'" aria-pressed="'+(i===activeBlock)+'">'+b+'</button>').join('')+'</nav><section class="block"><div class="blocktitle"><h3>'+blocks[activeBlock]+'</h3></div>'+
+ items.map(f=>'<div class="row"><div class="grow"><b>'+esc(f.name)+'</b><small>'+esc(fieldDescription(draft,f))+'</small>'+(f.type==='db'?'<details><summary>Пути по структуре</summary>'+f.paths.map(p=>'<div>'+esc(pathLabel(schemaFor(draft,f),p))+'</div>').join('')+'</details>':'')+'</div>'+(f.type==='db'?btn('edit-binding','Настроить пути',f.id,'mini'):'')+'<select aria-label="Доступ к полю '+esc(f.name)+'" data-mode="'+f.id+'">'+options(s.end?{hidden:access.hidden,read:access.read}:access,s.modes[f.id]??'hidden')+'</select></div>').join('')+
+ '<div class="actions fieldactions">'+([1,2].includes(activeBlock)?btn('binding',activeBlock===1?'＋ Объект из БД':'＋ Исследование из БД','','primary'):'')+btn('new-field','＋ Поле из каталога')+'</div></section>'
+}
+const sourceOptions=arr=>Object.fromEntries(arr.map(x=>[x.id,x.name]));
+function addToForm(f){
+ const match=draft.fields.find(x=>x.block===f.block&&((f.attribute&&x.attribute===f.attribute)||(f.type==='list'&&x.type==='list'&&f.source===x.source&&(x.column??'title')===f.column)));
+ if(match){if(!current().modes[match.id]||current().modes[match.id]==='hidden')current().modes[match.id]=current().end?'read':'edit';toast('Поле уже в блоке: '+match.name);return}
+ draft.fields.push(f);current().modes[f.id]=current().end?'read':'edit';
+}
+function sourceEditor(forForm){
+ const block=activeBlock,attrs=draft.sources.attrs,dirs=draft.sources.dirs;
+ const modes=forForm?{attribute:'Атрибут каталога',directory:'Справочник',newAttr:'Новый атрибут',newDir:'Новый справочник'}:resourceTab==='attrs'?{newAttr:'Новый атрибут'}:{newDir:'Новый справочник'};
+ dialog(forForm?'Добавить поле · '+blocks[block]:resourceTab==='attrs'?'Создать атрибут':'Создать справочник',
+ (forForm?label('Источник',choices('method',modes,'attribute')):'<input type="hidden" name="method" value="'+Object.keys(modes)[0]+'">')+'<div id="sourceInputs"></div><p id="formIssue" role="alert" class="error"></p>',fd=>{
+  const method=fd.get('method'),fresh=method==='newAttr'||method==='newDir',isAttr=method==='attribute'||method==='newAttr',list=isAttr?attrs:dirs;
+  let source=fresh?null:byId(list,fd.get('origin')),name=String(fd.get('name')??'').trim(),column=fd.get('column')??'title';
+  if(fresh){if(!name||list.some(x=>x.name.toLocaleLowerCase()===name.toLocaleLowerCase()))return formIssue('Введите уникальное название.');
+   if(isAttr)source={id:uid(),name,type:fd.get('type'),group:'Заявки',used:true};
+   else{const values=lines(fd.get('entries'));if(!values.length)return formIssue('Введите хотя бы одно значение списка.');source=recordList(uid(),name,values,true)}
+  }
+  if(!source)return formIssue('Выберите источник.');
+  const fieldName=String(fd.get('fieldName')??'').trim()||(isAttr||column==='title'?source.name:byId(source.columns,column).name);
+  if(forForm&&draft.fields.some(f=>f.block===block&&f.name.toLocaleLowerCase()===fieldName.toLocaleLowerCase()&&!(isAttr?f.attribute===source.id:f.source===source.id&&f.column===column)))return formIssue('В блоке уже есть поле с таким названием.');
+  if(fresh)list.push(source);source.used=true;
+  if(forForm){const f=F(uid(),fieldName,block,isAttr?source.type:'list',isAttr?'':source.id);if(isAttr)f.attribute=source.id;else f.column=column;addToForm(f)}
+  changed();
+ });
+ function refresh(){
+  const method=$('#modal [name=method]').value,isAttr=method==='attribute'||method==='newAttr',fresh=method.startsWith('new');
+  $('#sourceInputs').innerHTML=(fresh?label(isAttr?'Название атрибута':'Название справочника',input('name'))+
+  (isAttr?label('Тип данных',choices('type',attrTypes,'text')):label('Значения · по одному на строку','<textarea required name="entries" rows="4" placeholder="Первое значение&#10;Второе значение"></textarea>')):
+  label(isAttr?'Атрибут':'Справочник организации',choices('origin',sourceOptions(isAttr?attrs:dirs)))+'<div id="sourceColumn"></div>')+
+  (forForm?label('Название поля в заявке','<input name="fieldName" maxlength="90" placeholder="Как в источнике">'):'');
+  if(method==='directory'){const sel=$('#modal [name=origin]');const cols=()=>{const d=byId(dirs,sel.value);if(!d)return;$('#sourceColumn').innerHTML=label('Показывать из записи',choices('column',sourceOptions(d.columns),'title'))};sel.onchange=cols;cols()}
+ }
+ $('#modal [name=method]').onchange=refresh;refresh()
+}
+const lines=v=>[...new Set(String(v??'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean))];
+function formIssue(message){$('#formIssue').textContent=message;return false}
+function resources(){
+ const c=draft.sources,dirs=resourceTab==='dirs',schemas=resourceTab==='schemas',list=schemas?c.schemas:(dirs?c.dirs:c.attrs).filter(x=>scope==='all'||x.used);
+ return '<section class="card"><div class="cardtop head"><div><h2>Структуры конструктора БД</h2></div></div><div class="pad"><div class="head">'+(schemas?'<div><h3>Доступные структуры</h3><p class="note">Загрузите JSON из конструктора БД, чтобы выбирать свои узлы и вкладки. Экспорт содержит схему без строк таблиц.</p></div>':label(dirs?'Раздел':'Группа','<select id="scope">'+options({requests:'Заявки',all:'Вся организация'},scope)+'</select>'))+(schemas?'<label class="upload">Загрузить из конструктора БД<input type="file" id="importSchema" accept=".json,application/json"></label>':btn('new-resource',dirs?'＋ Создать справочник':'＋ Создать атрибут'))+'</div>'+
+ list.map(x=>'<div class="row"><div class="grow"><b>'+esc(x.name)+'</b><small>'+esc(schemas?'Узлов и вкладок: '+x.graph.length:dirs?'Список · '+x.rows.length+' знач.':types[x.type]+' · '+x.group)+'</small></div>'+(schemas?btn('show-schema','Посмотреть',x.id,'mini'):dirs?btn('open-dir','Открыть',x.id,'mini'):'')+'</div>').join('')+'</div></section>'
+}
+function openDirectory(id){const d=byId(draft.sources.dirs,id),col=d.columns;
+ dialog(d.name,'<div class="scroll"><table><thead><tr>'+col.map(c=>'<th>'+esc(c.name)+'</th>').join('')+'</tr></thead><tbody>'+d.rows.map(r=>'<tr>'+col.map(c=>'<td>'+esc(r.values[c.id])+'</td>').join('')+'</tr>').join('')+'</tbody></table></div><div class="divider"></div><h3>Добавить запись</h3>'+col.map(c=>label(c.name,input(c.id))).join('')+'<p id="formIssue" class="error"></p>',fd=>{const values=Object.fromEntries(col.map(c=>[c.id,String(fd.get(c.id)).trim()]));if(col.some(c=>!values[c.id])||d.rows.some(r=>col.every(c=>r.values[c.id]===values[c.id])))return formIssue('Заполните поля уникальной записи.');d.rows.push({id:uid(),values});changed()});$('#modalForm .primary').textContent='Добавить запись'
+}
+
+function configureBinding(id){
+ const existing=byId(draft.fields,id),block=existing?.block??activeBlock,sources=draft.sources;
+ let schema=existing?schemaFor(draft,existing):sources.schemas[0],paths=clone(existing?.paths??[]),path=[];
+ const title=block===1?'Объект исследования':'Вид исследования';
+ dialog(existing?'Пути поля «'+existing.name+'»':title+' из конструктора БД',
+ label('Название поля',input('name',existing?.name??title))+label('Структура БД',choices('schema',sourceOptions(sources.schemas),schema.id))+'<div id="pathEditor"></div><p id="formIssue" role="alert" class="error"></p><p class="note">Пути общие для этапов. Доступ к полю задаётся на каждом этапе отдельно.</p>',fd=>{
+  const name=String(fd.get('name')).trim(),out=clone(paths);if(path.length&&!out.some(p=>samePath(path,p)))out.push(path.slice());
+  if(!name||draft.fields.some(f=>f.id!==id&&f.block===block&&f.name.toLowerCase()===name.toLowerCase()))return formIssue('Введите уникальное название поля в этом блоке.');
+  if(!out.length)return formIssue('Выберите хотя бы один путь.');
+  if(existing)Object.assign(existing,{name,schema:schema.id,paths:out});
+  else{const f={...F(uid(),name,block,'db'),schema:schema.id,paths:out};addToForm(f)}
+  changed()
+ });
+ const schemaInput=$('#modal [name=schema]');schemaInput.disabled=Boolean(existing);
+ schemaInput.onchange=()=>{schema=byId(sources.schemas,schemaInput.value);paths=[];path=[];draw()};
+ function draw(){
+  const graph=schema.graph,objectPaths=draft.fields.filter(f=>f.type==='db'&&f.block===1&&f.schema===schema.id&&draft.stages.some(st=>st.modes[f.id]&&st.modes[f.id]!=='hidden')).flatMap(f=>f.paths),ends=new Set(objectPaths.map(p=>p.at(-1)));
+  const available=graph.filter(x=>path.length?x.from.includes(path.at(-1))&&!path.includes(x.id):block===2&&ends.size?[...ends].some(end=>startsFrom(graph,x.id,end)):true);
+  const nodeOptions=available.map(x=>opt(x.id,(x.kind==='tab'?(byId(graph,x.owner)?.name??'')+' · ':'')+x.name,'')).join('');
+  $('#pathEditor').innerHTML='<div class="pathlist">'+paths.map((p,i)=>'<div class="row"><span class="grow">'+esc(pathLabel(schema,p))+'</span><button type="button" class="mini" data-remove-path="'+i+'" aria-label="Убрать путь '+esc(pathLabel(schema,p))+'">×</button></div>').join('')+'</div>'+
+  (path.length?'<div class="trail">'+esc(pathLabel(schema,path))+' <button type="button" id="undoStep" class="mini">Шаг назад</button></div>':'')+
+  (available.length?label(path.length?'Следующая связанная сущность':block===2&&ends.size?'Начать от связанной сущности':'Начать с сущности','<select id="pathStep">'+opt('','Выберите узел или вкладку','')+nodeOptions+'</select>'):'<p class="note">Конец этой ветви</p>')+
+  (path.length?'<button type="button" id="keepPath" class="mini">Добавить этот путь</button>':'');
+  $('#pathEditor').querySelectorAll('[data-remove-path]').forEach(b=>b.onclick=()=>{paths.splice(Number(b.dataset.removePath),1);draw()});
+  if($('#pathStep'))$('#pathStep').onchange=e=>{if(e.target.value){path.push(e.target.value);draw()}};
+  if($('#undoStep'))$('#undoStep').onclick=()=>{path.pop();draw()};
+  if($('#keepPath'))$('#keepPath').onclick=()=>{if(!paths.some(p=>samePath(path,p)))paths.push(path);path=[];draw()};
+ }
+ draw()
+}
+const samePath=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+function initTestValues(){
+ const c=test.config,s=byId(c.stages,test.stage);
+ for(const f of c.fields.filter(f=>f.type==='list')){const d=byId(c.sources.dirs,f.source);test.values[f.id]=d?.rows.find(r=>r.values[f.column??'title']===demoValues[f.id])?.id??''}
+ test.values.customer='org:'+boot.org;test.values.lab=partyChoices(boot.org,boot.orgs,null,test.values,'lab').find(o=>o.key==='org:'+boot.org)?.key??partyChoices(boot.org,boot.orgs,null,test.values,'lab')[0]?.key??'';
+ for(const f of c.fields.filter(f=>f.type==='db'))test.values[f.id]=''
+}
+function addedControl(f,v,attrs){
+ if(f.id==='lab'||f.id==='customer')return '<select'+attrs+'>'+opt('','Не выбрано',v)+partyChoices(boot.org,boot.orgs,null,test.values,f.id).map(o=>opt(o.key,o.label,v)).join('')+'</select>';
+ if(f.type==='list'){const d=byId(test.config.sources.dirs,f.source);return '<select'+attrs+'>'+opt('','Не выбрано',v)+(d?.rows??[]).map(r=>opt(r.id,r.values[f.column??'title'],v)).join('')+'</select>'}
+}
+function showSchema(id){
+ const schema=byId(draft.sources.schemas,id);
+ dialog(schema.name,'<ul>'+schema.graph.map(n=>'<li>'+esc(n.name)+'<small> · '+(n.kind==='tab'?'Вкладка':'Узел')+(n.from.length?' · из '+esc(n.from.map(i=>byId(schema.graph,i)?.name).join(', ')):'')+'</small></li>').join('')+'</ul>',()=>{});$('#modalForm .primary').textContent='Готово'
+}
+async function importSchema(file){
+ if(!file)return;
+ try{
+ const payload=JSON.parse(await file.text());if(payload.format!=='inlog-db-constructor-schema'||payload.formatVersion!==1||!Array.isArray(payload.contents?.nodes)||!payload.contents.nodes.length)throw Error('Выберите JSON структуры, выгруженный из конструктора БД.');
+ const graph=[],nodes=payload.contents.nodes;
+ const add=(id,name,kind,owner,from)=>{if(!name||graph.some(n=>n.id===id))throw Error('В структуре есть пустое название или повторяющийся ID.');graph.push({id,name,kind,owner,from:[...new Set(from)]})};
+ for(const n of nodes){const owner=n.parent==null?'':'n'+n.parent;
+ add('n'+n.id,n.name_ru||n.name_en,'node',owner,[...(n.related_groups??[]).map(i=>'n'+i),...(owner?[owner]:[])]);
+ for(const t of n.tabs??[]){const links=(t.related_structure_elements??[]).map(i=>'t'+i);add('t'+t.id,t.name_ru||t.name_en,'tab','n'+n.id,links.length?links:['n'+n.id])}}
+ if(graph.some(n=>n.from.some(id=>!byId(graph,id))))throw Error('В структуре есть ссылка на отсутствующий узел или вкладку.');
+ const name=file.name.replace(/\.json$/i,'');const schemas=draft.sources.schemas;
+ if(schemas.some(s=>JSON.stringify(s.graph)===JSON.stringify(graph))){toast('Эта структура уже доступна');return}
+ schemas.push({id:uid(),name,graph});changed();toast('Структура доступна в полях заявки')
+ }catch(e){warn=e.message;render()}
+}
+function connectSources(c){
+
+ c.sources.dirs=clone(boot.dirs);c.sources.attrs=clone(boot.attrs);
+ c.sources.schemas=c.sources.schemas.filter(s=>s.id!=='organization');
+ for(const f of c.fields.filter(f=>f.type==="db"&&f.block===1))f.paths=legacyObjectPaths(f);
+ c.sources.schemas.unshift({id:'organization',name:'Текущий конструктор БД',graph:boot.graph,recordsById:boot.recordsById});
+ for(const schema of c.sources.schemas)if(schema.id==='oil')schema.name='Шаблон · Лаборатория кернохранилища';
+}
+connectSources(draft);connectSources(live);
+document.querySelector('header').remove();
+document.querySelector('main .head .muted').textContent=boot.name;
+window.addEventListener('message',e=>{
+ if(e.source!==parent||e.data?.channel!=='inlog.request-builder')return;
+ if(e.data.type==='theme'){for(const [key,value] of Object.entries(e.data.theme))document.documentElement.style.setProperty('--app-'+key,value);document.body.style.fontFamily=e.data.font}
+ if(e.data.type==='page'){openPage(e.data.page);return}
+ if(e.data.type==='stage'&&byId(draft.stages,e.data.id)){active=e.data.id;page='route';panel='edges';$('#view').hidden=false;render()}
+ if(e.data.type==='error'){storageIssue=e.data.message;render()}
+});
+
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#modal').open){e.preventDefault();tell('close')}});tell('ready');
+render();
+</script></body></html>

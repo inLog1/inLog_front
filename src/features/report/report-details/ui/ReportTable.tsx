@@ -70,7 +70,7 @@ const ReportTable = ({ data, isLoading = false, status, onRefresh }: ReportTable
                 }
                 
                 else {
-                    rowData[fieldName] = fieldItem?.value ?? '-'
+                    rowData[fieldName] = fieldItem?.display || fieldItem?.value || '-'
                 }
             })
             

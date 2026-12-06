@@ -1,0 +1,1 @@
+export function partyChoices(org:number,orgs:{id:number;kind:string;shortName:string}[],record:{customerOrganizationId:number;executorOrganizationId:number}|undefined,values:Record<string,string>,id:string):{key:string;label:string}[]

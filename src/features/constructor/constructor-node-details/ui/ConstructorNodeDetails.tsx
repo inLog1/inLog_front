@@ -9,6 +9,7 @@ import { adminApi, useGetAdminPanelGroupsQuery, useGetAdminPanelNodeByIdQuery } 
 import type { AdminPanelGroup, AdminPanelNode } from '../../../../entities/admin/model/types'
 import { Button } from '../../../../shared/ui/button'
 import ConstructorNodeProvider from '../model/ConstructorNodeContext'
+import { ConstructorBreadcrumbs } from './ConstructorBreadcrumbs'
 import ConstructorNodeConnections from './ConstructorNodeConnections'
 import ConstructorNodeDetailsSkeleton from './ConstructorNodeDetailsSkeleton'
 import ConstructorTableWrapper from './ConstructorTableWrapper'
@@ -37,13 +38,15 @@ interface Props {
         name_en: string
         name_ru: string
         related_structure_elements?: number[]
-    }) => void
+        report_tab_mode?: 'paths' | 'columns'
+    }) => Promise<unknown>
     updateTab: (tab: {
         id: number
         name_en: string
         name_ru: string
         related_structure_elements?: number[]
-    }) => void
+        report_tab_mode?: 'paths' | 'columns'
+    }) => Promise<unknown>
     deleteTab: (tabId: number) => void
     updateNode: (node: AdminPanelNode) => void
     organizationId: number
@@ -57,10 +60,11 @@ interface Props {
         recordsUpdate: boolean
         recordsDelete: boolean
     }
+    onOpenNode?: (nodeId: number, tabId?: number) => void
 }
 
 const ConstructorNodeDetails = (props: Props) => {
-    const { nodeId, addTab, updateTab, deleteTab, updateNode, organizationId, canReadRecords, access } = props
+    const { nodeId, addTab, updateTab, deleteTab, updateNode, organizationId, canReadRecords, access, onOpenNode } = props
     const { t, i18n } = useTranslation()
     const currentLang = i18n.language === 'ru' ? 'ru' : 'en'
     const dispatch = useDispatch()
@@ -125,14 +129,35 @@ const ConstructorNodeDetails = (props: Props) => {
     return (
         <ConstructorNodeProvider nodeId={nodeId} groups={groups || []} organizationId={organizationId} canReadRecords={canReadRecords}>
         <div>
-            <div className="flex items-center justify-between">
+            {onOpenNode && (
+                <ConstructorBreadcrumbs nodes={nodes} nodeId={nodeId} onOpen={onOpenNode} />
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2">
                 <h1 className="text-2xl font-bold">{currentNode?.[`name_${currentLang}`]}</h1>
+                <div className="flex items-center gap-2">
+                    <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                        {t('db-constructor.node-report-mode')}
+                        <select
+                            className="h-8 rounded-md border border-input bg-background px-2 text-sm text-foreground disabled:opacity-50"
+                            aria-label={t('db-constructor.node-report-mode')}
+                            disabled={!access.schemaUpdate}
+                            value={currentNode?.report_tab_mode ?? ((currentNode?.pre_made_structure_elements ?? []).length > 0 && (currentNode?.pre_made_structure_elements ?? []).every((tab) => tab.report_tab_mode === 'columns') ? 'columns' : 'paths')}
+                            onChange={(event) => {
+                                const mode = event.target.value === 'columns' ? 'columns' : 'paths'
+                                if (currentNode) updateNode({ ...currentNode, report_tab_mode: mode })
+                            }}
+                        >
+                            <option value="paths">{t('db-constructor.report-tab-paths')}</option>
+                            <option value="columns">{t('db-constructor.report-tab-columns')}</option>
+                        </select>
+                    </label>
                 <Button variant="outline" size="sm" onClick={() => {
                     dispatch(adminApi.util.invalidateTags(['Nodes', 'Node']))
                 }}>
                     <RefreshCcw className="h-4 w-4" />
                     {t('buttons.refresh')}
                 </Button>
+                </div>
             </div>
             <Accordion
                 type="multiple"
@@ -165,6 +190,7 @@ const ConstructorNodeDetails = (props: Props) => {
                             nodes={nodes}
                             disabled={!access.schemaUpdate}
                             onChange={handleUpdateNodeConnections}
+                            onOpen={onOpenNode}
                         />
                     </AccordionContent>
                 </AccordionItem>
@@ -178,6 +204,7 @@ const ConstructorNodeDetails = (props: Props) => {
                             deleteTab={deleteTab}
                             organizationId={organizationId}
                             access={access}
+                            onOpenNode={onOpenNode}
                         />
                     </AccordionContent>
                 </AccordionItem>

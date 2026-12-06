@@ -5,7 +5,7 @@ import { SECTION_DELEGATION_IDS, SECTION_GRANT_DEFINITIONS } from './section-gra
 import { TABLE_VIEW_DELEGATION_IDS, TABLE_VIEW_GRANT_DEFINITIONS } from './table-view-grants'
 import { MOCK_NAMESPACE, MOCK_PROVIDER_ID, MOCK_SCHEMA_VERSION } from './constants'
 import { DIRECTORY_CATALOG_GRANTS } from './organization-grants'
-import { PERSONNEL_GRANT_DEFINITIONS } from './personnel-grants'
+import { LABORATORY_FIXTURE_BASE_GRANT_IDS, PERSONNEL_FIXTURE_GRANT_IDS, PERSONNEL_GRANT_DEFINITIONS } from './personnel-grants'
 import { REGISTRY_GRANT_DEFINITIONS } from './registry-grants'
 import { REQUEST_AUTHOR_GRANT_IDS, REQUEST_GRANT_DEFINITIONS, REQUEST_GRANT_IDS } from './request-grants'
 import { SAMPLE_GRANT_DEFINITIONS, SAMPLE_GRANT_IDS } from './sample-grants'
@@ -141,12 +141,8 @@ export function createSeed(): MockState {
         id: 'role-lab-admin',
         displayName: 'Администратор лаборатории',
         grantIds: [
-          'g-members-manage', 'g-assign', 'g-projects', 'g-test',
-          'g-constructor-schema-read', 'g-constructor-schema-create', 'g-constructor-schema-update', 'g-constructor-schema-delete',
-          'g-constructor-records-read', 'g-constructor-records-create', 'g-constructor-records-update', 'g-constructor-records-delete',
-          'g-reports-read', 'g-reports-generate',
-          ...REQUEST_GRANT_IDS,
-          ...SAMPLE_GRANT_IDS,
+          ...LABORATORY_FIXTURE_BASE_GRANT_IDS,
+          ...PERSONNEL_FIXTURE_GRANT_IDS,
         ],
         delegationGrantIds: ['g-members-read'],
       },
@@ -201,6 +197,8 @@ export function createSeed(): MockState {
     constructorTabs: [],
     constructorFields: [],
     constructorRecords: [],
+    constructorTemplates: [],
+    constructorSetups: [],
     forms: [],
     formDrafts: [],
     formVersions: [],

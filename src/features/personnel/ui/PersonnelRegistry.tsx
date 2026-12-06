@@ -204,6 +204,12 @@ export function PersonnelRegistry({
           {permissions.create ? (
             <Button type="button" onClick={onCreate}>{t('personnel.add')}</Button>
           ) : null}
+          {permissions.structure ? (
+            <Button type="button" variant="outline" onClick={onOpenSettings}>
+              <Settings className="h-4 w-4" />
+              {t('personnel.configure')}
+            </Button>
+          ) : null}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button type="button" variant="outline">
@@ -257,11 +263,6 @@ export function PersonnelRegistry({
             options={positionChoices}
             onChange={(value) => { setPositionId(value); setPage(1) }}
           />
-          {permissions.structure ? (
-            <Button type="button" variant="outline" size="icon" aria-label={t('personnel.settings-gear')} onClick={onOpenSettings}>
-              <Settings className="h-4 w-4" />
-            </Button>
-          ) : null}
         </div>
       </div>
 
@@ -558,20 +559,6 @@ function registryColumns(
       },
     })
   }
-  result.push(
-    {
-      id: 'permits',
-      label: t('personnel.table.permits'),
-      text: () => dash,
-      render: () => <span className="text-muted-foreground" title={t('personnel.column-unavailable')}>{dash}</span>,
-    },
-    {
-      id: 'training',
-      label: t('personnel.table.training'),
-      text: () => dash,
-      render: () => <span className="text-muted-foreground" title={t('personnel.column-unavailable')}>{dash}</span>,
-    },
-  )
   const absorbed = new Set(['email', 'personnel-number', 'position', 'department', 'qualification-status', 'certification-until'])
   for (const columnId of columns) {
     if (columnId === COLUMN_FIO || columnId === COLUMN_STATE) continue

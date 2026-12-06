@@ -16,6 +16,8 @@ export interface AdminPanelField {
     structure_element: number
     type: string
     entityType?: 'group' | 'tab' | 'field' //добавил для удобства составления отчета
+    directory_id?: string | null
+    relation_target_id?: number | null
 }
 
 export interface AdminPanelNodeTab {
@@ -24,6 +26,7 @@ export interface AdminPanelNodeTab {
     name_en: string
     name_ru: string
     related_structure_elements?: number[]
+    report_tab_mode?: 'paths' | 'columns'
 
     columns?: AdminPanelTableColumn[]
     nestLevel?: number //добавил для удобства вывода в tree и подсчета уровня вложенности
@@ -40,6 +43,7 @@ export interface AdminPanelNode {
     organization: number
     parent: number
     related_groups: number[]
+    report_tab_mode?: 'paths' | 'columns'
     pre_made_structure_elements?: AdminPanelNodeTab[]
 
     columns?: AdminPanelTableColumn[]
@@ -56,6 +60,7 @@ export interface AdminPanelNodeRequest {
     organization: number
     parent?: number
     related_groups?: number[]
+    report_tab_mode?: 'paths' | 'columns'
     pre_made_structure_elements?: {
         id?: number
         name_en: string
@@ -95,7 +100,15 @@ export interface AdminPanelGroup {
     name_en: string
     name_ru: string
     structure_element: number
-    type: 'string' | 'integer' | 'date' | 'file' | 'dropdown'
+    type: 'string' | 'integer' | 'decimal' | 'date' | 'file' | 'dropdown'
+    directory_id?: string | null
+    relation_target_id?: number | null
+    relation_target_ids?: number[]
+    relation_target_tab_id?: number | null
+    system_relation?: boolean
+    relation_match_source_field_id?: number | null
+    relation_match_target_field_id?: number | null
+    relation_match_target_field_ids?: number[]
     parent_node?: number  //добавил для удобства составления отчета
     parent_tab?: number  //добавил для удобства составления отчета
     dropdown_choices?: string[]
@@ -109,6 +122,12 @@ export interface AdminPanelGroupRequest {
     group?: number
     type: string
     dropdown_choices?: string[]
+    directory_id?: string | null
+    relation_target_id?: number | null
+    relation_target_tab_id?: number | null
+    system_relation?: boolean
+    relation_match_source_field_id?: number | null
+    relation_match_target_field_id?: number | null
 }
 
 export interface AdminPanelReportRequest {
@@ -164,4 +183,7 @@ export type AdminPanelReportTable = Record<string, Array<{
     value: string
     type: string
     id: number
+    /** Human label for a directory or record reference. The stored identity stays in value. */
+    display?: string
+    archived?: boolean
 }>>

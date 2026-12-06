@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { can } from '../../entities/access/model/grants'
+import { can, effectiveGrants, hasCorporateSuperadmin } from '../../entities/access/model/grants'
 import type { EffectiveGrant } from '../../entities/access/model/types'
 import { createSeed } from '../mocks/db/seed'
 import { toSnapshot } from '../mocks/auth/flow'
+import { routes } from '../../shared/lib/routes'
 import {
   APP_SECTIONS,
   homeSetupCards,
@@ -99,7 +100,7 @@ describe('navigation catalog', () => {
       organizationId: 101,
     })
     expect(visibleNavigation(schema).some((item) => item.id === 'forms')).toBe(false)
-    expect(visibleNavigation(schema).some((item) => item.id === 'constructor')).toBe(false)
+    expect(visibleNavigation(schema).some((item) => item.id === 'constructor')).toBe(true)
     expect(sectionAccess(APP_SECTIONS.find((item) => item.id === 'constructor')!, schema)).toBe('allowed')
     const forms = input({
       grants: [grant('forms', 'read')],
@@ -120,7 +121,7 @@ describe('navigation catalog', () => {
       grants: [grant('constructor.schema', 'read'), grant('constructor.schema', 'update')],
       organizationId: 101,
     })
-    expect(visibleQuickActions(schemaOnly)).toEqual([])
+    expect(visibleQuickActions(schemaOnly)).toEqual(['open-constructor'])
     expect(sectionAccess(APP_SECTIONS.find((item) => item.id === 'constructor')!, schemaOnly)).toBe('allowed')
     expect(shouldLoadProjectTasks(schemaOnly)).toBe(false)
     const recordsOnly = input({
@@ -199,9 +200,9 @@ describe('navigation catalog', () => {
   it('keeps implemented sections in live without pretending grants were checked', () => {
     const live = input({ enforceGrants: false, grants: [] })
     expect(visibleNavigation(live).map((item) => item.id)).toEqual([
-      'home', 'tasks', 'requests', 'samples', 'reports', 'organizations-settings', 'access',
+      'home', 'tasks', 'requests', 'samples', 'reports', 'constructor', 'organizations-settings', 'access',
     ])
-    expect(visibleQuickActions(live)).toEqual(['create-task', 'build-report'])
+    expect(visibleQuickActions(live)).toEqual(['create-task', 'open-constructor', 'build-report'])
     expect(shouldLoadProjectTasks(live)).toBe(false)
     expect(shouldLoadProjectTasks({ ...live, organizationId: 101, projectId: 1001 })).toBe(true)
     expect(showRequestsNotice(live)).toBe(false)
@@ -315,7 +316,7 @@ describe('navigation catalog', () => {
     expect(homeSetupCards(employee).map((item) => item.id)).toEqual([])
     expect(APP_SECTIONS.find((item) => item.id === 'forms')?.listed).toBe(false)
     expect(APP_SECTIONS.find((item) => item.id === 'sections')?.listed).toBe(false)
-    expect(APP_SECTIONS.find((item) => item.id === 'constructor')?.listed).toBe(false)
+    expect(APP_SECTIONS.find((item) => item.id === 'constructor')?.listed).not.toBe(false)
     expect(visibleNavigation(employee).some((item) => item.id === 'profile' || item.id === 'notifications' || item.id === 'access')).toBe(false)
   })
 
@@ -381,5 +382,98 @@ describe('navigation catalog', () => {
     expect(sectionByPath('/settings/organizations/101/reference')?.id).toBe('organization-reference')
     expect(sectionByPath('/settings/projects')?.id).toBe('projects-settings')
     expect(APP_SECTIONS.find((item) => item.id === 'projects-settings')?.surface).toBe('preserved')
+  })
+
+  it('lists the DB constructor from constructor.schema read and keeps the route', () => {
+    const section = APP_SECTIONS.find((item) => item.id === 'constructor')!
+    expect(section.group).toBe('settings')
+    expect(section.surface).toBe('navigation')
+    expect(section.context).toBe('organization')
+    expect(section.path).toBe(routes.admin.constructor())
+    expect(section.labelKey).toBe('nav.constructor')
+    expect(sectionByPath('/admin/constructor')?.id).toBe('constructor')
+    expect(sectionByPath('/admin/constructor/')?.id).toBe('constructor')
+    expect(sectionByPath('/admin/reports')?.id).not.toBe('constructor')
+
+    const reader = input({ grants: [grant('constructor.schema', 'read')], organizationId: 101 })
+    expect(visibleNavigation(reader).filter((item) => item.group === 'settings').map((item) => item.id)).toEqual(['constructor'])
+    expect(homeSetupCards(reader).map((item) => item.id)).toEqual(['constructor'])
+    expect(visibleQuickActions(reader)).toEqual(['open-constructor'])
+    expect(sectionAccess(section, reader)).toBe('allowed')
+
+    const editor = input({
+      grants: [
+        grant('constructor.schema', 'read'),
+        grant('constructor.schema', 'create'),
+        grant('constructor.schema', 'update'),
+        grant('constructor.schema', 'delete'),
+      ],
+      organizationId: 101,
+    })
+    expect(visibleNavigation(editor).some((item) => item.id === 'constructor')).toBe(true)
+    expect(sectionAccess(section, editor)).toBe('allowed')
+
+    const updateWithoutRead = input({ grants: [grant('constructor.schema', 'update')], organizationId: 101 })
+    expect(sectionAccess(section, updateWithoutRead)).toBe('unavailable')
+    expect(visibleNavigation(updateWithoutRead).some((item) => item.id === 'constructor')).toBe(false)
+    expect(visibleQuickActions(updateWithoutRead)).toEqual([])
+
+    const recordsOnly = input({ grants: [grant('constructor.records', 'read')], organizationId: 101 })
+    expect(sectionAccess(section, recordsOnly)).toBe('unavailable')
+    expect(visibleNavigation(recordsOnly).some((item) => item.id === 'constructor')).toBe(false)
+
+    const formsOnly = input({ grants: [grant('forms', 'read')], organizationId: 101 })
+    expect(visibleNavigation(formsOnly).some((item) => item.id === 'constructor')).toBe(false)
+
+    const tasksOnly = input({ grants: [grant('tasks', 'read')], organizationId: 101 })
+    expect(visibleNavigation(tasksOnly).some((item) => item.id === 'constructor')).toBe(false)
+    expect(sectionAccess(section, tasksOnly)).toBe('unavailable')
+
+    const pending = input({
+      grants: [grant('constructor.schema', 'read')],
+      grantsPending: true,
+      organizationId: 101,
+    })
+    expect(visibleNavigation(pending).some((item) => item.id === 'constructor')).toBe(false)
+
+    const capabilityOnly = input({ systemCapabilities: ['corporate_superadmin'], organizationId: 101 })
+    expect(sectionAccess(section, capabilityOnly)).toBe('unavailable')
+    expect(visibleNavigation(capabilityOnly).some((item) => item.id === 'constructor')).toBe(false)
+
+    const otherOrganizationGrant = input({
+      grants: [grant('constructor.schema', 'read', otherOrganization)],
+      organizationId: 101,
+    })
+    expect(sectionAccess(section, otherOrganizationGrant)).toBe('denied-here')
+    expect(visibleNavigation(otherOrganizationGrant).some((item) => item.id === 'constructor')).toBe(true)
+
+    const snapshot = toSnapshot(createSeed())
+    const see = (userId: number, organizationId: number) => {
+      const grants = effectiveGrants(snapshot, userId)
+      return {
+        visible: visibleNavigation(input({
+          grants,
+          organizationId,
+          hasOrganizations: true,
+          systemCapabilities: hasCorporateSuperadmin(snapshot, userId) ? ['corporate_superadmin'] : [],
+        })).some((item) => item.id === 'constructor'),
+        access: sectionAccess(section, input({
+          grants,
+          organizationId,
+          hasOrganizations: true,
+          systemCapabilities: hasCorporateSuperadmin(snapshot, userId) ? ['corporate_superadmin'] : [],
+        })),
+      }
+    }
+    expect(hasCorporateSuperadmin(snapshot, 1)).toBe(true)
+    expect(see(1, 101)).toEqual({ visible: true, access: 'allowed' })
+    expect(see(1, 201)).toEqual({ visible: true, access: 'allowed' })
+    expect(see(2, 101)).toEqual({ visible: true, access: 'allowed' })
+    expect(see(2, 102)).toEqual({ visible: true, access: 'denied-here' })
+    expect(see(8, 101)).toEqual({ visible: true, access: 'allowed' })
+    expect(see(8, 102)).toEqual({ visible: true, access: 'denied-here' })
+    expect(see(3, 101)).toEqual({ visible: false, access: 'unavailable' })
+    expect(see(5, 201)).toEqual({ visible: false, access: 'unavailable' })
+    expect(see(6, 101)).toEqual({ visible: false, access: 'unavailable' })
   })
 })

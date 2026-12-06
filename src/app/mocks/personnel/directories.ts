@@ -4,6 +4,7 @@ import {
   registrySchemaResource,
   type SystemRegistryId,
 } from '../../../entities/access/model/permission-catalog'
+import { directorySemanticKey } from '../../../entities/admin/model/constructor-rule-keys'
 import { directoryFieldId, directoryId, STARTER_DIRECTORY_KEYS } from '../../../entities/personnel/model/template'
 import {
   DIRECTORY_CATALOG_SECTIONS,
@@ -17,6 +18,7 @@ import {
 import { departmentParent } from '../../../entities/personnel/model/rules'
 import type { Department, Workplace } from '../../../entities/personnel/model/types'
 import type { MockState } from '../db/types'
+import { constructorUsesDirectory, constructorUsesDirectoryRecord } from '../constructor/usage'
 import { allowedKeys, allows, authenticate, done, enter, optionalText, problem, requiredText, revisionOf } from './gate'
 import { ensureOrganizationWorkspace } from './workspace'
 import type { FlowResult } from '../auth/flow'
@@ -24,6 +26,18 @@ import { constraintsEqual, parseCatalogFieldType, parseDirectoryConstraints } fr
 
 function directories(state: MockState): DirectoryDefinition[] {
   return state.directoryDefinitions ?? []
+}
+
+function entrySemanticKey(
+  definition: DirectoryDefinition,
+  values: Record<string, string>,
+  current: DirectoryEntry | null,
+): string | undefined {
+  if (current?.semanticKey) return current.semanticKey
+  const title = definition.fields.find((field) => field.key === 'title') ?? definition.fields[0]
+  const previous = current && title ? current.values[title.id] ?? '' : ''
+  const next = title ? values[title.id] ?? '' : ''
+  return directorySemanticKey(previous || next) || undefined
 }
 
 function entries(state: MockState): DirectoryEntry[] {
@@ -200,19 +214,21 @@ function definitionReferenced(state: MockState, organizationId: number, director
   for (const entry of entries(state)) {
     if (entry.directoryId === definition.id && entry.organizationId === organizationId) recordIds.add(entry.id)
   }
-  return (state.employees ?? []).some((employee) =>
+  if ((state.employees ?? []).some((employee) =>
     employee.organizationId === organizationId
     && Object.values(employee.values).some((value) => typeof value === 'string' && recordIds.has(value)),
-  )
+  )) return true
+  return constructorUsesDirectory(state, organizationId, definition.id)
 }
 
 function recordUsed(state: MockState, organizationId: number, recordId: string): boolean {
   if (departments(state).some((item) => item.organizationId === organizationId && item.parentId === recordId)) return true
   if (workplaces(state).some((item) => item.organizationId === organizationId && item.departmentId === recordId)) return true
-  return (state.employees ?? []).some((employee) =>
+  if ((state.employees ?? []).some((employee) =>
     employee.organizationId === organizationId
     && Object.values(employee.values).some((value) => value === recordId),
-  )
+  )) return true
+  return constructorUsesDirectoryRecord(state, organizationId, recordId)
 }
 
 function viewDefinition(definition: DirectoryDefinition, permissions: DirectoryPermissions) {
@@ -471,6 +487,7 @@ export function createDirectoryRecord(
   if (!allowedKeys(body, ['organizationId', 'values'])) return problem(state, 400, 'unknown_key')
   const parsed = manualValues(definition, body.values, null)
   if ('error' in parsed) return problem(state, 400, parsed.error)
+  const semanticKey = entrySemanticKey(definition, parsed.values, null)
   const row: DirectoryEntry = {
     id: `de-${crypto.randomUUID()}`,
     organizationId,
@@ -478,6 +495,7 @@ export function createDirectoryRecord(
     values: parsed.values,
     revision: 1,
     archived: false,
+    ...(semanticKey ? { semanticKey } : {}),
   }
   return done({ ...state, directoryEntries: [...entries(state), row] }, 201, manualView(definition, row))
 }
@@ -580,7 +598,13 @@ export function updateDirectoryRecord(
   if (current.revision !== expected) return problem(state, 409, 'stale_write')
   const parsed = manualValues(definition, body.values, current.values)
   if ('error' in parsed) return problem(state, 400, parsed.error)
-  const next: DirectoryEntry = { ...current, values: parsed.values, revision: current.revision + 1 }
+  const semanticKey = entrySemanticKey(definition, parsed.values, current)
+  const next: DirectoryEntry = {
+    ...current,
+    values: parsed.values,
+    revision: current.revision + 1,
+    ...(semanticKey ? { semanticKey } : {}),
+  }
   const list = entries(state).map((item) => item.id === current.id ? next : item)
   return done({ ...state, directoryEntries: list }, 200, manualView(definition, next))
 }

@@ -105,7 +105,7 @@ describe('personnel and directories', () => {
     expect(state.departments).toEqual([])
     expect(state.workplaces).toEqual([])
     const workspace = state.organizationWorkspaces.filter((item) => item.organizationId === organizationId)
-    expect(workspace).toEqual([{ organizationId, templateId: 'personnel-starter', templateVersion: 1 }])
+    expect(workspace).toEqual([{ organizationId, templateId: 'personnel-starter', templateVersion: 2 }])
     expect(state.directoryDefinitions.filter((item) => item.organizationId === organizationId).map((item) => item.key)).toEqual([
       'departments', 'positions', 'workplaces', 'qualification-status',
     ])

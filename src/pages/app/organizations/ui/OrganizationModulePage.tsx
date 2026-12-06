@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useGetOrganizationByIdQuery } from '../../../../entities/organization/model/organizationSlice'
@@ -7,6 +7,16 @@ import { getApiMode } from '../../../../shared/config/runtime'
 import { PersonnelSection } from '../../../../features/personnel'
 import { parseRouteId } from '../../../../features/org-project-selector/model/workspace-context'
 import { routes } from '../../../../shared/lib/routes'
+import { hasUnsavedWork } from '../../../../shared/session/unsaved-work'
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../../../../shared/ui/alert-dialog'
 import { Button } from '../../../../shared/ui/button'
 import { PageState, WorkPage } from '../../../../shared/ui/page'
 
@@ -30,11 +40,16 @@ export function OrganizationModulePage({ module }: { module: ModuleId }) {
   const requestedOrg = search.get('org')
   const requested = parseRouteId(requestedOrg)
   const switching = loaded != null && requested.kind === 'id' && requested.id !== organizationId
+  const [confirmSwitch, setConfirmSwitch] = useState(false)
 
   useEffect(() => {
     if (organizationId == null || !loaded || loaded.id !== organizationId) return
     const selected = parseRouteId(requestedOrg)
     if (selected.kind === 'id' && selected.id !== organizationId) {
+      if (module === 'personnel' && hasUnsavedWork()) {
+        setConfirmSwitch(true)
+        return
+      }
       const path = module === 'personnel'
         ? routes.settings.organizationPersonnel(selected.id)
         : routes.settings.organizationReference(selected.id)
@@ -74,7 +89,7 @@ export function OrganizationModulePage({ module }: { module: ModuleId }) {
       </WorkPage>
     )
   }
-  if (switching || organization.isLoading || organization.isUninitialized) {
+  if ((switching && !confirmSwitch) || organization.isLoading || organization.isUninitialized) {
     return (
       <WorkPage>
         <PageState kind="loading" description={t('workspace.loading')} />
@@ -119,9 +134,41 @@ export function OrganizationModulePage({ module }: { module: ModuleId }) {
     )
   }
 
+  const stayOnOrganization = () => {
+    setConfirmSwitch(false)
+    const next = new URLSearchParams(search)
+    next.set('org', String(loaded.id))
+    setSearch(next, { replace: true })
+  }
+
   return (
     <WorkPage>
       <PersonnelSection organizationId={loaded.id} organizationName={scopeLabel} />
+      <AlertDialog open={confirmSwitch} onOpenChange={(open) => { if (!open) stayOnOrganization() }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('personnel.constructor.discard-title')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('personnel.constructor.discard-body')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel type="button">{t('personnel.constructor.stay')}</AlertDialogCancel>
+            <Button type="button" variant="destructive" onClick={() => {
+              setConfirmSwitch(false)
+              const selected = parseRouteId(requestedOrg)
+              if (selected.kind !== 'id') return
+              const path = routes.settings.organizationPersonnel(selected.id)
+              const next = new URLSearchParams(search)
+              next.set('org', String(selected.id))
+              next.set('directoryOrg', String(selected.id))
+              next.delete('employee')
+              navigate({ pathname: path, search: next.toString() }, { replace: true })
+            }}
+            >
+              {t('personnel.constructor.discard')}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </WorkPage>
   )
 }

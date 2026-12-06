@@ -6,7 +6,7 @@ import { errorsHandler } from "../../../shared/lib/errors-handler"
 export const adminApi = createApi({
     reducerPath: 'adminApi',
     baseQuery,
-    tagTypes: ['Nodes','Node','NodeTabs','NodeGroups'],
+    tagTypes: ['Nodes','Node','NodeTabs','NodeGroups','ConstructorTemplates'],
     endpoints: (builder) => ({
         getAdminPanelNodes: builder.query<AdminPanelNode[], { organizationId: number }>({
             query: ({ organizationId }) => `organizations/${organizationId}/structure-element-group/`,
@@ -79,7 +79,8 @@ export const adminApi = createApi({
             name_ru: string
             group: number
             related_structure_elements?: number[]
-            structure_elements: { id: number, name_en: string, name_ru: string }[]
+            report_tab_mode?: 'paths' | 'columns'
+            structure_elements: { id: number, name_en: string, name_ru: string, report_tab_mode?: 'paths' | 'columns' }[]
         } }>({
             query: ({ organizationId, body }) => ({
                 url: `organizations/${organizationId}/structure-element/multiple-update/`,
@@ -155,6 +156,8 @@ export const adminApi = createApi({
                                     value: fieldValue?.value ?? '',
                                     type: fieldValue?.type ?? '',
                                     id: obj.id,
+                                    ...(typeof fieldValue?.display === 'string' && fieldValue.display !== '' ? { display: fieldValue.display } : {}),
+                                    ...(fieldValue?.archived ? { archived: true } : {}),
                                 })
                             })
                         }
@@ -179,12 +182,80 @@ export const adminApi = createApi({
             }),
             invalidatesTags: ['NodeGroups','Node']
         }),
-        deleteAdminPanelRow: builder.mutation<void, { organizationId: number, rowId: number }>({
-            query: ({ organizationId, rowId }) => ({
-                url: `organizations/${organizationId}/structure-element-object/${rowId}/`,
+        deleteAdminPanelRow: builder.mutation<void, { organizationId: number, rowId: number, confirm?: string }>({
+            query: ({ organizationId, rowId, confirm }) => ({
+                url: `organizations/${organizationId}/structure-element-object/${rowId}/${confirm ? `?confirm=${encodeURIComponent(confirm)}` : ''}`,
                 method: 'DELETE',
             }),
             invalidatesTags: ['NodeGroups','Node']
+        }),
+        previewConstructorRecordDeletion: builder.query<{
+            id: number
+            confirm: string
+            dependents: Array<{ id: number; label: string }>
+        }, { organizationId: number; rowId: number }>({
+            query: ({ organizationId, rowId }) => `organizations/${organizationId}/structure-element-object/${rowId}/dependents/`,
+        }),
+        listConstructorRecordOptions: builder.query<Array<{ id: number; label: string; tabId: number | null; values: Record<string, string> }>, {
+            organizationId: number
+            nodeId: number
+            tabId?: number | null
+        }>({
+            query: ({ organizationId, nodeId, tabId }) => ({
+                url: `organizations/${organizationId}/structure-element-object/`,
+                params: { group: nodeId, ...(tabId ? { structure_element: tabId } : {}) },
+            }),
+        }),
+        getConstructorTemplates: builder.query<{
+            initialized: boolean
+            templates: Array<{ id: string; system: boolean; title: string; industry: string; description: string; nodes: number; directories: number; directoryTitles?: string[]; records: number }>
+        }, { organizationId: number }>({
+            query: ({ organizationId }) => `organizations/${organizationId}/constructor-templates/`,
+            providesTags: ['ConstructorTemplates'],
+        }),
+        saveConstructorTemplate: builder.mutation<{ id: string; omittedDirectories: string[] }, {
+            organizationId: number
+            title: string
+            industry: string
+            description: string
+        }>({
+            query: ({ organizationId, title, industry, description }) => ({
+                url: `organizations/${organizationId}/constructor-templates/`,
+                method: 'POST',
+                body: { title, industry, description },
+            }),
+            invalidatesTags: ['ConstructorTemplates'],
+        }),
+        applyConstructorTemplate: builder.mutation<{ templateId: string; nodes: number; records: number }, {
+            organizationId: number
+            templateId: string
+        }>({
+            query: ({ organizationId, templateId }) => ({
+                url: `organizations/${organizationId}/constructor-templates/${templateId}/apply/`,
+                method: 'POST',
+            }),
+            invalidatesTags: ['ConstructorTemplates', 'Nodes', 'Node', 'NodeTabs', 'NodeGroups'],
+        }),
+        deleteConstructorTemplate: builder.mutation<{ id: string }, { organizationId: number; templateId: string }>({
+            query: ({ organizationId, templateId }) => ({
+                url: `organizations/${organizationId}/constructor-templates/${templateId}/`,
+                method: 'DELETE',
+            }),
+            invalidatesTags: ['ConstructorTemplates'],
+        }),
+        initializeEmptyConstructor: builder.mutation<{ initialized: boolean }, { organizationId: number }>({
+            query: ({ organizationId }) => ({
+                url: `organizations/${organizationId}/constructor-setup/`,
+                method: 'POST',
+            }),
+            invalidatesTags: ['ConstructorTemplates'],
+        }),
+        migrateConstructorDropdowns: builder.mutation<{ migrated: number }, { organizationId: number }>({
+            query: ({ organizationId }) => ({
+                url: `organizations/${organizationId}/constructor-dropdown-migration/`,
+                method: 'POST',
+            }),
+            invalidatesTags: ['NodeGroups', 'Node'],
         }),
     })
 })
@@ -206,5 +277,14 @@ export const {
     useGenerateReportMutation,
     useAddAdminPanelRowMutation,
     useDeleteAdminPanelRowMutation,
-    useUpdateAdminPanelRowMutation
+    useUpdateAdminPanelRowMutation,
+    useGetConstructorTemplatesQuery,
+    useSaveConstructorTemplateMutation,
+    useApplyConstructorTemplateMutation,
+    useDeleteConstructorTemplateMutation,
+    useInitializeEmptyConstructorMutation,
+    useMigrateConstructorDropdownsMutation,
+    usePreviewConstructorRecordDeletionQuery,
+    useLazyPreviewConstructorRecordDeletionQuery,
+    useListConstructorRecordOptionsQuery,
 } = adminApi;

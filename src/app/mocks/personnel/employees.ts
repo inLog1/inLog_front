@@ -1,20 +1,18 @@
+import { parseFieldValue } from '../../../entities/personnel/model/field-rules'
+import { fieldOnRepeatingBlock } from '../../../entities/personnel/model/structure'
 import {
   COLUMN_FIO,
   COLUMN_STATE,
-  IDENTITY_FIELD_KEYS,
-  PERSONNEL_FIELD_TYPES,
-  PERSONNEL_GROUPS,
   type DirectoryDefinition,
   type Employee,
   type PersonnelConfig,
-  type PersonnelField,
-  type PersonnelFieldType,
-  type PersonnelGroup,
   type PersonnelPermissions,
-  type PersonnelTab,
+  type PersonnelRepeatRow,
   type PersonnelValue,
 } from '../../../entities/personnel/model/types'
-import { externalIdentityClash, isCalendarDate, valueOccupied } from '../../../entities/personnel/model/rules'
+import { externalIdentityClash, valueOccupied } from '../../../entities/personnel/model/rules'
+import { fieldHasData, parsePersonnelConfigWrite, viewerIsSuperadmin, viewerRoleIds } from './config-write'
+import { canEditField, editableFieldIds, projectConfig, projectRows, projectValues, viewerAccess } from './visibility'
 import type { FlowResult } from '../auth/flow'
 import type { MockState, MockUser } from '../db/types'
 import { canCreateDirectoryRecord, directoryPermissions, findReference, referenceOptions } from './directories'
@@ -77,13 +75,43 @@ function optionsFor(state: MockState, userId: number, config: PersonnelConfig) {
 }
 
 function configBody(state: MockState, userId: number, config: PersonnelConfig) {
+  const permissions = personnelPermissions(state, userId, config.organizationId)
+  const viewer = viewerAccess(state, userId, config.organizationId, permissions.structure)
+  const projected = projectConfig(state, config, viewer)
   return {
     initialized: true,
     canInitialize: false,
-    config,
-    options: optionsFor(state, userId, config),
-    permissions: personnelPermissions(state, userId, config.organizationId),
+    config: projected,
+    options: optionsFor(state, userId, projected),
+    permissions,
+    accessRoles: permissions.structure ? accessRoles(state, config.organizationId) : [],
+    occupiedFieldIds: permissions.structure
+      ? config.fields.filter((field) => fieldHasData(state, config.organizationId, field.id)).map((field) => field.id)
+      : [],
+    viewer: { roleIds: viewer.roleIds, superadmin: viewer.superadmin },
   }
+}
+
+function accessRoles(state: MockState, organizationId: number) {
+  const organization = state.organizations.find((item) => item.id === organizationId)
+  if (!organization) return []
+  return state.roles.flatMap((role) => {
+    const scope = role.ownerScope
+    const inOrganization = !scope
+      || (scope.type === 'corporation' && scope.corporationId === organization.corporationId)
+      || (scope.type === 'organization' && scope.organizationId === organizationId)
+      || (role.organizationIds?.includes(organizationId) ?? false)
+    return inOrganization ? [{
+      id: role.id,
+      displayName: role.displayName,
+      personnel: {
+        read: role.grantIds.includes('g-personnel-read'),
+        create: role.grantIds.includes('g-personnel-create'),
+        update: role.grantIds.includes('g-personnel-update'),
+        archive: role.grantIds.includes('g-personnel-archive'),
+      },
+    }] : []
+  })
 }
 
 export function readPersonnelConfig(state: MockState, token: string | null, organizationId: number): FlowResult {
@@ -100,18 +128,6 @@ export function readPersonnelConfig(state: MockState, token: string | null, orga
   return done(state, 200, configBody(state, who.user.id, config))
 }
 
-function isGroup(value: unknown): value is PersonnelGroup {
-  return typeof value === 'string' && (PERSONNEL_GROUPS as readonly string[]).includes(value)
-}
-
-function isFieldType(value: unknown): value is PersonnelFieldType {
-  return typeof value === 'string' && (PERSONNEL_FIELD_TYPES as readonly string[]).includes(value)
-}
-
-function identityKey(key: string): boolean {
-  return (IDENTITY_FIELD_KEYS as readonly string[]).includes(key)
-}
-
 export function updatePersonnelConfig(
   state: MockState,
   token: string | null,
@@ -120,148 +136,19 @@ export function updatePersonnelConfig(
   const organizationId = typeof body.organizationId === 'number' ? body.organizationId : 0
   const who = enter(state, token, organizationId, 'personnel.structure', 'update')
   if (!who.ok) return who.result
-  if (!allowedKeys(body, ['organizationId', 'expectedRevision', 'tabs', 'fields', 'columns'])) return problem(state, 400, 'unknown_key')
   const current = configOf(state, organizationId)
   if (!current) return problem(state, 404, 'workspace_missing')
   const expected = revisionOf(body.expectedRevision)
   if (expected == null) return problem(state, 400, 'invalid_version')
   if (current.revision !== expected) return problem(state, 409, 'stale_write')
-  if (!Array.isArray(body.tabs) || !Array.isArray(body.fields) || !Array.isArray(body.columns)) return problem(state, 400, 'invalid_config')
-  const tabs = parseTabs(current, body.tabs)
-  if ('error' in tabs) return problem(state, 400, tabs.error)
-  const fields = parseFields(state, current, tabs.tabs, body.fields)
-  if ('error' in fields) return problem(state, 400, fields.error, fields.fieldId ? { fieldId: fields.fieldId } : undefined)
-  const columns = parseColumns(fields.fields, body.columns)
-  if ('error' in columns) return problem(state, 400, columns.error)
-  const next: PersonnelConfig = {
-    ...current,
-    revision: current.revision + 1,
-    tabs: tabs.tabs,
-    fields: fields.fields,
-    columns: columns.columns,
-  }
-  return done({
+  const parsed = parsePersonnelConfigWrite(state, current, body)
+  if ('error' in parsed) return problem(state, 400, parsed.error, parsed.fieldId ? { fieldId: parsed.fieldId } : undefined)
+  const next = parsed.config
+  const saved = {
     ...state,
     personnelConfigs: configs(state).map((item) => item.organizationId === organizationId ? next : item),
-  }, 200, configBody({
-    ...state,
-    personnelConfigs: configs(state).map((item) => item.organizationId === organizationId ? next : item),
-  }, who.user.id, next))
-}
-
-function parseTabs(current: PersonnelConfig, raw: unknown[]): { tabs: PersonnelTab[] } | { error: string } {
-  const tabs: PersonnelTab[] = []
-  const seen = new Set<string>()
-  for (const item of raw) {
-    if (!item || typeof item !== 'object') return { error: 'invalid_config' }
-    const tab = item as Record<string, unknown>
-    if (!allowedKeys(tab, ['id', 'label', 'order'])) return { error: 'unknown_key' }
-    if (typeof tab.label !== 'string' || !tab.label.trim() || tab.label.trim().length > 80) return { error: 'invalid_config' }
-    if (typeof tab.order !== 'number' || !Number.isInteger(tab.order)) return { error: 'invalid_config' }
-    const id = typeof tab.id === 'string' ? tab.id : ''
-    if (id.startsWith('new:')) {
-      tabs.push({ id: `tab-${crypto.randomUUID()}`, label: tab.label.trim(), order: tab.order, system: false })
-      continue
-    }
-    const previous = current.tabs.find((entry) => entry.id === id)
-    if (!previous || seen.has(previous.id)) return { error: 'invalid_config' }
-    seen.add(previous.id)
-    tabs.push({ ...previous, label: tab.label.trim(), order: tab.order })
   }
-  if (!current.tabs.filter((tab) => tab.system).every((tab) => seen.has(tab.id))) return { error: 'system_field' }
-  return { tabs }
-}
-
-function parseFields(
-  state: MockState,
-  current: PersonnelConfig,
-  tabs: PersonnelTab[],
-  raw: unknown[],
-): { fields: PersonnelField[] } | { error: string; fieldId?: string } {
-  const fields: PersonnelField[] = []
-  const seen = new Set<string>()
-  const tabIds = new Set(tabs.map((tab) => tab.id))
-  for (const item of raw) {
-    if (!item || typeof item !== 'object') return { error: 'invalid_config' }
-    const field = item as Record<string, unknown>
-    if (!allowedKeys(field, ['id', 'label', 'tabId', 'group', 'type', 'directoryKey', 'required', 'visible', 'archived', 'order'])) {
-      return { error: 'unknown_key' }
-    }
-    if (typeof field.label !== 'string' || !field.label.trim() || field.label.trim().length > 120) return { error: 'invalid_config' }
-    if (typeof field.tabId !== 'string' || !tabIds.has(field.tabId)) return { error: 'invalid_config' }
-    if (!isGroup(field.group) || !isFieldType(field.type)) return { error: 'invalid_config' }
-    if (typeof field.required !== 'boolean' || typeof field.visible !== 'boolean' || typeof field.archived !== 'boolean') {
-      return { error: 'invalid_config' }
-    }
-    if (typeof field.order !== 'number' || !Number.isInteger(field.order)) return { error: 'invalid_config' }
-    if (field.required && (!field.visible || field.archived)) return { error: 'invalid_config' }
-    const directoryKey = field.directoryKey == null ? null : field.directoryKey
-    if (directoryKey != null && typeof directoryKey !== 'string') return { error: 'invalid_config' }
-    if (field.type === 'directory') {
-      const definition = (state.directoryDefinitions ?? []).find((entry) => entry.organizationId === current.organizationId && entry.key === directoryKey)
-      if (!definition) return { error: 'invalid_config' }
-    } else if (directoryKey != null) return { error: 'invalid_config' }
-    const id = typeof field.id === 'string' ? field.id : ''
-    if (id.startsWith('new:')) {
-      fields.push({
-        id: `pf:${current.organizationId}:custom:${crypto.randomUUID()}`,
-        key: 'custom',
-        label: field.label.trim(),
-        tabId: field.tabId,
-        group: field.group,
-        type: field.type,
-        directoryKey,
-        required: field.required,
-        visible: field.visible,
-        system: false,
-        archived: field.archived,
-        order: field.order,
-        sourceOwned: false,
-      })
-      continue
-    }
-    const previous = current.fields.find((entry) => entry.id === id)
-    if (!previous || seen.has(previous.id)) return { error: 'unknown_field' }
-    seen.add(previous.id)
-    if (previous.system && (previous.type !== field.type || previous.directoryKey !== directoryKey)) {
-      return { error: 'system_field', fieldId: previous.id }
-    }
-    if (identityKey(previous.key) && (!field.visible || !field.required || field.archived)) {
-      return { error: 'system_field', fieldId: previous.id }
-    }
-    if (!previous.system && (previous.type !== field.type || previous.directoryKey !== directoryKey) && employees(state).some((employee) =>
-      employee.organizationId === current.organizationId && valueOccupied(employee.values[previous.id]),
-    )) return { error: 'type_change_blocked', fieldId: previous.id }
-    fields.push({
-      ...previous,
-      label: field.label.trim(),
-      tabId: field.tabId,
-      group: field.group,
-      type: previous.system ? previous.type : field.type,
-      directoryKey: previous.system ? previous.directoryKey : directoryKey,
-      required: field.required,
-      visible: field.visible,
-      archived: field.archived,
-      order: field.order,
-    })
-  }
-  for (const previous of current.fields) {
-    if (previous.system && !seen.has(previous.id)) return { error: 'system_field', fieldId: previous.id }
-  }
-  return { fields }
-}
-
-function parseColumns(fields: PersonnelField[], raw: unknown[]): { columns: string[] } | { error: string } {
-  if (!raw.includes(COLUMN_FIO) || !raw.includes(COLUMN_STATE)) return { error: 'system_field' }
-  const allowed = new Set(fields.filter((field) => field.visible && !field.archived).map((field) => field.id))
-  allowed.add(COLUMN_FIO)
-  allowed.add(COLUMN_STATE)
-  const columns: string[] = []
-  for (const item of raw) {
-    if (typeof item !== 'string' || !allowed.has(item) || columns.includes(item)) return { error: 'invalid_config' }
-    columns.push(item)
-  }
-  return { columns }
+  return done(saved, 200, configBody(saved, who.user.id, next))
 }
 
 function accountOf(state: MockState, userId: number | null) {
@@ -308,6 +195,10 @@ function referencesOf(state: MockState, config: PersonnelConfig, employee: Emplo
 
 function presentEmployee(state: MockState, viewerId: number, config: PersonnelConfig, employee: Employee) {
   const permissions = personnelPermissions(state, viewerId, employee.organizationId)
+  const viewer = viewerAccess(state, viewerId, employee.organizationId, permissions.structure)
+  const projected = projectConfig(state, config, { ...viewer, structure: false })
+  const values = projectValues(projected, employee.values)
+  const rows = projectRows(projected, employee.rows)
   return {
     id: employee.id,
     organizationId: employee.organizationId,
@@ -319,9 +210,13 @@ function presentEmployee(state: MockState, viewerId: number, config: PersonnelCo
     accountVisible: permissions.users,
     account: permissions.users ? accountOf(state, employee.accountId) : null,
     roles: permissions.roles ? rolesOf(state, employee.accountId, employee.organizationId) : null,
-    values: employee.values,
-    references: referencesOf(state, config, employee),
+    values,
+    rows,
+    references: referencesOf(state, projected, { ...employee, values }),
     permissions,
+    editableFieldIds: permissions.update || permissions.create
+      ? editableFieldIds(projected, viewer)
+      : [],
   }
 }
 
@@ -367,10 +262,12 @@ function employeeSummary(state: MockState, config: PersonnelConfig, employee: Em
   }
 }
 
-function listItem(state: MockState, config: PersonnelConfig, employee: Employee) {
+function listItem(state: MockState, config: PersonnelConfig, employee: Employee, viewerId: number) {
+  const viewer = viewerAccess(state, viewerId, employee.organizationId, false)
+  const projected = projectConfig(state, config, viewer)
   const cells: Record<string, string> = {}
   const marks: Record<string, 'archived' | 'missing' | null> = {}
-  for (const columnId of config.columns) {
+  for (const columnId of projected.columns) {
     if (columnId === COLUMN_FIO) {
       cells[columnId] = fio(config, employee)
       marks[columnId] = null
@@ -399,7 +296,7 @@ function listItem(state: MockState, config: PersonnelConfig, employee: Employee)
     archived: employee.archived,
     cells,
     marks,
-    summary: employeeSummary(state, config, employee),
+    summary: employeeSummary(state, projected, { ...employee, values: projectValues(projected, employee.values) }),
   }
 }
 
@@ -422,21 +319,24 @@ export function listEmployees(
     })
   }
   const needle = query.trim().toLowerCase()
+  const viewer = viewerAccess(state, who.user.id, organizationId, false)
+  const projected = projectConfig(state, config, viewer)
   const rows = employees(state).filter((employee) => {
     if (employee.organizationId !== organizationId || employee.archived !== archived) return false
     if (!needle) return true
+    const visible = projectValues(projected, employee.values)
     const haystack = ['last-name', 'first-name', 'patronymic', 'email', 'personnel-number'].map((key) => {
-      const field = config.fields.find((item) => item.key === key)
-      const value = field ? employee.values[field.id] : ''
+      const field = projected.fields.find((item) => item.key === key)
+      const value = field ? visible[field.id] : ''
       return typeof value === 'string' ? value : ''
     }).join(' ').toLowerCase()
     return haystack.includes(needle)
   })
   return done(state, 200, {
     initialized: true,
-    columns: config.columns,
-    fields: config.fields,
-    employees: rows.map((employee) => listItem(state, config, employee)),
+    columns: projected.columns,
+    fields: projected.fields,
+    employees: rows.map((employee) => listItem(state, config, employee, who.user.id)),
     permissions: personnelPermissions(state, who.user.id, organizationId),
   })
 }
@@ -447,10 +347,12 @@ export function readEmployee(state: MockState, token: string | null, organizatio
   const config = configOf(state, organizationId)
   const employee = employees(state).find((item) => item.id === employeeId && item.organizationId === organizationId)
   if (!config || !employee) return problem(state, 404, 'not_found')
+  const viewer = viewerAccess(state, who.user.id, organizationId, false)
+  const projected = projectConfig(state, config, viewer)
   return done(state, 200, {
     employee: presentEmployee(state, who.user.id, config, employee),
-    config,
-    options: optionsFor(state, who.user.id, config),
+    config: projected,
+    options: optionsFor(state, who.user.id, projected),
   })
 }
 
@@ -458,38 +360,12 @@ function sameValue(left: PersonnelValue | undefined, right: PersonnelValue): boo
   return (left ?? null) === right
 }
 
-function normalizeValue(field: PersonnelField, raw: unknown): { value: PersonnelValue } | { error: string } {
-  if (raw == null || raw === '') {
-    return { value: field.type === 'checkbox' ? false : null }
-  }
-  if (field.type === 'text' || field.type === 'textarea' || field.type === 'directory') {
-    if (typeof raw !== 'string') return { error: 'invalid_value' }
-    const trimmed = raw.trim()
-    const max = field.type === 'textarea' ? 4000 : 300
-    if (trimmed.length > max) return { error: 'invalid_value' }
-    if (field.key === 'email' && trimmed && (!trimmed.includes('@') || /\s/.test(trimmed))) return { error: 'invalid_value' }
-    return { value: trimmed || null }
-  }
-  if (field.type === 'number') {
-    if (typeof raw !== 'number' || !Number.isFinite(raw)) return { error: 'invalid_value' }
-    return { value: raw }
-  }
-  if (field.type === 'date') {
-    if (typeof raw !== 'string' || !isCalendarDate(raw)) return { error: 'invalid_value' }
-    return { value: raw }
-  }
-  if (field.type === 'checkbox') {
-    if (typeof raw !== 'boolean') return { error: 'invalid_value' }
-    return { value: raw }
-  }
-  return { error: 'invalid_value' }
-}
-
 function applyValues(
   state: MockState,
   config: PersonnelConfig,
   employee: Pick<Employee, 'organizationId' | 'source' | 'values'> & { id?: string },
   raw: unknown,
+  viewer: { roleIds: string[]; superadmin: boolean },
 ): { values: Record<string, PersonnelValue> } | { error: string; fieldId?: string } {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { error: 'invalid_value' }
   const input = raw as Record<string, unknown>
@@ -499,15 +375,18 @@ function applyValues(
   }
   const values: Record<string, PersonnelValue> = { ...employee.values }
   for (const [id, field] of known) {
+    if (fieldOnRepeatingBlock(field, config.blocks ?? [])) {
+      if (id in input) return { error: 'invalid_value', fieldId: id }
+      continue
+    }
     if (!(id in input)) continue
-    const parsed = normalizeValue(field, input[id])
+    const peers = { ...values }
+    const parsed = parseFieldValue(field, input[id], employee.values[id], peers)
     if ('error' in parsed) return { error: parsed.error, fieldId: id }
-    if ((field.archived || !field.visible) && !sameValue(employee.values[id], parsed.value)) {
-      return { error: 'invalid_value', fieldId: id }
-    }
-    if (employee.source === 'integration' && field.sourceOwned && !sameValue(employee.values[id], parsed.value)) {
-      return { error: 'source_owned', fieldId: id }
-    }
+    const changed = !sameValue(employee.values[id], parsed.value)
+    if ((field.archived || !field.visible) && changed) return { error: 'invalid_value', fieldId: id }
+    if (changed && !canEditField(config, field, { roleIds: viewer.roleIds, superadmin: viewer.superadmin })) return { error: 'field_forbidden', fieldId: id }
+    if (employee.source === 'integration' && field.sourceOwned && changed) return { error: 'source_owned', fieldId: id }
     if (field.type === 'directory' && typeof parsed.value === 'string' && parsed.value && employee.values[id] !== parsed.value) {
       const found = findReference(state, employee.organizationId, field.directoryKey, parsed.value)
       if (!found) return { error: 'not_found', fieldId: id }
@@ -517,7 +396,18 @@ function applyValues(
     values[id] = parsed.value
   }
   for (const field of config.fields) {
-    if (!field.required || !field.visible || field.archived) continue
+    if (field.type !== 'date' || !field.constraints?.compareDateFieldId) continue
+    const current = values[field.id]
+    if (typeof current !== 'string') continue
+    const otherId = field.constraints.compareDateFieldId
+    const same = sameValue(employee.values[field.id], current) && sameValue(employee.values[otherId], values[otherId])
+    if (same) continue
+    const checked = parseFieldValue(field, current, undefined, values)
+    if ('error' in checked) return { error: checked.error, fieldId: field.id }
+  }
+  for (const field of config.fields) {
+    if (!field.required || !field.visible || field.archived || fieldOnRepeatingBlock(field, config.blocks ?? [])) continue
+    if (!canEditField(config, field, viewer)) continue
     const value = values[field.id] ?? null
     if (field.type === 'checkbox') {
       if (value !== true) return { error: 'required', fieldId: field.id }
@@ -570,7 +460,80 @@ function workplaceDepartment(
   const departmentId = departmentField && typeof values[departmentField.id] === 'string' ? values[departmentField.id] : ''
   if (!departmentId || workplace.departmentId === departmentId) return null
   return { error: 'workplace_department', fieldId: field.id }
-  return null
+}
+
+function applyRows(
+  config: PersonnelConfig,
+  employee: Employee,
+  raw: unknown,
+  viewer: { roleIds: string[]; superadmin: boolean },
+): { rows: PersonnelRepeatRow[] } | { error: string; fieldId?: string } {
+  if (raw == null) return { rows: employee.rows ?? [] }
+  if (!Array.isArray(raw)) return { error: 'invalid_value' }
+  const blocks = new Map((config.blocks ?? []).filter((block) => block.kind === 'repeating').map((block) => [block.id, block]))
+  const rows: PersonnelRepeatRow[] = []
+  const seen = new Set<string>()
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return { error: 'invalid_value' }
+    const body = item as Record<string, unknown>
+    if (!allowedKeys(body, ['id', 'blockId', 'values'])) return { error: 'unknown_key' }
+    if (typeof body.blockId !== 'string' || !blocks.has(body.blockId)) return { error: 'invalid_value' }
+    if (!body.values || typeof body.values !== 'object' || Array.isArray(body.values)) return { error: 'invalid_value' }
+    const input = body.values as Record<string, unknown>
+    const fields = config.fields.filter((field) => field.blockId === body.blockId)
+    const known = new Set(fields.map((field) => field.id))
+    for (const key of Object.keys(input)) {
+      if (!known.has(key)) return { error: 'unknown_field', fieldId: key }
+    }
+    const clientId = typeof body.id === 'string' ? body.id : ''
+    const previous = (employee.rows ?? []).find((row) => row.id === clientId && row.blockId === body.blockId)
+    if (clientId && !clientId.startsWith('new:') && !previous) return { error: 'not_found' }
+    const id = previous ? previous.id : `row-${crypto.randomUUID()}`
+    if (seen.has(id)) return { error: 'invalid_value' }
+    seen.add(id)
+    const values: Record<string, PersonnelValue> = { ...(previous?.values ?? {}) }
+    for (const field of fields) {
+      if (!(field.id in input)) continue
+      const peers = { ...employee.values, ...values }
+      const parsed = parseFieldValue(field, input[field.id], previous?.values[field.id], peers)
+      if ('error' in parsed) return { error: parsed.error, fieldId: field.id }
+      const changed = !sameValue(previous?.values[field.id], parsed.value)
+      if (changed && !canEditField(config, field, { roleIds: viewer.roleIds, superadmin: viewer.superadmin })) {
+        return { error: 'field_forbidden', fieldId: field.id }
+      }
+      values[field.id] = parsed.value
+    }
+    for (const field of fields) {
+      if (field.type !== 'date' || !field.constraints?.compareDateFieldId) continue
+      const current = values[field.id]
+      if (typeof current !== 'string') continue
+      const otherId = field.constraints.compareDateFieldId
+      const same = sameValue(previous?.values[field.id], current) && sameValue(previous?.values[otherId], values[otherId])
+      if (same) continue
+      const checked = parseFieldValue(field, current, undefined, { ...employee.values, ...values })
+      if ('error' in checked) return { error: checked.error, fieldId: field.id }
+    }
+    for (const field of fields) {
+      if (!field.required || !field.visible || field.archived) continue
+      if (!canEditField(config, field, viewer)) continue
+      const value = values[field.id] ?? null
+      if (field.type === 'checkbox') {
+        if (value !== true) return { error: 'required', fieldId: field.id }
+        continue
+      }
+      if (!valueOccupied(value)) return { error: 'required', fieldId: field.id }
+    }
+    rows.push({ id, blockId: body.blockId, values })
+  }
+  for (const [blockId, block] of blocks) {
+    const fields = config.fields.filter((field) => field.blockId === block.id && field.visible && !field.archived)
+    const editable = fields.every((field) => canEditField(config, field, { roleIds: viewer.roleIds, superadmin: viewer.superadmin }))
+    if (editable) continue
+    const before = (employee.rows ?? []).filter((row) => row.blockId === blockId)
+    const after = rows.filter((row) => row.blockId === blockId)
+    if (JSON.stringify(before) !== JSON.stringify(after)) return { error: 'field_forbidden', fieldId: fields[0]?.id }
+  }
+  return { rows }
 }
 
 /** Inserts a card. Manual HTTP creation always uses source manual and an empty external id. */
@@ -583,9 +546,10 @@ export function createEmployee(state: MockState, token: string | null, body: Rec
   const organizationId = typeof body.organizationId === 'number' ? body.organizationId : 0
   const who = enter(state, token, organizationId, 'personnel', 'create')
   if (!who.ok) return who.result
-  if (!allowedKeys(body, ['organizationId', 'values'])) return problem(state, 400, 'unknown_key')
+  if (!allowedKeys(body, ['organizationId', 'values', 'rows'])) return problem(state, 400, 'unknown_key')
   const config = configOf(state, organizationId)
   if (!config) return problem(state, 404, 'workspace_missing')
+  const viewer = { roleIds: viewerRoleIds(state, who.user.id, organizationId), superadmin: viewerIsSuperadmin(state, who.user.id) }
   const draft: Employee = {
     id: `emp-${crypto.randomUUID()}`,
     organizationId,
@@ -596,10 +560,14 @@ export function createEmployee(state: MockState, token: string | null, body: Rec
     sourceId: null,
     externalId: null,
     values: {},
+    rows: [],
   }
-  const applied = applyValues(state, config, draft, body.values)
+  const applied = applyValues(state, config, draft, body.values, viewer)
   if ('error' in applied) return problem(state, 400, applied.error, applied.fieldId ? { fieldId: applied.fieldId } : undefined)
+  const rows = applyRows(config, draft, body.rows, viewer)
+  if ('error' in rows) return problem(state, 400, rows.error, rows.fieldId ? { fieldId: rows.fieldId } : undefined)
   draft.values = applied.values
+  draft.rows = rows.rows
   const saved = insertEmployee(state, draft)
   if ('error' in saved) return problem(state, 409, saved.error)
   return done(saved.state, 201, { employee: presentEmployee(saved.state, who.user.id, config, draft) })
@@ -614,16 +582,19 @@ export function updateEmployee(
   const organizationId = typeof body.organizationId === 'number' ? body.organizationId : 0
   const who = enter(state, token, organizationId, 'personnel', 'update')
   if (!who.ok) return who.result
-  if (!allowedKeys(body, ['organizationId', 'expectedRevision', 'values'])) return problem(state, 400, 'unknown_key')
+  if (!allowedKeys(body, ['organizationId', 'expectedRevision', 'values', 'rows'])) return problem(state, 400, 'unknown_key')
   const config = configOf(state, organizationId)
   const current = employees(state).find((item) => item.id === employeeId && item.organizationId === organizationId)
   if (!config || !current) return problem(state, 404, 'not_found')
   const expected = revisionOf(body.expectedRevision)
   if (expected == null) return problem(state, 400, 'invalid_version')
   if (current.revision !== expected) return problem(state, 409, 'stale_write')
-  const applied = applyValues(state, config, current, body.values)
+  const viewer = { roleIds: viewerRoleIds(state, who.user.id, organizationId), superadmin: viewerIsSuperadmin(state, who.user.id) }
+  const applied = applyValues(state, config, current, body.values, viewer)
   if ('error' in applied) return problem(state, 400, applied.error, applied.fieldId ? { fieldId: applied.fieldId } : undefined)
-  const next: Employee = { ...current, values: applied.values, revision: current.revision + 1 }
+  const rows = applyRows(config, current, body.rows, viewer)
+  if ('error' in rows) return problem(state, 400, rows.error, rows.fieldId ? { fieldId: rows.fieldId } : undefined)
+  const next: Employee = { ...current, values: applied.values, rows: rows.rows, revision: current.revision + 1 }
   const saved = { ...state, employees: employees(state).map((item) => item.id === current.id ? next : item) }
   return done(saved, 200, { employee: presentEmployee(saved, who.user.id, config, next) })
 }

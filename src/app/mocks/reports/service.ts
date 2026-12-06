@@ -1,3 +1,4 @@
+import { parseDirectoryRef, parseRecordRef } from '../../../entities/admin/model/constructor-refs'
 import { can } from '../../../entities/access/model/grants'
 import { principal, toSnapshot, type FlowResult } from '../auth/flow'
 import type { MockConstructorField, MockConstructorRecord, MockState } from '../db/types'
@@ -86,7 +87,7 @@ export function combinedConstructorData(state: MockState, token: string | null, 
         selected.push(field)
       }
       const records = recordsFor(state, organizationId, owner.id, tab.id)
-      reports.push(reportDto(owner, tab, organizationId, selected, records))
+      reports.push(reportDto(state, owner, tab, organizationId, selected, records))
       continue
     }
     const nodeFields = state.constructorFields.filter((field) => field.organizationId === organizationId && field.nodeId === owner.id)
@@ -103,13 +104,13 @@ export function combinedConstructorData(state: MockState, token: string | null, 
       byScope.set(field.tabId, list)
     }
     if (byScope.size === 0) {
-      reports.push(reportDto(owner, null, organizationId, [], recordsFor(state, organizationId, owner.id, null)))
+      reports.push(reportDto(state, owner, null, organizationId, [], recordsFor(state, organizationId, owner.id, null)))
       continue
     }
     for (const [tabId, fields] of byScope) {
       const scopeTab = tabId == null ? null : state.constructorTabs.find((entry) => entry.id === tabId && entry.organizationId === organizationId) ?? null
       if (tabId != null && !scopeTab) return done(state, 400, { code: 'invalid_relation', detail: RELATION_DETAIL })
-      reports.push(reportDto(owner, scopeTab, organizationId, fields, recordsFor(state, organizationId, owner.id, tabId)))
+      reports.push(reportDto(state, owner, scopeTab, organizationId, fields, recordsFor(state, organizationId, owner.id, tabId)))
     }
   }
   return done(state, 200, reports)
@@ -122,8 +123,9 @@ function recordsFor(state: MockState, organizationId: number, nodeId: number, ta
 }
 
 function reportDto(
-  node: { id: number; nameEn: string; nameRu: string; parentId: number | null; relatedNodeIds: number[] },
-  tab: { id: number; nameEn: string; nameRu: string } | null,
+  state: MockState,
+  node: { id: number; nameEn: string; nameRu: string; parentId: number | null; relatedNodeIds: number[]; reportMode?: 'paths' | 'columns' },
+  tab: { id: number; nameEn: string; nameRu: string; reportTabMode?: 'paths' | 'columns' } | null,
   organizationId: number,
   fields: MockConstructorField[],
   records: MockConstructorRecord[],
@@ -143,12 +145,69 @@ function reportDto(
       requested_fields: fields.map(fieldDto),
       objects: records.map((record) => ({
         id: record.id,
-        data: Object.fromEntries(fields.flatMap((field) => {
-          const stored = record.values.find((value) => value.fieldId === field.id)
-          if (!stored) return []
-          return [[labelOf(field), { type: field.type, value: stored.value }]]
-        })),
+        data: {
+          ...Object.fromEntries(fields.flatMap((field) => {
+            const stored = record.values.find((value) => value.fieldId === field.id)
+            if (!stored) return []
+            return [[labelOf(field), presentValue(state, field, stored.value)]]
+          })),
+          ...((node.reportMode ?? tab?.reportTabMode) === 'columns' ? linkedColumns(state, organizationId, record) : {}),
+        },
       })),
     },
   }
+}
+
+function presentValue(state: MockState, field: MockConstructorField, stored: string) {
+  const entryId = field.directoryId ? parseDirectoryRef(stored) : null
+  if (entryId) {
+    const entry = state.directoryEntries.find((item) =>
+      item.id === entryId && item.directoryId === field.directoryId && item.organizationId === field.organizationId,
+    )
+    const definition = state.directoryDefinitions.find((item) => item.id === field.directoryId)
+    const title = definition?.fields.find((item) => item.key === 'title') ?? definition?.fields[0]
+    const label = entry && title ? entry.values[title.id] ?? stored : stored
+    return {
+      type: field.type,
+      value: stored,
+      display: label,
+      archived: entry?.archived === true,
+    }
+  }
+  const recordId = field.relationTargetNodeId != null ? parseRecordRef(stored) : null
+  if (recordId != null) {
+    return { type: field.type, value: stored, display: linkedLabel(state, field.organizationId, recordId) }
+  }
+  return { type: field.type, value: stored }
+}
+
+function linkedLabel(state: MockState, organizationId: number, recordId: number): string {
+  const record = state.constructorRecords.find((item) => item.id === recordId && item.organizationId === organizationId)
+  if (!record) return `#${recordId}`
+  for (const field of state.constructorFields) {
+    if (field.organizationId !== organizationId || field.nodeId !== record.nodeId || field.relationTargetNodeId != null || field.type !== 'string') continue
+    const value = record.values.find((item) => item.fieldId === field.id)?.value ?? ''
+    if (value && !value.startsWith('@')) return value
+  }
+  return `#${recordId}`
+}
+
+function linkedColumns(state: MockState, organizationId: number, record: MockConstructorRecord) {
+  const extra: Record<string, { type: string; value: string; display?: string; archived?: boolean }> = {}
+  for (const stored of record.values) {
+    const targetId = parseRecordRef(stored.value)
+    if (targetId == null) continue
+    const target = state.constructorRecords.find((item) => item.id === targetId && item.organizationId === organizationId)
+    if (!target) continue
+    const node = state.constructorNodes.find((item) => item.id === target.nodeId && item.organizationId === organizationId)
+    const prefix = node?.nameRu || node?.nameEn || 'link'
+    for (const field of state.constructorFields) {
+      if (field.organizationId !== organizationId || field.nodeId !== target.nodeId || field.tabId !== target.tabId) continue
+      const value = target.values.find((item) => item.fieldId === field.id)
+      if (!value) continue
+      const label = field.nameRu || field.nameEn || `field-${field.id}`
+      extra[`${prefix} / ${label}`] = presentValue(state, field, value.value)
+    }
+  }
+  return extra
 }

@@ -15,6 +15,7 @@ import type { DirectoryPermissions } from '../../../entities/personnel/model/typ
 import { canAddAttribute, isCatalogAllView } from '../model/attribute-catalog'
 import { sortDirectories } from '../model/directory-list'
 import { AttributeCatalogTab } from './AttributeCatalogTab'
+import { ConstructorAttributeCatalog } from './ConstructorAttributeCatalog'
 import { DirectoriesWorkspace } from './DirectoriesWorkspace'
 import { DirectoryEditorPanel } from './DirectoryEditorPanel'
 import { CreateDirectoryDialog, StructureDialog } from './directory-dialogs'
@@ -27,7 +28,11 @@ export function ReferenceSection({ organizationId }: { organizationId: number })
   const [structureDirectoryId, setStructureDirectoryId] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
 
-  const tab = search.get('tab') === 'attributes' ? 'attributes' : 'directories'
+  const tab = search.get('tab') === 'attributes'
+    ? 'attributes'
+    : search.get('tab') === 'constructor'
+      ? 'constructor'
+      : 'directories'
   const openDirectoryId = search.get('directory')
   const directories = list.data?.directories ?? []
   const structureDirectory = structureDirectoryId
@@ -97,10 +102,10 @@ export function ReferenceSection({ organizationId }: { organizationId: number })
   }, [])
 
   useEffect(() => {
-    if (openDirectoryId == null) return
+    if (openDirectoryId == null || !list.data || list.isFetching) return
     if (directories.some((item) => item.id === openDirectoryId)) return
     closeDirectory()
-  }, [directories, openDirectoryId])
+  }, [directories, list.data, list.isFetching, openDirectoryId])
 
   if (list.isLoading) return <PageState kind="loading" description={t('directories.loading')} />
   if (list.isError) {
@@ -140,6 +145,9 @@ export function ReferenceSection({ organizationId }: { organizationId: number })
               <TabButton active={tab === 'attributes'} onClick={() => setTab('attributes')}>
                 {t('directories.tabs.attributes')}
               </TabButton>
+              <TabButton active={tab === 'constructor'} onClick={() => setTab('constructor')}>
+                {t('directories.tabs.constructor')}
+              </TabButton>
             </div>
             {tab === 'directories' && permissions.structure ? (
               <div className="pb-2">
@@ -174,6 +182,8 @@ export function ReferenceSection({ organizationId }: { organizationId: number })
                 if (structureDirectoryId === directoryId) setStructureDirectoryId(null)
               }}
             />
+          ) : tab === 'constructor' ? (
+            <ConstructorAttributeCatalog organizationId={organizationId} />
           ) : (
             <AttributeCatalogTab
               organizationId={organizationId}
