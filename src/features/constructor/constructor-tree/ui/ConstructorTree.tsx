@@ -51,7 +51,6 @@ interface Props {
     canDelete?: boolean
     className?: string
     organizationId: number
-    directoryHref?: (directoryId: string) => string | null
     onOpen?: (nodeId: number, tabId?: number) => void
     onResetLayout?: () => void
 }
@@ -68,7 +67,6 @@ const ConstructorTree = ({
     canDelete = true,
     className = '',
     organizationId,
-    directoryHref,
     onOpen,
     onResetLayout,
 }: Props) => {
@@ -81,7 +79,6 @@ const ConstructorTree = ({
     const [query, setQuery] = useState('')
     const [searchExpanded, setSearchExpanded] = useState<number[] | null>(null)
     const treeState = useConstructorTreeState(userId, organizationId, currentNodes)
-    const { showFields } = treeState
     const [scaleViewport, setScaleViewport] = useState<HTMLDivElement | null>(null)
     const scaleContentRef = useRef<HTMLDivElement>(null)
     const scale = useConstructorScale('constructor-tree', scaleViewport, organizationId)
@@ -382,9 +379,6 @@ const ConstructorTree = ({
                                     <DropdownMenuItem disabled={folderIds.length === 0} onClick={() => treeState.setExpandedIds([])}>
                                         {t('buttons.collapse-all')}
                                     </DropdownMenuItem>
-                                    <DropdownMenuItem onClick={() => treeState.setShowFields(!showFields)}>
-                                        {showFields ? t('db-constructor.hide-fields') : t('db-constructor.show-fields')}
-                                    </DropdownMenuItem>
                                     <DropdownMenuSeparator />
                                     <DropdownMenuItem onClick={() => scale.setPercent(scale.defaultPercent)}>
                                         {t('db-constructor.reset-tree-scale')}
@@ -455,9 +449,6 @@ const ConstructorTree = ({
                                         node={node}
                                         query={query}
                                         onPath={pathIds.has(node.id)}
-                                        showFields={showFields || searching}
-                                        directoryHref={directoryHref}
-                                        onOpenField={openHit}
                                         onToggle={handleToggle}
                                         onEdit={canUpdate ? () => handleOpenEditDialog(node) : undefined}
                                         onDelete={canDelete && level > 0 ? () => handleOpenDeleteDialog(node) : undefined}

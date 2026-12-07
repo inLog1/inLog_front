@@ -1,4 +1,5 @@
 import { can } from '../../../entities/access/model/grants'
+import { changedTabLinkError, type TabLinkNode, type TabLinkTab } from '../../../entities/admin/model/constructor-tab-links'
 import { isDecimalText, parseDirectoryRef, parseRecordRef, dependentRecordIds, deletionToken } from '../../../entities/admin/model/constructor-refs'
 import { ruleMatchesDirectoryValue } from '../../../entities/admin/model/constructor-rule-keys'
 import { principal, toSnapshot, type FlowResult } from '../auth/flow'
@@ -17,6 +18,8 @@ const DEPENDENT_DETAIL = 'Linked nodes, tabs, fields, or records still exist. Re
 const TYPE_DETAIL = 'This field already has saved values. The type was not changed, and the values were kept.'
 const CHOICE_DETAIL = 'A saved value still uses a dropdown choice that would disappear. The choices were not changed.'
 const RELATION_DETAIL = 'A related id does not belong to this organization. Nothing was saved.'
+const TAB_LINK_NODE = 'Choose a tab on the parent node or another linked node. Nothing was saved.'
+const TAB_LINK_CYCLE = 'These tab links would form a cycle. Nothing was saved.'
 
 function done(state: MockState, status: number, body: unknown): FlowResult {
   return { state, status, body }
@@ -168,6 +171,34 @@ function nodeDto(state: MockState, node: MockConstructorNode) {
       .filter((tab) => tab.nodeId === node.id && tab.organizationId === node.organizationId)
       .map((tab) => tabDto(state, tab)),
   }
+}
+
+function linkNodes(state: MockState, organizationId: number): TabLinkNode[] {
+  return state.constructorNodes
+    .filter((node) => node.organizationId === organizationId)
+    .map((node) => ({
+      id: node.id,
+      parentId: node.parentId,
+      relatedIds: node.relatedNodeIds,
+      organizationId: node.organizationId,
+    }))
+}
+
+function linkTabs(state: MockState, organizationId: number): TabLinkTab[] {
+  return state.constructorTabs
+    .filter((tab) => tab.organizationId === organizationId)
+    .map((tab) => ({
+      id: tab.id,
+      nodeId: tab.nodeId,
+      relatedIds: tab.relatedTabIds,
+    }))
+}
+
+function rejectTabLinks(previous: MockState, next: MockState, organizationId: number): FlowResult | null {
+  const error = changedTabLinkError(linkNodes(next, organizationId), linkTabs(previous, organizationId), linkTabs(next, organizationId))
+  if (error === 'cycle') return problem(previous, 400, 'invalid_relation', TAB_LINK_CYCLE)
+  if (error === 'outside') return problem(previous, 400, 'invalid_relation', TAB_LINK_NODE)
+  return null
 }
 
 function relatedNodes(state: MockState, organizationId: number, ids: number[], selfId?: number): number[] | null {
@@ -347,6 +378,8 @@ export function createTab(state: MockState, token: string | null, organizationId
     reportTabMode: body.report_tab_mode === 'columns' ? 'columns' : 'paths',
   }
   const next: MockState = { ...state, constructorTabs: [...state.constructorTabs, tab] }
+  const rejected = rejectTabLinks(state, next, organizationId)
+  if (rejected) return rejected
   return done(next, 201, tabDto(next, tab))
 }
 
@@ -372,7 +405,7 @@ export function updateTabs(state: MockState, token: string | null, organizationI
     const names = namesOf(record, state)
     if ('status' in names) return names
     let related: number[] | null = null
-    if ('related_structure_elements' in record && Array.isArray(record.related_structure_elements) && record.related_structure_elements.length > 0) {
+    if ('related_structure_elements' in record) {
       const parsed = idList(record.related_structure_elements)
       if (!parsed) return problem(state, 400, 'invalid_relation', RELATION_DETAIL)
       for (const relatedId of parsed) {
@@ -408,6 +441,8 @@ export function updateTabs(state: MockState, token: string | null, organizationI
   }
   const updated = tabIn(next, organizationId, targetId)
   if (!updated) return problem(state, 400, 'invalid_relation', RELATION_DETAIL)
+  const rejected = rejectTabLinks(state, next, organizationId)
+  if (rejected) return rejected
   return done(next, 200, tabDto(next, updated))
 }
 
@@ -739,6 +774,7 @@ function normalizeValue(
   }
   const raw = record.value
   if (field.type === 'integer') {
+    if ((raw == null || raw === '') && field.nameEn === 'Identifier') return ''
     if (typeof raw === 'number' && Number.isInteger(raw)) return String(raw)
     if (typeof raw === 'string' && /^-?\d+$/.test(raw)) return String(Number(raw))
     return null
@@ -929,6 +965,7 @@ export function createRecord(state: MockState, token: string | null, organizatio
   const fields = scopeFields(state, organizationId, place.nodeId, place.tabId)
   const values = applyValues(state, fields, [], body.data, null)
   if (!Array.isArray(values)) return values
+  assignIdentifier(state, organizationId, place.nodeId, place.tabId, values)
   const record: MockConstructorRecord = {
     id: nextId(state.constructorRecords.map((item) => item.id)),
     organizationId,
@@ -960,6 +997,7 @@ export function updateRecord(
   const fields = scopeFields(state, organizationId, current.nodeId, current.tabId)
   const values = applyValues(state, fields, current.values, body.data, current.id)
   if (!Array.isArray(values)) return values
+  assignIdentifier(state, organizationId, current.nodeId, current.tabId, values)
   const record: MockConstructorRecord = { ...current, values }
   return done({
     ...state,
@@ -1044,8 +1082,53 @@ export function listRecordOptions(
   )
   return done(state, 200, records.map((record) => ({
     id: record.id,
-    label: recordLabel(state, organizationId, record.id),
+    label: relatedOptionLabel(state, organizationId, record),
     tabId: record.tabId,
     values: Object.fromEntries(record.values.map((item) => [String(item.fieldId), item.value])),
   })))
+}
+
+function assignIdentifier(
+  state: MockState,
+  organizationId: number,
+  nodeId: number,
+  tabId: number | null,
+  values: MockConstructorRecord['values'],
+): void {
+  const field = state.constructorFields.find((item) =>
+    item.organizationId === organizationId
+    && item.nodeId === nodeId
+    && item.tabId === tabId
+    && item.nameEn === 'Identifier'
+    && item.type === 'integer',
+  )
+  if (!field) return
+  const current = values.find((item) => item.fieldId === field.id)
+  if (current && current.value.trim()) return
+  const used = new Set(state.constructorRecords
+    .filter((record) => record.organizationId === organizationId && record.nodeId === nodeId && record.tabId === tabId)
+    .map((record) => record.values.find((item) => item.fieldId === field.id)?.value ?? ''))
+  const numbers = [...used].filter((value) => /^\d+$/.test(value)).map(Number)
+  let next = Math.max(0, ...numbers) + 1
+  while (used.has(String(next))) next += 1
+  if (current) current.value = String(next)
+  else values.push({ fieldId: field.id, value: String(next) })
+}
+
+function relatedOptionLabel(state: MockState, organizationId: number, record: MockConstructorRecord): string {
+  const fields = state.constructorFields.filter((field) =>
+    field.organizationId === organizationId && field.nodeId === record.nodeId && field.tabId === record.tabId,
+  )
+  const identifier = fields.find((field) => field.nameEn === 'Identifier')
+  const idText = identifier
+    ? (record.values.find((item) => item.fieldId === identifier.id)?.value ?? '').trim()
+    : ''
+  const left = idText || String(record.id)
+  const name = recordLabel(state, organizationId, record.id)
+  if (!name || name === `#${record.id}`) {
+    const node = state.constructorNodes.find((item) => item.id === record.nodeId && item.organizationId === organizationId)
+    const fallback = node?.nameRu || node?.nameEn || ''
+    return fallback ? `${left} — ${fallback}` : left
+  }
+  return `${left} — ${name}`
 }

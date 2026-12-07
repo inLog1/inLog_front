@@ -7,6 +7,7 @@ import { useDispatch, useSelector } from 'react-redux'
 import { makeSelectAdminPanelNodes } from '../../../../entities/admin'
 import { adminApi, useGetAdminPanelGroupsQuery, useGetAdminPanelNodeByIdQuery } from '../../../../entities/admin/model/adminSlice'
 import type { AdminPanelGroup, AdminPanelNode } from '../../../../entities/admin/model/types'
+import { ConstructorScaledPanel } from '../../constructor-scale'
 import { Button } from '../../../../shared/ui/button'
 import ConstructorNodeProvider from '../model/ConstructorNodeContext'
 import { ConstructorBreadcrumbs } from './ConstructorBreadcrumbs'
@@ -128,40 +129,17 @@ const ConstructorNodeDetails = (props: Props) => {
 
     return (
         <ConstructorNodeProvider nodeId={nodeId} groups={groups || []} organizationId={organizationId} canReadRecords={canReadRecords}>
-        <div>
+        <div className="flex h-full min-h-0 min-w-0 flex-col">
             {onOpenNode && (
                 <ConstructorBreadcrumbs nodes={nodes} nodeId={nodeId} onOpen={onOpenNode} />
             )}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <h1 className="text-2xl font-bold">{currentNode?.[`name_${currentLang}`]}</h1>
-                <div className="flex items-center gap-2">
-                    <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                        {t('db-constructor.node-report-mode')}
-                        <select
-                            className="h-8 rounded-md border border-input bg-background px-2 text-sm text-foreground disabled:opacity-50"
-                            aria-label={t('db-constructor.node-report-mode')}
-                            disabled={!access.schemaUpdate}
-                            value={currentNode?.report_tab_mode ?? ((currentNode?.pre_made_structure_elements ?? []).length > 0 && (currentNode?.pre_made_structure_elements ?? []).every((tab) => tab.report_tab_mode === 'columns') ? 'columns' : 'paths')}
-                            onChange={(event) => {
-                                const mode = event.target.value === 'columns' ? 'columns' : 'paths'
-                                if (currentNode) updateNode({ ...currentNode, report_tab_mode: mode })
-                            }}
-                        >
-                            <option value="paths">{t('db-constructor.report-tab-paths')}</option>
-                            <option value="columns">{t('db-constructor.report-tab-columns')}</option>
-                        </select>
-                    </label>
-                <Button variant="outline" size="sm" onClick={() => {
-                    dispatch(adminApi.util.invalidateTags(['Nodes', 'Node']))
-                }}>
-                    <RefreshCcw className="h-4 w-4" />
-                    {t('buttons.refresh')}
-                </Button>
-                </div>
-            </div>
+            <ConstructorScaledPanel
+                organizationId={organizationId}
+                header={<h1 className="break-words text-2xl font-bold">{currentNode?.[`name_${currentLang}`]}</h1>}
+            >
             <Accordion
                 type="multiple"
-                className="mt-4"
+                className="mt-2"
                 defaultValue={['table', 'tabs', 'relatives']}
             >
                 <AccordionItem value="table">
@@ -190,7 +168,6 @@ const ConstructorNodeDetails = (props: Props) => {
                             nodes={nodes}
                             disabled={!access.schemaUpdate}
                             onChange={handleUpdateNodeConnections}
-                            onOpen={onOpenNode}
                         />
                     </AccordionContent>
                 </AccordionItem>
@@ -210,6 +187,7 @@ const ConstructorNodeDetails = (props: Props) => {
                 </AccordionItem>
 
             </Accordion>
+            </ConstructorScaledPanel>
         </div>
         </ConstructorNodeProvider>
     )

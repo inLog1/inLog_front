@@ -14,6 +14,46 @@ import ReportTreeColumn from './ReportTreeColumn'
 import ReportTreeTab from './ReportTreeTab'
 import { Badge } from '../../../../shared/ui/badge'
 
+const GUIDE_STEP = 24
+const GUIDE_OFFSET = 22
+
+function guideLeft(index: number) {
+    return index * GUIDE_STEP + GUIDE_OFFSET
+}
+
+/** True when this node is the last sibling in the same order the tree renders. */
+function sameParent(left: number | null | undefined, right: number | null | undefined) {
+    return (left ?? null) === (right ?? null)
+}
+
+function siblingIsLast(node: AdminPanelNode, nodes: AdminPanelNode[]): boolean {
+    let lastId = node.id
+    let found = false
+    for (const item of nodes) {
+        if (sameParent(item.parent, node.parent)) {
+            lastId = item.id
+            found = true
+        }
+    }
+    return !found || lastId === node.id
+}
+
+/**
+ * flags[depth] is whether the ancestor at that depth is the last sibling.
+ * A rail stops at that ancestor, so descendants below it do not continue the line.
+ */
+function lastSiblingFlags(node: AdminPanelNode, nodes: AdminPanelNode[], level: number): boolean[] {
+    const byId = new Map(nodes.map((item) => [item.id, item]))
+    const flags: boolean[] = []
+    let current: AdminPanelNode | undefined = node
+    for (let depth = level; depth >= 0 && current; depth -= 1) {
+        flags[depth] = siblingIsLast(current, nodes)
+        const parentId = current.parent
+        current = parentId != null ? byId.get(parentId) : undefined
+    }
+    return flags
+}
+
 interface Props {
     item: any
     node: AdminPanelNode
@@ -158,7 +198,7 @@ const ReportTreeNode = ({
             </h4>
             <div className="flex flex-col gap-1">
                 {connectionNodes.map((conn) => (
-                    <Badge key={conn.id} className="bg-accent text-xs py-1 px-2 rounded-lg">
+                    <Badge key={conn.id} className="bg-accent text-accent-foreground text-xs py-1 px-2 rounded-lg">
                         {currentLang === 'ru' ? conn.name_ru : conn.name_en}
                     </Badge>
                 ))}
@@ -167,18 +207,43 @@ const ReportTreeNode = ({
     )
 
     const isDisabled = disableNodeCheckbox()
+    const showBranch = !hasChildren || isExpanded
+    const railFlags = useMemo(() => lastSiblingFlags(node, nodes, level), [node, nodes, level])
+    const continuingRails = useMemo(() => {
+        const rails: number[] = []
+        for (let index = 0; index < level; index += 1) {
+            if (railFlags[index + 1] === false) rails.push(index)
+        }
+        return rails
+    }, [level, railFlags])
+    const stopAtElbow = level > 0 && railFlags[level] !== false
+    const showChildRail = hasChildren && isExpanded
 
     const nodeContent = (
         <div
             {...item.getProps()}
             className={cn(
-                "w-fit flex items-center gap-2 py-2 px-3 rounded-lg transition-colors cursor-pointer group",
+                "relative flex w-full items-center gap-2 rounded-lg px-3 py-1.5 transition-colors group",
                 "hover:bg-accent hover:text-accent-foreground",
                 isDisabled ? "cursor-not-allowed" : "cursor-pointer"
             )}
-            style={{ paddingLeft: `${level * 20 + 12}px` }}
+            style={{ paddingLeft: `${level * 24 + 12}px` }}
         >
-            <div onClick={isDisabled ? undefined : handleNodeSelect} className="flex-shrink-0">
+            {level > 0 && (
+                <span
+                    className="pointer-events-none absolute top-1/2 z-0 h-px bg-border/80"
+                    style={{ left: guideLeft(level - 1), width: 12 }}
+                    aria-hidden
+                />
+            )}
+            {stopAtElbow && (
+                <span
+                    className="pointer-events-none absolute top-0 z-0 h-1/2 w-px bg-border/80"
+                    style={{ left: guideLeft(level - 1) }}
+                    aria-hidden
+                />
+            )}
+            <div onClick={isDisabled ? undefined : handleNodeSelect} className="relative z-[1] flex-shrink-0">
                 <Checkbox
                     className='cursor-pointer'
                     checked={isChecked}
@@ -193,7 +258,7 @@ const ReportTreeNode = ({
                         e.stopPropagation()
                         onToggle?.(item)
                     }}
-                    className="flex-shrink-0 p-0.5 rounded hover:bg-muted transition-colors"
+                    className="relative z-[1] flex-shrink-0 rounded p-0.5 transition-colors hover:bg-muted"
                 >
                     {isExpanded ? (
                         <ChevronDown className="h-4 w-4 text-muted-foreground" />
@@ -203,22 +268,33 @@ const ReportTreeNode = ({
                 </button>
             )}
 
-            {!hasChildren && <div className="w-0" />}
+            {!hasChildren && <span className="w-5 shrink-0" />}
 
             {hasChildren ? (
-                <FolderTree className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+                <FolderTree className="relative z-[1] h-4 w-4 flex-shrink-0 text-muted-foreground" />
             ) : (
-                <FileText className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+                <FileText className="relative z-[1] h-4 w-4 flex-shrink-0 text-muted-foreground" />
             )}
 
-            <span className="text-sm flex-1 truncate">
+            <span className="relative z-[1] min-w-0 flex-1 truncate text-sm">
                 {displayName}
             </span>
         </div>
     )
 
     return (
-        <div className="select-none">
+        <div className="relative select-none">
+            {continuingRails.length > 0 && (
+                <span className="pointer-events-none absolute -bottom-0.5 top-0 z-0" aria-hidden>
+                    {continuingRails.map((index) => (
+                        <span
+                            key={index}
+                            className="absolute bottom-0 top-0 w-px bg-border/80"
+                            style={{ left: guideLeft(index) }}
+                        />
+                    ))}
+                </span>
+            )}
             {connectionNodes.length > 0 ? (
                 <HoverCard openDelay={100}>
                     <HoverCardTrigger asChild>
@@ -232,11 +308,19 @@ const ReportTreeNode = ({
                 nodeContent
             )}
 
-            {(tabs.length > 0 || orphanColumns.length > 0 || columnsByTab.size > 0) && (
-                <div
-                    style={{ marginLeft: `${level * 26 + 12}px` }}
-                    className="mt-1 mb-2 space-y-3 border-l-2 border-border/50 ml-4 pl-4"
-                >
+            {showBranch && (tabs.length > 0 || orphanColumns.length > 0 || columnsByTab.size > 0) && (
+                <div className="relative pb-2">
+                    {showChildRail && (
+                        <span
+                            className="pointer-events-none absolute -bottom-0.5 top-0 z-0 w-px bg-border/80"
+                            style={{ left: guideLeft(level) }}
+                            aria-hidden
+                        />
+                    )}
+                    <div
+                        style={{ marginLeft: `${(level + 1) * 24 + 12}px` }}
+                        className="mt-1 space-y-3 border-l-2 border-border/50 pl-4"
+                    >
                     {tabs.length > 0 && (
                         <div className="space-y-1 border-border border rounded-lg p-2 bg-card/50">
                             <h6 className="text-[10px] uppercase font-bold text-muted-foreground/70 mb-2">
@@ -278,6 +362,7 @@ const ReportTreeNode = ({
                             ))}
                         </div>
                     )}
+                    </div>
                 </div>
             )}
         </div>

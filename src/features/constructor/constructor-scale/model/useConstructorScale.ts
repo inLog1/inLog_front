@@ -53,7 +53,7 @@ function writeScopedPercent(subjectId: number | null, organizationId: number | n
   }
 }
 
-export function useConstructorScale(zone: string, viewport: HTMLDivElement | null, organizationId: number | null = null) {
+export function useConstructorScale(zone: string, viewport: HTMLElement | null, organizationId: number | null = null) {
   const subjectId = useSelector(selectSession).subjectId
   const key = `${subjectId ?? 'local'}:${organizationId ?? 'none'}:${zone}`
   const [stored, setStored] = useState(() => ({ key, percent: readScopedPercent(subjectId, organizationId, zone) }))

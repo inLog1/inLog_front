@@ -8,7 +8,7 @@ import { cn } from '../../shared/lib/utils'
 import type { LanguageType } from '../../shared/types/enums'
 import { Button } from '../../shared/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../shared/ui/dropdown-menu'
-import { PageCrumbs, type PageCrumb } from '../../shared/ui/page'
+import { PageActionSlot, PageCrumbs, type PageCrumb } from '../../shared/ui/page'
 import { UserMenu } from './ui/UserMenu'
 import { NotificationsMenu } from './ui/NotificationsMenu'
 
@@ -56,6 +56,7 @@ export function Header({ crumbs, showWorkspace, showOrganization, menuOpen, onOp
             type="all"
           />
         ) : null}
+        <PageActionSlot className="flex shrink-0 items-center gap-2" />
         <CompactTools className="hidden md:flex" />
       </div>
     </header>

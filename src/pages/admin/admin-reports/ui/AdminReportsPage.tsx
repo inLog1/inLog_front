@@ -1,7 +1,10 @@
 import { Loader2 } from "lucide-react"
 import { useCallback, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { useSelector } from "react-redux"
 import { useGetAdminPanelNodesQuery } from "../../../../entities/admin/model/adminSlice"
+import { selectSession } from "../../../../entities/session"
+import { useConstructorTreeState } from "../../../../features/constructor/constructor-tree/model/use-constructor-tree-state"
 import { WorkspaceStatus } from "../../../../features/org-project-selector"
 import { useHasOrganizationGrant, useWorkspaceSection } from "../../../../features/org-project-selector/model/useWorkspaceSection"
 import type { AdminPanelGroup, AdminPanelNode, AdminPanelNodeTab } from "../../../../entities/admin/model/types"
@@ -10,6 +13,7 @@ import { ReportTree } from "../../../../features/report/report-tree"
 import { useMatchMedia } from "../../../../shared/lib/use-match-media"
 import { Button } from "../../../../shared/ui/button"
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "../../../../shared/ui/resizable"
+import { SchemaWorkspaceBar } from "../../ui/SchemaWorkspaceBar"
 
 const AdminReportsPage = () => {
     const section = useWorkspaceSection('organization', { resource: 'reports', action: 'read' })
@@ -27,6 +31,30 @@ const AdminReportsPage = () => {
     }
 
     return <AdminReportsWorkspace key={currentOrgId} organizationId={currentOrgId} canGenerate={canGenerate} />
+}
+
+const SyncedReportTree = ({
+    organizationId,
+    nodes,
+    canGenerate,
+    createReport,
+}: {
+    organizationId: number
+    nodes: AdminPanelNode[]
+    canGenerate: boolean
+    createReport: (data: { nodes: AdminPanelNode[]; tabs: AdminPanelNodeTab[]; columns: AdminPanelGroup[] }) => void
+}) => {
+    const userId = useSelector(selectSession).subjectId
+    const treeState = useConstructorTreeState(userId, organizationId, nodes)
+    return (
+        <ReportTree
+            nodes={nodes}
+            expandedIds={treeState.expandedIds}
+            onExpandedChange={treeState.setExpandedIds}
+            createReport={createReport}
+            canGenerate={canGenerate}
+        />
+    )
 }
 
 const AdminReportsWorkspace = ({ organizationId, canGenerate }: { organizationId: number; canGenerate: boolean }) => {
@@ -68,16 +96,24 @@ const AdminReportsWorkspace = ({ organizationId, canGenerate }: { organizationId
             <p className="text-sm text-muted-foreground">{t('admin-page.no-nodes-available')}</p>
         </div>
     ) : (
-        <ReportTree nodes={adminPanelNodes || []} createReport={createReport} canGenerate={canGenerate} />
+        <SyncedReportTree
+            organizationId={organizationId}
+            nodes={adminPanelNodes || []}
+            canGenerate={canGenerate}
+            createReport={createReport}
+        />
     )
 
     const result = (
         <ReportDetails organizationId={organizationId} canGenerate={canGenerate} selectedEntities={reportData} />
     )
 
+    const workspaceBar = <SchemaWorkspaceBar active="reports" organizationId={organizationId} />
+
     if (narrow) {
         return (
-            <div className="flex h-full min-w-0 flex-col">
+            <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-3">
+                {workspaceBar}
                 <div className="flex items-center gap-2 border-b border-border px-3 py-2">
                     <Button type="button" variant="outline" size="sm" onClick={() => setTreeOpen(true)}>
                         {t('shell.show-structure')}
@@ -102,7 +138,9 @@ const AdminReportsWorkspace = ({ organizationId, canGenerate }: { organizationId
     }
 
     return (
-        <ResizablePanelGroup className="h-full min-w-0 max-w-full overflow-hidden rounded-lg border border-border" orientation="horizontal">
+        <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-3">
+        {workspaceBar}
+        <ResizablePanelGroup className="min-h-0 min-w-0 max-w-full flex-1 overflow-hidden rounded-lg border border-border" orientation="horizontal">
             <ResizablePanel defaultSize={32} minSize={20} className="min-w-0 overflow-hidden">
                 <div className="h-full min-w-0 overflow-auto p-4">{tree}</div>
             </ResizablePanel>
@@ -111,6 +149,7 @@ const AdminReportsWorkspace = ({ organizationId, canGenerate }: { organizationId
                 <div className="h-full min-w-0 overflow-auto p-4">{result}</div>
             </ResizablePanel>
         </ResizablePanelGroup>
+        </div>
     )
 }
 

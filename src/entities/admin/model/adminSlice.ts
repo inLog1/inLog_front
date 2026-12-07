@@ -3,10 +3,20 @@ import { baseQuery } from '../../../shared/api/clientApi'
 import type { AdminPanelGroup, AdminPanelGroupRequest, AdminPanelNode, AdminPanelNodeRequest, AdminPanelNodeTab, AdminPanelReport, AdminPanelReportRequest, AdminPanelReportTable, AdminPanelRowRequest } from "./types"
 import { errorsHandler } from "../../../shared/lib/errors-handler"
 
+type ConstructorRecordTag = { type: 'ConstructorRecords'; id: string }
+
+function constructorRecordsNodeTag(organizationId: number, nodeId: number): ConstructorRecordTag {
+    return { type: 'ConstructorRecords', id: `${organizationId}:${nodeId}` }
+}
+
+function constructorRecordsOrgTag(organizationId: number): ConstructorRecordTag {
+    return { type: 'ConstructorRecords', id: `org-${organizationId}` }
+}
+
 export const adminApi = createApi({
     reducerPath: 'adminApi',
     baseQuery,
-    tagTypes: ['Nodes','Node','NodeTabs','NodeGroups','ConstructorTemplates'],
+    tagTypes: ['Nodes','Node','NodeTabs','NodeGroups','ConstructorTemplates','ConstructorRecords'],
     endpoints: (builder) => ({
         getAdminPanelNodes: builder.query<AdminPanelNode[], { organizationId: number }>({
             query: ({ organizationId }) => `organizations/${organizationId}/structure-element-group/`,
@@ -71,7 +81,7 @@ export const adminApi = createApi({
                 method: 'POST',
                 body: { ...body, organizationId },
             }),
-            invalidatesTags: ['NodeTabs','Node']
+            invalidatesTags: ['NodeTabs','Node','Nodes']
         }),
         updateAdminPanelNodeTab: builder.mutation<AdminPanelNodeTab, { organizationId: number, body: {
             id: number
@@ -87,14 +97,14 @@ export const adminApi = createApi({
                 method: 'PATCH',
                 body: { ...body, organizationId, related_structure_elements: body.related_structure_elements || [] },
             }),
-            invalidatesTags: ['NodeTabs','Node']
+            invalidatesTags: ['NodeTabs','Node','Nodes']
         }),
         deleteAdminPanelNodeTab: builder.mutation<void, { organizationId: number, tabId: number }>({
             query: ({ organizationId, tabId }) => ({
                 url: `organizations/${organizationId}/structure-element/${tabId}/`,
                 method: 'DELETE',
             }),
-            invalidatesTags: ['NodeTabs','Node']
+            invalidatesTags: ['NodeTabs','Node','Nodes']
         }),
         getAdminPanelGroups: builder.query<AdminPanelGroup[], { group?: number, structure_element?: number, organizationId?: number }>({
             query: ({ group, structure_element, organizationId }) => ({
@@ -172,7 +182,11 @@ export const adminApi = createApi({
                 method: 'POST',
                 body
             }),
-            invalidatesTags: ['NodeGroups','Node']
+            invalidatesTags: (_result, _error, arg) => [
+                'NodeGroups',
+                'Node',
+                constructorRecordsNodeTag(arg.organizationId, arg.body.group),
+            ],
         }),
         updateAdminPanelRow: builder.mutation<AdminPanelReport, { organizationId: number, rowId: number, body: AdminPanelRowRequest }>({
             query: ({ organizationId, rowId, body }) => ({
@@ -180,14 +194,22 @@ export const adminApi = createApi({
                 method: 'PATCH',
                 body,
             }),
-            invalidatesTags: ['NodeGroups','Node']
+            invalidatesTags: (_result, _error, arg) => [
+                'NodeGroups',
+                'Node',
+                constructorRecordsNodeTag(arg.organizationId, arg.body.group),
+            ],
         }),
         deleteAdminPanelRow: builder.mutation<void, { organizationId: number, rowId: number, confirm?: string }>({
             query: ({ organizationId, rowId, confirm }) => ({
                 url: `organizations/${organizationId}/structure-element-object/${rowId}/${confirm ? `?confirm=${encodeURIComponent(confirm)}` : ''}`,
                 method: 'DELETE',
             }),
-            invalidatesTags: ['NodeGroups','Node']
+            invalidatesTags: (_result, _error, arg) => [
+                'NodeGroups',
+                'Node',
+                constructorRecordsOrgTag(arg.organizationId),
+            ],
         }),
         previewConstructorRecordDeletion: builder.query<{
             id: number
@@ -205,6 +227,10 @@ export const adminApi = createApi({
                 url: `organizations/${organizationId}/structure-element-object/`,
                 params: { group: nodeId, ...(tabId ? { structure_element: tabId } : {}) },
             }),
+            providesTags: (_result, _error, arg) => [
+                constructorRecordsNodeTag(arg.organizationId, arg.nodeId),
+                constructorRecordsOrgTag(arg.organizationId),
+            ],
         }),
         getConstructorTemplates: builder.query<{
             initialized: boolean
@@ -234,7 +260,14 @@ export const adminApi = createApi({
                 url: `organizations/${organizationId}/constructor-templates/${templateId}/apply/`,
                 method: 'POST',
             }),
-            invalidatesTags: ['ConstructorTemplates', 'Nodes', 'Node', 'NodeTabs', 'NodeGroups'],
+            invalidatesTags: (_result, _error, arg) => [
+                'ConstructorTemplates',
+                'Nodes',
+                'Node',
+                'NodeTabs',
+                'NodeGroups',
+                constructorRecordsOrgTag(arg.organizationId),
+            ],
         }),
         deleteConstructorTemplate: builder.mutation<{ id: string }, { organizationId: number; templateId: string }>({
             query: ({ organizationId, templateId }) => ({

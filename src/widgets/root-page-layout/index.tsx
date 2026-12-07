@@ -27,7 +27,7 @@ const RootPageLayout = ({
 
   if (navItems.length === 0) {
     return (
-      <div className="h-full min-h-0 w-full min-w-0 overflow-auto py-4">
+      <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden py-4">
         {children}
       </div>
     )

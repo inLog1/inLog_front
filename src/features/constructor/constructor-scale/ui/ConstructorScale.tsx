@@ -90,17 +90,27 @@ export function ConstructorScaleControl({
   )
 }
 
-export function ConstructorScaledPanel({ children, organizationId = null }: { children: ReactNode; organizationId?: number | null }) {
+export function ConstructorScaledPanel({
+  children,
+  organizationId = null,
+  header,
+}: {
+  children: ReactNode
+  organizationId?: number | null
+  header?: ReactNode
+}) {
   const { t } = useTranslation()
-  const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
+  const [viewport, setViewport] = useState<HTMLElement | null>(null)
   const scale = useConstructorScale('constructor-panel', viewport, organizationId)
   return (
-    <section aria-label={t('db-constructor.scale-panel-region')} className="flex h-full min-h-0 min-w-0 flex-col">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs text-muted-foreground">{t('db-constructor.scale-panel-hint')}</span>
-        <ConstructorScaleControl scale={scale} surface="panel" />
-      </div>
-      <div ref={setViewport} className="min-h-0 min-w-0 flex-1 overflow-auto">
+    <section ref={setViewport} aria-label={t('db-constructor.scale-panel-region')} className="flex h-full min-h-0 min-w-0 flex-col">
+      {header != null && (
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">{header}</div>
+          <ConstructorScaleControl scale={scale} surface="panel" />
+        </div>
+      )}
+      <div className="min-h-0 min-w-0 flex-1 overflow-auto">
         <div style={scale.contentStyle}>
           {children}
         </div>

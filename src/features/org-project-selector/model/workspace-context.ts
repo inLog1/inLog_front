@@ -234,6 +234,18 @@ export function isSamplePath(pathname: string): boolean {
   return path === '/samples' || path.startsWith('/samples/')
 }
 
+/** The database constructor shows one organization in the header. */
+export function isConstructorPath(pathname: string): boolean {
+  const path = barePath(pathname)
+  return path === '/admin/constructor'
+}
+
+/** Reports show one organization in the header, the same way as the constructor. */
+export function isReportsPath(pathname: string): boolean {
+  const path = barePath(pathname)
+  return path === '/admin/reports'
+}
+
 /** Requests and the sample registry keep the organization and drop the project. */
 function isOrganizationWorkPath(pathname: string): boolean {
   return isRequestPath(pathname) || isSamplePath(pathname)

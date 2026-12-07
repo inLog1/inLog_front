@@ -18,6 +18,7 @@ import {
   createNode,
   createRecord,
   deleteField,
+  listRecordOptions,
   deleteRecord,
   previewRecordDeletion,
   updateField,
@@ -635,5 +636,29 @@ describe('constructor relations, templates and access', () => {
     )
     expect(otherEntry?.semanticKey).toBe('полноразмерный керн')
     expect(appliedOther.state.constructorRecords.filter((record) => record.organizationId === 102)).toHaveLength(0)
+  })
+
+  it('assigns the next identifier and lists a related record as id and name', () => {
+    const admin = session('admin.a@example.test', withDirectoryAdmin(createSeed()))
+    const applied = applyConstructorTemplate(admin.state, admin.token, 101, OIL_GAS_CORE_LAB_ID)
+    expect(applied.status).toBe(201)
+    const fieldNode = applied.state.constructorNodes.find((node) => node.organizationId === 101 && node.nameEn === 'Field')
+    const first = createRecord(applied.state, admin.token, 101, {
+      group: fieldNode?.id,
+      data: { Description: { type: 'string', value: 'Тестовое месторождение' } },
+    })
+    expect(first.status).toBe(201)
+    const identifier = first.state.constructorFields.find((field) => field.nodeId === fieldNode?.id && field.nameEn === 'Identifier')
+    const firstRecord = first.state.constructorRecords.at(-1)
+    expect(firstRecord?.values.find((value) => value.fieldId === identifier?.id)?.value).toBe('1')
+    const second = createRecord(first.state, admin.token, 101, {
+      group: fieldNode?.id,
+      data: { Description: { type: 'string', value: 'Второе' } },
+    })
+    expect(second.state.constructorRecords.at(-1)?.values.find((value) => value.fieldId === identifier?.id)?.value).toBe('2')
+    const options = listRecordOptions(second.state, admin.token, 101, fieldNode?.id ?? 0, null)
+    expect(options.status).toBe(200)
+    const labels = (options.body as Array<{ label: string }>).map((item) => item.label)
+    expect(labels).toEqual(['1 — Тестовое месторождение', '2 — Второе'])
   })
 })

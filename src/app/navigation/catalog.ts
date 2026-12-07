@@ -5,7 +5,7 @@ import {
   registrySchemaResource,
 } from '../../entities/access/model/permission-catalog'
 import type { EffectiveGrant, SystemCapabilityCode } from '../../entities/access/model/types'
-import { isRequestPath, isSamplePath } from '../../features/org-project-selector/model/workspace-context'
+import { isConstructorPath, isReportsPath, isRequestPath, isSamplePath } from '../../features/org-project-selector/model/workspace-context'
 import { routes } from '../../shared/lib/routes'
 
 /**
@@ -557,7 +557,7 @@ export function showsProjectSelector(pathname: string): boolean {
   return section.context === 'project'
 }
 
-/** Requests and the sample registry keep the organization control and not the project control. */
+/** Requests, the sample registry, reports and the database constructor keep the organization control and not the project control. */
 export function showsOrganizationSelector(pathname: string): boolean {
-  return isRequestPath(pathname) || isSamplePath(pathname)
+  return isRequestPath(pathname) || isSamplePath(pathname) || isConstructorPath(pathname) || isReportsPath(pathname)
 }

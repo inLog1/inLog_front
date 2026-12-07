@@ -81,7 +81,7 @@ const ReportTreeTab = ({
             </h4>
             <div className="grid gap-1">
                 {connectionTabs.map((conn) => (
-                    <Badge key={conn.id} className=" text-xs py-1 px-2 rounded-lg">
+                    <Badge key={conn.id} className="bg-accent text-accent-foreground text-xs py-1 px-2 rounded-lg">
                         {currentLang === 'ru' ? conn.name_ru : conn.name_en}
                     </Badge>
                 ))}

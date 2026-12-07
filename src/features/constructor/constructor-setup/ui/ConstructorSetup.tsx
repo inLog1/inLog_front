@@ -1,44 +1,31 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import {
   useApplyConstructorTemplateMutation,
   useDeleteConstructorTemplateMutation,
   useGetConstructorTemplatesQuery,
   useInitializeEmptyConstructorMutation,
-  useMigrateConstructorDropdownsMutation,
-  useSaveConstructorTemplateMutation,
 } from '../../../../entities/admin/model/adminSlice'
 import { OIL_GAS_CORE_LAB_ID } from '../../../../entities/admin/model/constructor-lab-template'
 import { errorsHandler } from '../../../../shared/lib/errors-handler'
 import { Button } from '../../../../shared/ui/button'
-import { Input } from '../../../../shared/ui/input'
-import { Label } from '../../../../shared/ui/label'
-import { Textarea } from '../../../../shared/ui/textarea'
 
 export function ConstructorSetup({
   organizationId,
   canCreate,
   canDelete,
-  hasStructure,
   onChanged,
 }: {
   organizationId: number
   canCreate: boolean
   canDelete: boolean
-  hasStructure: boolean
   onChanged?: () => void
 }) {
   const { t } = useTranslation()
-  const templates = useGetConstructorTemplatesQuery({ organizationId }, { skip: !canCreate && !hasStructure })
+  const templates = useGetConstructorTemplatesQuery({ organizationId }, { skip: !canCreate })
   const [applyTemplate] = useApplyConstructorTemplateMutation()
   const [initializeEmpty] = useInitializeEmptyConstructorMutation()
-  const [saveTemplate] = useSaveConstructorTemplateMutation()
   const [removeTemplate] = useDeleteConstructorTemplateMutation()
-  const [migrate] = useMigrateConstructorDropdownsMutation()
-  const [title, setTitle] = useState('')
-  const [industry, setIndustry] = useState('')
-  const [description, setDescription] = useState('')
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [selected, setSelected] = useState<string>('')
@@ -58,10 +45,9 @@ export function ConstructorSetup({
     }
   }
 
-  if (!hasStructure) {
-    const cards = templates.data?.templates ?? []
-    const chosen = cards.find((template) => template.id === selected)
-    return (
+  const cards = templates.data?.templates ?? []
+  const chosen = cards.find((template) => template.id === selected)
+  return (
       <div className="mx-auto flex max-w-4xl flex-col gap-6 p-6">
         <div className="space-y-2">
           <p className="text-sm font-medium text-primary">{t('db-constructor.setup-kicker')}</p>
@@ -120,52 +106,5 @@ export function ConstructorSetup({
         )}
         {message && <p className="text-sm text-destructive" role="alert">{message}</p>}
       </div>
-    )
-  }
-
-  if (!canCreate) return null
-
-  return (
-    <div className="mb-3 flex flex-col gap-2 rounded-lg border border-border p-3">
-      <div className="grid gap-2">
-        <Label htmlFor="template-title">{t('db-constructor.template-title')}</Label>
-        <Input id="template-title" value={title} onChange={(event) => setTitle(event.target.value)} />
-        <Label htmlFor="template-industry">{t('db-constructor.template-industry')}</Label>
-        <Input id="template-industry" value={industry} onChange={(event) => setIndustry(event.target.value)} />
-        <Label htmlFor="template-description">{t('db-constructor.template-description')}</Label>
-        <Textarea id="template-description" value={description} onChange={(event) => setDescription(event.target.value)} />
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          disabled={pending}
-          onClick={() => {
-            void run(async () => {
-              await saveTemplate({ organizationId, title, industry, description }).unwrap()
-              toast.success(t('db-constructor.directory-created'))
-              setTitle('')
-              setIndustry('')
-              setDescription('')
-            })
-          }}
-        >
-          {t('db-constructor.save-template')}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={pending}
-          onClick={() => {
-            void run(async () => {
-              const result = await migrate({ organizationId }).unwrap()
-              toast.success(t('db-constructor.migrate-done', { count: result.migrated }))
-            })
-          }}
-        >
-          {t('db-constructor.migrate-lists')}
-        </Button>
-      </div>
-      {message && <p className="text-sm text-destructive" role="alert">{message}</p>}
-    </div>
   )
 }

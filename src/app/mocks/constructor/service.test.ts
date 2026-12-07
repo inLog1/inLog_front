@@ -20,6 +20,7 @@ import {
   listFields,
   listNodes,
   updateField,
+  updateNode,
   updateRecord,
   updateTabs,
 } from './service'
@@ -340,5 +341,143 @@ describe('constructor and report mocks', () => {
     })
     expect(wrong.status).toBe(400)
     expect(wrong.state.constructorRecords).toHaveLength(1)
+  })
+
+  it('stores a tab link to the parent and rejects a descendant, an unrelated tab, and a cycle', () => {
+    const admin = session('admin.a@example.test')
+    const field = createNode(admin.state, admin.token, 101, { name_en: 'Field', name_ru: 'Месторождение' })
+    const fieldId = (field.body as { id: number }).id
+    const fieldTab = createTab(field.state, admin.token, 101, { name_en: 'General', name_ru: 'Общие', group: fieldId })
+    const fieldTabId = (fieldTab.body as { id: number }).id
+    const sameNode = createTab(fieldTab.state, admin.token, 101, {
+      name_en: 'Same',
+      name_ru: 'Та же',
+      group: fieldId,
+      related_structure_elements: [fieldTabId],
+    })
+    expect(sameNode.status).toBe(400)
+    expect(sameNode.state.constructorTabs).toHaveLength(1)
+
+    const pad = createNode(fieldTab.state, admin.token, 101, {
+      name_en: 'Pad',
+      name_ru: 'Куст',
+      parent: fieldId,
+      related_groups: [fieldId],
+    })
+    const padId = (pad.body as { id: number }).id
+    const other = createNode(pad.state, admin.token, 101, { name_en: 'Other', name_ru: 'Другое' })
+    const otherId = (other.body as { id: number }).id
+    const otherTab = createTab(other.state, admin.token, 101, { name_en: 'Misc', name_ru: 'Прочее', group: otherId })
+    const otherTabId = (otherTab.body as { id: number }).id
+    const unrelated = createTab(otherTab.state, admin.token, 101, {
+      name_en: 'Sheet',
+      name_ru: 'Лист',
+      group: padId,
+      related_structure_elements: [otherTabId],
+    })
+    expect(unrelated.status).toBe(400)
+    expect(codeOf(unrelated)).toBe('invalid_relation')
+
+    const created = createTab(otherTab.state, admin.token, 101, {
+      name_en: 'Sheet',
+      name_ru: 'Лист',
+      group: padId,
+      related_structure_elements: [fieldTabId],
+    })
+    expect(created.status).toBe(201)
+    expect((created.body as { related_structure_elements: number[] }).related_structure_elements).toEqual([fieldTabId])
+
+    const well = createNode(created.state, admin.token, 101, { name_en: 'Well', name_ru: 'Скважина', parent: padId })
+    const wellId = (well.body as { id: number }).id
+    const wellTab = createTab(well.state, admin.token, 101, { name_en: 'Well sheet', name_ru: 'Лист скважины', group: wellId })
+    const wellTabId = (wellTab.body as { id: number }).id
+    const padWithChild = updateNode(wellTab.state, admin.token, 101, padId, {
+      name_en: 'Pad',
+      name_ru: 'Куст',
+      related_groups: [fieldId, wellId],
+    })
+    expect(padWithChild.status).toBe(200)
+    const downward = createTab(padWithChild.state, admin.token, 101, {
+      name_en: 'Down',
+      name_ru: 'Вниз',
+      group: padId,
+      related_structure_elements: [wellTabId],
+    })
+    expect(downward.status).toBe(400)
+    expect((downward.body as { detail?: string }).detail).toContain('parent node')
+
+    const left = createNode(padWithChild.state, admin.token, 101, { name_en: 'Left', name_ru: 'Левый' })
+    const leftId = (left.body as { id: number }).id
+    const right = createNode(left.state, admin.token, 101, { name_en: 'Right', name_ru: 'Правый', related_groups: [leftId] })
+    const rightId = (right.body as { id: number }).id
+    const leftLinked = updateNode(right.state, admin.token, 101, leftId, {
+      name_en: 'Left',
+      name_ru: 'Левый',
+      related_groups: [rightId],
+    })
+    const leftTab = createTab(leftLinked.state, admin.token, 101, { name_en: 'L', name_ru: 'Л', group: leftId })
+    const leftTabId = (leftTab.body as { id: number }).id
+    const rightTab = createTab(leftTab.state, admin.token, 101, { name_en: 'R', name_ru: 'П', group: rightId })
+    const rightTabId = (rightTab.body as { id: number }).id
+    const forward = updateTabs(rightTab.state, admin.token, 101, {
+      id: leftTabId,
+      group: leftId,
+      name_en: 'L',
+      name_ru: 'Л',
+      related_structure_elements: [rightTabId],
+    })
+    expect(forward.status).toBe(200)
+    const backward = updateTabs(forward.state, admin.token, 101, {
+      id: rightTabId,
+      group: rightId,
+      name_en: 'R',
+      name_ru: 'П',
+      related_structure_elements: [leftTabId],
+    })
+    expect(backward.status).toBe(400)
+    expect((backward.body as { detail?: string }).detail).toContain('cycle')
+    expect(backward.state.constructorTabs.find((tab) => tab.id === rightTabId)?.relatedTabIds).toEqual([])
+  })
+
+  it('replaces tab links on update and clears them with an empty list', () => {
+    const admin = session('admin.a@example.test')
+    const field = createNode(admin.state, admin.token, 101, { name_en: 'Field', name_ru: 'Месторождение' })
+    const fieldId = (field.body as { id: number }).id
+    const fieldTab = createTab(field.state, admin.token, 101, { name_en: 'General', name_ru: 'Общие', group: fieldId })
+    const fieldTabId = (fieldTab.body as { id: number }).id
+    const pad = createNode(fieldTab.state, admin.token, 101, {
+      name_en: 'Pad',
+      name_ru: 'Куст',
+      parent: fieldId,
+      related_groups: [fieldId],
+    })
+    const padId = (pad.body as { id: number }).id
+    const padTab = createTab(pad.state, admin.token, 101, { name_en: 'Sheet', name_ru: 'Лист', group: padId })
+    const padTabId = (padTab.body as { id: number }).id
+    const linked = updateTabs(padTab.state, admin.token, 101, {
+      id: padTabId,
+      group: padId,
+      name_en: 'Sheet',
+      name_ru: 'Лист',
+      related_structure_elements: [fieldTabId],
+    })
+    expect(linked.status).toBe(200)
+    expect(linked.state.constructorTabs.find((tab) => tab.id === padTabId)?.relatedTabIds).toEqual([fieldTabId])
+    const renamed = updateTabs(linked.state, admin.token, 101, {
+      id: padTabId,
+      group: padId,
+      name_en: 'Sheet renamed',
+      name_ru: 'Лист',
+    })
+    expect(renamed.state.constructorTabs.find((tab) => tab.id === padTabId)?.relatedTabIds).toEqual([fieldTabId])
+    const cleared = updateTabs(renamed.state, admin.token, 101, {
+      id: padTabId,
+      group: padId,
+      name_en: 'Sheet renamed',
+      name_ru: 'Лист',
+      related_structure_elements: [],
+    })
+    expect(cleared.status).toBe(200)
+    expect(cleared.state.constructorTabs.find((tab) => tab.id === padTabId)?.relatedTabIds).toEqual([])
   })
 })

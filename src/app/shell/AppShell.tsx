@@ -21,7 +21,7 @@ import { useWorkspaceHref } from '../../features/org-project-selector/model/useE
 import type { WorkspaceLinkScope } from '../../features/org-project-selector/model/workspace-context'
 import { isPlatformConsolePath, routes } from '../../shared/lib/routes'
 import { useGetMeQuery } from '../../entities/user/model/userSlice'
-import { PageHeadingProvider, usePageHeading, type PageCrumb } from '../../shared/ui/page'
+import { PageActionSlotProvider, PageHeadingProvider, usePageHeading, type PageCrumb } from '../../shared/ui/page'
 import { Header } from '../../widgets/header'
 import { Sidebar, SidebarDrawer, type SidebarGroupModel, type SidebarLinkModel } from '../../widgets/sidebar'
 
@@ -51,7 +51,9 @@ function linkScope(section: AppSection): WorkspaceLinkScope {
 export function AppShell() {
   return (
     <PageHeadingProvider>
-      <Shell />
+      <PageActionSlotProvider>
+        <Shell />
+      </PageActionSlotProvider>
     </PageHeadingProvider>
   )
 }
@@ -135,6 +137,7 @@ function Shell() {
   const homeTo = home ? href(home.path, 'project') : href(routes.dashboard(), 'project')
   const currentLabel = pageLabel
     ?? (onWorkSection ? t('nav.section-page') : current && current.id !== 'home' ? t(current.labelKey) : null)
+  const fillsWorkspace = location.pathname === routes.admin.constructor() || location.pathname === routes.admin.reports()
   const crumbs: PageCrumb[] = currentLabel ? [{ label: currentLabel }] : []
   const accountNote = navigation.systemCapabilities.includes('corporate_superadmin')
     ? t('home.owner-badge')
@@ -156,7 +159,7 @@ function Shell() {
           menuOpen={menuOpen}
           onOpenMenu={openMenu}
         />
-        <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-background px-3 pb-16 md:px-4">
+        <main className={`min-h-0 min-w-0 flex-1 overflow-x-hidden bg-background px-3 md:px-4 ${fillsWorkspace ? 'overflow-hidden' : 'overflow-y-auto pb-16'}`}>
           <Outlet />
         </main>
       </div>

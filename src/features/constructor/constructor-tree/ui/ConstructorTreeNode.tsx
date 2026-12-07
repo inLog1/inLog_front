@@ -1,8 +1,7 @@
-import { BookOpen, Box, Calendar, ChevronDown, ChevronRight, FileText, FolderTree, Hash, Layers, List, MoreHorizontal, Paperclip, Pencil, Plus, Trash2, Type } from 'lucide-react'
+import { Box, ChevronDown, ChevronRight, FileText, FolderTree, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
-import type { AdminPanelField, AdminPanelNode, AdminPanelNodeTab } from '../../../../entities/admin/model/types'
+import type { AdminPanelNode } from '../../../../entities/admin/model/types'
 import { cn } from '../../../../shared/lib/utils'
 import { Button } from '../../../../shared/ui/button'
 import {
@@ -27,13 +26,10 @@ interface Props {
     node: AdminPanelNode
     query: string
     onPath: boolean
-    showFields?: boolean
-    directoryHref?: (directoryId: string) => string | null
     onToggle?: (item: Props['item']) => void
     onEdit?: () => void
     onDelete?: () => void
     onCreate?: () => void
-    onOpenField?: (nodeId: number, tabId?: number) => void
 }
 
 function MatchText({ text, query }: { text: string; query: string }) {
@@ -60,16 +56,6 @@ function Truncated({ text, query, className }: { text: string; query: string; cl
     )
 }
 
-function FieldTypeIcon({ type, linked }: { type: string; linked: boolean }) {
-    const className = 'h-3.5 w-3.5 shrink-0 text-muted-foreground'
-    if (linked) return <FolderTree className={className} aria-hidden />
-    if (type === 'integer' || type === 'decimal') return <Hash className={className} aria-hidden />
-    if (type === 'date') return <Calendar className={className} aria-hidden />
-    if (type === 'file') return <Paperclip className={className} aria-hidden />
-    if (type === 'dropdown') return <List className={className} aria-hidden />
-    return <Type className={className} aria-hidden />
-}
-
 function TreeGuides({ level }: { level: number }) {
     if (level <= 0) return null
     return (
@@ -89,82 +75,6 @@ function TreeGuides({ level }: { level: number }) {
     )
 }
 
-function FieldLine({
-    field,
-    query,
-    directoryHref,
-    onOpen,
-}: {
-    field: AdminPanelField
-    query: string
-    directoryHref?: (directoryId: string) => string | null
-    onOpen?: () => void
-}) {
-    const { t, i18n } = useTranslation()
-    const language = i18n.language === 'ru' ? 'ru' : 'en'
-    const name = language === 'ru' ? field.name_ru || field.name_en : field.name_en || field.name_ru
-    const href = field.type === 'dropdown' && field.directory_id ? directoryHref?.(field.directory_id) : null
-    return (
-        <div className="flex min-w-0 items-center gap-1.5 py-0.5">
-            <FieldTypeIcon type={field.type} linked={field.relation_target_id != null} />
-            <button type="button" className="min-w-0 flex-1 text-left" onClick={onOpen}>
-                <Truncated text={name} query={query} />
-            </button>
-            {href && (
-                <Link
-                    to={href}
-                    className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                    title={t('db-constructor.open-directory')}
-                    aria-label={t('db-constructor.open-directory')}
-                    onClick={(event) => event.stopPropagation()}
-                >
-                    <BookOpen className="h-3.5 w-3.5" />
-                </Link>
-            )}
-        </div>
-    )
-}
-
-function TabBlock({
-    tab,
-    query,
-    level,
-    directoryHref,
-    onOpen,
-}: {
-    tab: AdminPanelNodeTab
-    query: string
-    level: number
-    directoryHref?: (directoryId: string) => string | null
-    onOpen?: () => void
-}) {
-    const { i18n } = useTranslation()
-    const language = i18n.language === 'ru' ? 'ru' : 'en'
-    const name = language === 'ru' ? tab.name_ru || tab.name_en : tab.name_en || tab.name_ru
-    return (
-        <div className="relative" style={{ paddingLeft: `${level * 24 + 36}px` }}>
-            <TreeGuides level={level + 1} />
-            <div className="flex min-w-0 items-center gap-1.5 py-0.5 text-xs text-muted-foreground">
-                <Layers className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                <button type="button" className="min-w-0 flex-1 text-left" onClick={onOpen}>
-                    <Truncated text={name} query={query} />
-                </button>
-            </div>
-            <div className="pl-5">
-                {(tab.structure_element_fields ?? []).map((field) => (
-                    <FieldLine
-                        key={field.id}
-                        field={field}
-                        query={query}
-                        directoryHref={directoryHref}
-                        onOpen={onOpen}
-                    />
-                ))}
-            </div>
-        </div>
-    )
-}
-
 export const ConstructorTreeNode = ({
     item,
     node,
@@ -174,9 +84,6 @@ export const ConstructorTreeNode = ({
     onEdit,
     onDelete,
     onCreate,
-    showFields = true,
-    directoryHref,
-    onOpenField,
 }: Props) => {
     const { t, i18n } = useTranslation()
     const currentLang = i18n.language === 'ru' ? 'ru' : 'en'
@@ -267,31 +174,6 @@ export const ConstructorTreeNode = ({
                     </DropdownMenu>
                 )}
             </div>
-            {showFields && (
-                <div className="pb-1 text-xs text-muted-foreground">
-                    {(node.pre_made_structure_elements ?? []).map((tab) => (
-                        <TabBlock
-                            key={tab.id ?? tab.name_en}
-                            tab={tab}
-                            query={query}
-                            level={level}
-                            directoryHref={directoryHref}
-                            onOpen={() => onOpenField?.(node.id, tab.id)}
-                        />
-                    ))}
-                    {(node.structure_element_fields ?? []).map((field) => (
-                        <div key={field.id} className="relative" style={{ paddingLeft: `${level * 24 + 36}px` }}>
-                            <TreeGuides level={level + 1} />
-                            <FieldLine
-                                field={field}
-                                query={query}
-                                directoryHref={directoryHref}
-                                onOpen={() => onOpenField?.(node.id)}
-                            />
-                        </div>
-                    ))}
-                </div>
-            )}
         </div>
     )
 }

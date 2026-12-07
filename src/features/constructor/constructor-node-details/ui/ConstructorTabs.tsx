@@ -30,6 +30,7 @@ import { Label } from '../../../../shared/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../../shared/ui/select'
 import { Tabs, TabsList, TabsTrigger } from '../../../../shared/ui/tabs'
 import ConstructorTab from './ConstructorTab'
+import ConstructorTabLinksField from './ConstructorTabLinksField'
 
 interface Props {
     node?: AdminPanelNode
@@ -86,6 +87,7 @@ const ConstructorTabs = ({ node, addTab, updateTab, deleteTab, organizationId, a
     const [selectedTab, setSelectedTab] = useState<AdminPanelNodeTab | null>(null)
 
     const [formData, setFormData] = useState({ ru: '', en: '', mode: 'paths' as 'paths' | 'columns' })
+    const [linkedTabIds, setLinkedTabIds] = useState<number[]>([])
     const [pending, setPending] = useState(false)
 
     if (isCreateModalOpen && !access.schemaCreate) setIsCreateModalOpen(false)
@@ -94,6 +96,7 @@ const ConstructorTabs = ({ node, addTab, updateTab, deleteTab, organizationId, a
 
     const handleOpenCreateModal = () => {
         setFormData({ ru: '', en: '', mode: 'paths' })
+        setLinkedTabIds([])
         setIsCreateModalOpen(true)
     }
 
@@ -104,6 +107,7 @@ const ConstructorTabs = ({ node, addTab, updateTab, deleteTab, organizationId, a
             en: tab.name_en,
             mode: tab.report_tab_mode === 'columns' ? 'columns' : 'paths',
         })
+        setLinkedTabIds(tab.related_structure_elements ?? [])
         setIsEditModalOpen(true)
     }
 
@@ -118,6 +122,7 @@ const ConstructorTabs = ({ node, addTab, updateTab, deleteTab, organizationId, a
         setIsDeleteAlertOpen(false)
         setSelectedTab(null)
         setFormData({ ru: '', en: '', mode: 'paths' })
+        setLinkedTabIds([])
     }
 
     const handleCreateTab = async (again: boolean) => {
@@ -134,10 +139,12 @@ const ConstructorTabs = ({ node, addTab, updateTab, deleteTab, organizationId, a
                 name_en: formData.en.trim(),
                 name_ru: formData.ru.trim(),
                 report_tab_mode: formData.mode,
+                related_structure_elements: linkedTabIds,
             }),
         })
         if (outcome === 'again') {
             setFormData({ ru: '', en: '', mode: 'paths' })
+            setLinkedTabIds([])
             requestAnimationFrame(() => createNameRef.current?.focus())
         } else if (outcome === 'closed') {
             handleCloseModals()
@@ -155,7 +162,7 @@ const ConstructorTabs = ({ node, addTab, updateTab, deleteTab, organizationId, a
                 name_en: formData.en,
                 name_ru: formData.ru,
                 report_tab_mode: formData.mode,
-                related_structure_elements: selectedTab.related_structure_elements || [],
+                related_structure_elements: linkedTabIds,
             })
             handleCloseModals()
         } catch {
@@ -282,11 +289,11 @@ const ConstructorTabs = ({ node, addTab, updateTab, deleteTab, organizationId, a
             )}
 
             <Dialog open={isCreateModalOpen} onOpenChange={setIsCreateModalOpen}>
-                <DialogContent className="sm:max-w-[425px]">
+                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
                     <DialogHeader>
                         <DialogTitle>{t('admin-page.create-new-tab')}</DialogTitle>
                     </DialogHeader>
-                    <div className="grid gap-4 py-4">
+                    <div className="grid min-w-0 gap-4 py-4">
                         <div className="flex flex-col space-y-2">
                             <Label htmlFor="create-name-ru">
                                 {t('fields.name-in-russian')} <span aria-hidden="true" className="text-destructive">*</span>
@@ -327,8 +334,17 @@ const ConstructorTabs = ({ node, addTab, updateTab, deleteTab, organizationId, a
                                 </SelectContent>
                             </Select>
                         </div>
+                        {node ? (
+                            <ConstructorTabLinksField
+                                fieldId="create"
+                                node={node}
+                                organizationId={organizationId}
+                                selected={linkedTabIds}
+                                onChange={setLinkedTabIds}
+                            />
+                        ) : null}
                     </div>
-                    <DialogFooter>
+                    <DialogFooter className="min-w-0 gap-2 sm:flex-wrap sm:space-x-0">
                         <Button variant="outline" onClick={handleCloseModals} disabled={pending}>
                             {t('buttons.cancel')}
                         </Button>
@@ -344,7 +360,7 @@ const ConstructorTabs = ({ node, addTab, updateTab, deleteTab, organizationId, a
 
             {/* Модальное окно для редактирования таба */}
             <Dialog open={isEditModalOpen} onOpenChange={setIsEditModalOpen}>
-                <DialogContent className="sm:max-w-[425px]">
+                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
                     <DialogHeader>
                         <DialogTitle>{t('admin-page.edit-tab')}</DialogTitle>
                     </DialogHeader>
@@ -388,6 +404,17 @@ const ConstructorTabs = ({ node, addTab, updateTab, deleteTab, organizationId, a
                                 </SelectContent>
                             </Select>
                         </div>
+                        {node && selectedTab ? (
+                            <ConstructorTabLinksField
+                                fieldId="edit"
+                                node={node}
+                                organizationId={organizationId}
+                                selected={linkedTabIds}
+                                savedIds={selectedTab.related_structure_elements ?? []}
+                                currentTabId={selectedTab.id}
+                                onChange={setLinkedTabIds}
+                            />
+                        ) : null}
                     </div>
                     <DialogFooter>
                         <Button variant="outline" onClick={handleCloseModals} disabled={pending}>

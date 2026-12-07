@@ -4,10 +4,8 @@ import { Outlet } from "react-router-dom"
 const AdminPage = () => {
     return (
         <RootPageLayout navItems={[]}>
-            <div className="h-full w-full">
-                <div className="min-w-0">
-                    <Outlet />
-                </div>
+            <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col">
+                <Outlet />
             </div>
         </RootPageLayout>
     )

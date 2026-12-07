@@ -13,6 +13,8 @@ import {
   searchWithoutWorkspace,
   selectOrganizationParams,
   selectProjectParams,
+  isConstructorPath,
+  isReportsPath,
   isRequestPath,
   isSamplePath,
   omitsWorkspaceAddress,
@@ -177,6 +179,12 @@ describe('workspace context', () => {
     expect(workspaceHref('/samples/sample-1', 'organization', verified, true)).toBe('/samples/sample-1?org=101')
     expect(workspaceHref('/samples/sample-1', 'organization', { organizationId: null, projectId: 1001 }, true)).toBe('/samples/sample-1')
     expect(isRequestPath('/requests/req-1/edit')).toBe(true)
+    expect(isConstructorPath('/admin/constructor')).toBe(true)
+    expect(isConstructorPath('/admin/constructor/')).toBe(true)
+    expect(isConstructorPath('/admin/reports')).toBe(false)
+    expect(isReportsPath('/admin/reports')).toBe(true)
+    expect(isReportsPath('/admin/reports/')).toBe(true)
+    expect(isReportsPath('/admin/constructor')).toBe(false)
     expect(isSamplePath('/samples/new')).toBe(true)
     expect(isSamplePath('/samples/sample-1')).toBe(true)
     expect(isSamplePath('/requests')).toBe(false)

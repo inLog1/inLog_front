@@ -325,9 +325,10 @@ const ConstructorTable = (props: Props) => {
   }
 
   const validateEditValue = (column: ColumnConfig, value: any): string => {
+    if (column.automaticId) return ''
     if (value == null || value === '') {
       // File and list/relation cells may be empty. Subsample and exclusion rules are enforced on save.
-      if (column.inputType === 'file' || column.inputType === 'dropdown' || column.optionItems) return ''
+      if (column.inputType === 'file' || column.inputType === 'dropdown' || column.optionItems || column.relation) return ''
       return t('validation.required')
     }
 
@@ -460,7 +461,7 @@ const ConstructorTable = (props: Props) => {
       for (const key of fieldsKeys) {
         const field = editValues[key]
         const targetColumn = columns.find(val => val.key === key)
-        if (!targetColumn) continue
+        if (!targetColumn || targetColumn.automaticId) continue
         const fieldType = targetColumn.inputType || 'string'
         const label = targetColumn.title.en || targetColumn.title.ru || key
         body[label] = {
@@ -530,6 +531,15 @@ const ConstructorTable = (props: Props) => {
       ? editValues[column.key]
       : record[column.key]
     const error = editErrors[column.key]
+
+    if (column.automaticId) {
+      const assigned = value != null && value !== '' && value !== 0 ? String(value) : ''
+      return (
+        <span className="text-xs text-muted-foreground">
+          {assigned || t('db-constructor.automatic-id')}
+        </span>
+      )
+    }
 
     switch (column.inputType) {
       case 'integer':
@@ -658,28 +668,49 @@ const ConstructorTable = (props: Props) => {
         )
       }
       default:
-        if (column.optionItems && column.optionItems.length > 0) {
-          const sourceValue = column.relationMatchSourceKey ? String(record[column.relationMatchSourceKey] ?? '') : ''
+        if (column.relation || column.optionItems) {
+          if (column.optionItems == null) {
+            return <p className="text-xs text-muted-foreground">{t('db-constructor.loading-records')}</p>
+          }
+          const sourceRaw = column.relationMatchSourceKey
+            ? (editValues[column.relationMatchSourceKey] ?? record[column.relationMatchSourceKey] ?? '')
+            : ''
+          const sourceValue = String(sourceRaw ?? '')
           const matchKeys = column.relationMatchTargetKeys?.length
             ? column.relationMatchTargetKeys
             : column.relationMatchTargetKey ? [column.relationMatchTargetKey] : []
           const relatedOptions = column.optionItems.filter((option) => {
             if (matchKeys.length === 0 || !sourceValue) return true
             return matchKeys.some((key) => option.fieldValues?.[key] === sourceValue) || option.value === value
-          })
+          }).filter((option) => !option.archived || option.value === value)
           return (
-            <Select value={value || ''} onValueChange={(next: string) => updateEditValue(column.key, next)}>
-              <SelectTrigger>
-                <SelectValue placeholder={t('fields.select-option')} />
-              </SelectTrigger>
-              <SelectContent>
-                {relatedOptions.filter((option) => !option.archived || option.value === value).map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}{option.archived ? ` (${t('db-constructor.archived')})` : ''}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="space-y-1 min-w-[180px]">
+              <Select
+                value={value || ''}
+                onValueChange={(next: string) => updateEditValue(column.key, next)}
+                disabled={relatedOptions.length === 0 && !value}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder={t('db-constructor.choose-record')} />
+                </SelectTrigger>
+                <SelectContent>
+                  {relatedOptions.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}{option.archived ? ` (${t('db-constructor.archived')})` : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {relatedOptions.length === 0 && (
+                <p className="text-xs text-muted-foreground">{t('db-constructor.no-related-records')}</p>
+              )}
+              {error && (
+                <p className="text-xs text-destructive flex items-center gap-1">
+                  <AlertCircle className="h-3 w-3" />
+                  {error}
+                </p>
+              )}
+            </div>
           )
         }
         return (

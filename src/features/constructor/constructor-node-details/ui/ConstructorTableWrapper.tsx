@@ -27,6 +27,13 @@ interface DataItem {
     [key: string]: any
 }
 
+function relatedOptionLabel(id: number, label: string): string {
+    const name = label.trim()
+    if (/^\d+\s+—\s+/.test(name)) return name
+    if (!name || name === `#${id}`) return String(id)
+    return `${id} — ${name}`
+}
+
 
 interface Props {
     groups: AdminPanelGroup[]
@@ -75,6 +82,11 @@ const ConstructorTableWrapper = ({ groups, data, isShowTitle = true, access }: P
             ? group.relation_match_target_field_ids
             : group.relation_match_target_field_id ? [group.relation_match_target_field_id] : []
         ).map(String),
+        relation: Boolean(group.relation_target_id || group.relation_target_ids?.length),
+        automaticId: group.type === 'integer'
+            && !group.relation_target_id
+            && !(group.relation_target_ids?.length)
+            && (group.name_en === 'Identifier' || group.name_ru === 'ID' || group.name_ru === 'Идентификатор'),
         width: 100,
     })), [visibleGroups])
 
@@ -398,6 +410,7 @@ function RecordOptions({
     const signature = nodeIds.join(',')
     useEffect(() => {
         const ids = signature.length === 0 ? [] : signature.split(',').map(Number)
+        if (ids.some((id) => parts[id] == null)) return
         const merged = ids.flatMap((id) => parts[id] ?? [])
         onOptions((current) => ({ ...current, [columnKey]: merged }))
     }, [columnKey, onOptions, parts, signature])
@@ -433,13 +446,17 @@ function RecordOptionsPart({
         onPartRef.current = onPart
     }, [onPart])
     useEffect(() => {
+        if (query.isError) {
+            onPartRef.current([])
+            return
+        }
         if (!query.data) return
         onPartRef.current(query.data.map((record) => ({
             value: `@record:${record.id}`,
-            label: record.label,
+            label: relatedOptionLabel(record.id, record.label),
             fieldValues: record.values,
         })))
-    }, [query.data])
+    }, [query.data, query.isError])
     return null
 }
 

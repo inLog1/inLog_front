@@ -28,7 +28,7 @@ const ConstructorNodeDetailsSkeleton = () => {
         <div>
             <div className="flex items-center justify-between">
                 <Skeleton className="h-8 w-56" />
-                <Skeleton className="h-8 w-8 rounded-md" />
+                <Skeleton className="h-9 w-36 rounded-lg" />
             </div>
 
             <Accordion

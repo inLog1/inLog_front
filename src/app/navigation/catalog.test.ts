@@ -190,6 +190,10 @@ describe('navigation catalog', () => {
     expect(showsProjectSelector('/samples/sample-1')).toBe(false)
     expect(showsOrganizationSelector('/samples')).toBe(true)
     expect(showsOrganizationSelector('/samples/sample-1')).toBe(true)
+    expect(showsOrganizationSelector('/admin/constructor')).toBe(true)
+    expect(showsOrganizationSelector('/admin/constructor/')).toBe(true)
+    expect(showsOrganizationSelector('/admin/reports')).toBe(true)
+    expect(showsOrganizationSelector('/admin/reports/')).toBe(true)
     const otherRegistry = input({
       grants: [grant('samples', 'read', otherOrganization)],
       organizationId: 101,

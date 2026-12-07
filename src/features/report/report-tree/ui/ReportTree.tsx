@@ -5,13 +5,12 @@ import {
 } from '@headless-tree/core'
 import { useTree } from '@headless-tree/react'
 import { ChevronsUpDown, FolderTree } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AdminPanelGroup, AdminPanelNode, AdminPanelNodeTab } from '../../../../entities/admin/model/types'
 import { cn } from '../../../../shared/lib/utils'
 import { Button } from '../../../../shared/ui/button'
 import { Checkbox } from '../../../../shared/ui/checkbox'
-import { ScrollArea } from '../../../../shared/ui/scroll-area'
 import ReportTreeNode from './ReportTreeNode'
 
 type TreeNodeData = number
@@ -19,12 +18,17 @@ type TreeNodeData = number
 interface Props {
     className?: string
     nodes: AdminPanelNode[]
+    /** Same open folders as the constructor tree for this person and organization. */
+    expandedIds: number[]
+    onExpandedChange: (ids: number[]) => void
     createReport: (data: { nodes: AdminPanelNode[], tabs: AdminPanelNodeTab[], columns: AdminPanelGroup[] }) => void
     canGenerate?: boolean
 }
 
 const ReportTree = ({
     nodes = [],
+    expandedIds,
+    onExpandedChange,
     createReport,
     canGenerate = true,
     className = '',
@@ -33,7 +37,6 @@ const ReportTree = ({
     const currentLang = i18n.language === 'ru' ? 'ru' : 'en'
     const [currentNodes, setCurrentNodes] = useState<AdminPanelNode[]>(nodes)
     const [forceUpdateKey, setForceUpdateKey] = useState(0)
-    const [allExpanded, setAllExpanded] = useState(true)
     const [selectedNodes, setSelectedNodes] = useState<AdminPanelNode[]>([])
     const [selectedTabs, setSelectedTabs] = useState<AdminPanelNodeTab[]>([])
     const [selectedColumns, setSelectedColumns] = useState<AdminPanelGroup[]>([])
@@ -97,74 +100,49 @@ const ReportTree = ({
         getChildren,
     }), [getChildren])
 
-    const getAllChildrenIds = useCallback((nodeId: number): number[] => {
-        const children = currentNodes.filter(node => node.parent === nodeId)
-        let allChildren = [...children.map(child => child.id)]
-
-        children.forEach(child => {
-            allChildren = [...allChildren, ...getAllChildrenIds(child.id)]
-        })
-
-        return allChildren
-    }, [currentNodes])
+    const expansionRef = useRef({ expandedIds, onExpandedChange })
+    useEffect(() => {
+        expansionRef.current = { expandedIds, onExpandedChange }
+    }, [expandedIds, onExpandedChange])
+    const expandedItemIds = useMemo(() => expandedIds.map(String), [expandedIds])
 
     const tree = useTree<TreeNodeData>({
         rootItemId: '__root__',
         getItemName,
         isItemFolder,
         dataLoader,
+        state: { expandedItems: expandedItemIds },
         features: [
             syncDataLoaderFeature,
             selectionFeature,
             hotkeysCoreFeature,
         ],
-        setExpandedItems: (items) => {
-            setAllExpanded(items.length > 0)
+        setExpandedItems: (updater) => {
+            const mode = expansionRef.current
+            const current = mode.expandedIds.map(String)
+            const next = typeof updater === 'function' ? updater(current) : updater
+            const ids = next.map(Number).filter((id) => Number.isInteger(id) && id > 0)
+            const unchanged = ids.length === mode.expandedIds.length
+                && ids.every((id, index) => id === mode.expandedIds[index])
+            if (unchanged) return
+            mode.onExpandedChange(ids)
         },
     })
 
-    const expandAllNodes = useCallback(() => {
-        const allItems = tree.getItems()
-        allItems.forEach(item => {
-            if (item.isFolder() && !item.isExpanded()) {
-                item.expand()
-            }
-        })
-        setAllExpanded(true)
-    }, [tree])
-
-    const collapseAllNodes = useCallback(() => {
-        const allItems = tree.getItems()
-        allItems.forEach(item => {
-            if (item.isFolder() && item.isExpanded()) {
-                item.collapse()
-            }
-        })
-        setAllExpanded(false)
-    }, [tree])
+    const folderIds = useMemo(
+        () => currentNodes.filter((node) => currentNodes.some((child) => child.parent === node.id)).map((node) => node.id),
+        [currentNodes],
+    )
+    const allExpanded = folderIds.length > 0 && folderIds.every((id) => expandedIds.includes(id))
 
     const toggleAllNodes = useCallback(() => {
-        if (allExpanded) {
-            collapseAllNodes()
-        } else {
-            expandAllNodes()
-        }
-    }, [allExpanded, expandAllNodes, collapseAllNodes])
+        onExpandedChange(allExpanded ? [] : folderIds)
+    }, [allExpanded, folderIds, onExpandedChange])
 
     const handleToggle = useCallback((item: any) => {
-        if (item.isExpanded()) {
-            item.collapse()
-        } else {
-            item.expand()
-        }
-        setTimeout(() => {
-            const allItems = tree.getItems()
-            const allFoldersExpanded = allItems
-                .filter(item => item.isFolder())
-                .every(item => item.isExpanded())
-            setAllExpanded(allFoldersExpanded)
-        }, 0)
-    }, [tree])
+        if (item.isExpanded()) item.collapse()
+        else item.expand()
+    }, [])
 
     const handleNodeSelect = useCallback((node: AdminPanelNode, checked: boolean) => {
         if (checked) {
@@ -282,12 +260,7 @@ const ReportTree = ({
 
     useEffect(() => {
         tree.rebuildTree()
-        // if (allExpanded) {
-        //     setTimeout(() => {
-        //         expandAllNodes()
-        //     }, 0)
-        // }
-    }, [forceUpdateKey, tree, allExpanded, expandAllNodes])
+    }, [forceUpdateKey, tree])
 
     return (
         <div className={cn("w-full h-full", className)}>
@@ -342,8 +315,8 @@ const ReportTree = ({
                     </p>
                 </div>
             ) : (
-                <ScrollArea className="h-full overflow-y-auto max-h-[calc(100vh-180px)]">
-                    <div {...tree.getContainerProps()} className="space-y-0.5 h-full">
+                <div className="h-full max-h-[calc(100vh-180px)] overflow-auto">
+                    <div {...tree.getContainerProps()} className="h-full space-y-0.5">
                         {tree.getItems().map((item: any) => {
                             const nodeId = item.getItemData()
                             const node = nodesMap.get(nodeId)
@@ -371,7 +344,7 @@ const ReportTree = ({
                             )
                         })}
                     </div>
-                </ScrollArea>
+                </div>
             )}
         </div>
     )
