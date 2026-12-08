@@ -48,7 +48,7 @@ function lastSiblingFlags(node: AdminPanelNode, nodes: AdminPanelNode[], level: 
     let current: AdminPanelNode | undefined = node
     for (let depth = level; depth >= 0 && current; depth -= 1) {
         flags[depth] = siblingIsLast(current, nodes)
-        const parentId = current.parent
+        const parentId: number | null | undefined = current.parent
         current = parentId != null ? byId.get(parentId) : undefined
     }
     return flags
