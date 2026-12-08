@@ -246,6 +246,31 @@ export function isReportsPath(pathname: string): boolean {
   return path === '/admin/reports'
 }
 
+export type OrganizationModuleKind = 'personnel' | 'org-structure'
+
+/**
+ * Personnel and org structure keep the organization in the path.
+ * The id-less addresses are the empty states of those same sections.
+ */
+export function organizationModuleFromPath(pathname: string): { module: OrganizationModuleKind; organizationId: number | null } | null {
+  const path = barePath(pathname)
+  const match = /^\/settings\/organizations(?:\/([1-9]\d*))?\/(personnel|org-structure)$/.exec(path)
+  if (!match) return null
+  const module = match[2] === 'org-structure' ? 'org-structure' : 'personnel'
+  if (match[1] == null) return { module, organizationId: null }
+  const organizationId = Number(match[1])
+  if (!Number.isSafeInteger(organizationId)) return null
+  return { module, organizationId }
+}
+
+export function isPersonnelPath(pathname: string): boolean {
+  return organizationModuleFromPath(pathname)?.module === 'personnel'
+}
+
+export function isOrgStructurePath(pathname: string): boolean {
+  return organizationModuleFromPath(pathname)?.module === 'org-structure'
+}
+
 /** Requests and the sample registry keep the organization and drop the project. */
 function isOrganizationWorkPath(pathname: string): boolean {
   return isRequestPath(pathname) || isSamplePath(pathname)

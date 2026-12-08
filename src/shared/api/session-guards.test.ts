@@ -6,6 +6,7 @@ import { readJsonString } from './session-storage'
 describe('session guards', () => {
   it('treats login 401 as a credential error and private 401 as logout', () => {
     expect(isCredentialEndpoint('auth/login/')).toBe(true)
+    expect(isCredentialEndpoint('auth/mock-register/')).toBe(true)
     expect(isCredentialEndpoint('/mock-api/auth/login/')).toBe(true)
     expect(shouldLogoutOnStatus('auth/login/', 401)).toBe(false)
     expect(shouldLogoutOnStatus('users/me/', 401)).toBe(true)

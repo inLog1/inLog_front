@@ -14,7 +14,10 @@ import {
   selectOrganizationParams,
   selectProjectParams,
   isConstructorPath,
+  isOrgStructurePath,
+  isPersonnelPath,
   isReportsPath,
+  organizationModuleFromPath,
   isRequestPath,
   isSamplePath,
   omitsWorkspaceAddress,
@@ -185,6 +188,16 @@ describe('workspace context', () => {
     expect(isReportsPath('/admin/reports')).toBe(true)
     expect(isReportsPath('/admin/reports/')).toBe(true)
     expect(isReportsPath('/admin/constructor')).toBe(false)
+    expect(organizationModuleFromPath('/settings/organizations/101/personnel')).toEqual({ module: 'personnel', organizationId: 101 })
+    expect(organizationModuleFromPath('/settings/organizations/101/personnel/')).toEqual({ module: 'personnel', organizationId: 101 })
+    expect(organizationModuleFromPath('/settings/organizations/personnel')).toEqual({ module: 'personnel', organizationId: null })
+    expect(organizationModuleFromPath('/settings/organizations/44/org-structure')).toEqual({ module: 'org-structure', organizationId: 44 })
+    expect(organizationModuleFromPath('/settings/organizations/org-structure')).toEqual({ module: 'org-structure', organizationId: null })
+    expect(organizationModuleFromPath('/settings/organizations/101/reference')).toBeNull()
+    expect(organizationModuleFromPath('/settings/organizations/101')).toBeNull()
+    expect(isPersonnelPath('/settings/organizations/101/personnel')).toBe(true)
+    expect(isOrgStructurePath('/settings/organizations/101/org-structure')).toBe(true)
+    expect(isPersonnelPath('/settings/organizations/101/org-structure')).toBe(false)
     expect(isSamplePath('/samples/new')).toBe(true)
     expect(isSamplePath('/samples/sample-1')).toBe(true)
     expect(isSamplePath('/requests')).toBe(false)

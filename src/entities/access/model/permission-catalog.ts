@@ -20,6 +20,7 @@ export type PermissionGroupId =
   | 'requests'
   | 'samples'
   | 'personnel'
+  | 'org-structure'
   | 'directories'
   | 'system-registries'
 
@@ -128,6 +129,10 @@ export const ACCESS_PERMISSION_CATALOG: readonly CatalogPermission[] = [
   { group: 'personnel', resource: 'personnel', action: 'archive', labelKey: 'access.perm.personnel.archive' },
   { group: 'personnel', resource: 'personnel.structure', action: 'update', labelKey: 'access.perm.personnel.structure' },
   { group: 'personnel', resource: 'personnel.account', action: 'update', labelKey: 'access.perm.personnel.account' },
+  { group: 'org-structure', resource: 'org-structure', action: 'read', labelKey: 'access.perm.org-structure.read' },
+  { group: 'org-structure', resource: 'org-structure', action: 'update', labelKey: 'access.perm.org-structure.update' },
+  { group: 'org-structure', resource: 'org-structure', action: 'archive', labelKey: 'access.perm.org-structure.archive' },
+  { group: 'org-structure', resource: 'org-structure.configure', action: 'update', labelKey: 'access.perm.org-structure.configure' },
   { group: 'directories', resource: 'directories', action: 'read', labelKey: 'access.perm.directories.read' },
   { group: 'directories', resource: 'directories', action: 'update', labelKey: 'access.perm.directories.update' },
   { group: 'directories', resource: 'directories', action: 'archive', labelKey: 'access.perm.directories.archive' },

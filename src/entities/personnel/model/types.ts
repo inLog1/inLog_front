@@ -167,10 +167,16 @@ export type Department = {
   name: string
   code: string
   parentId: string | null
+  /** Stable id of an org-structure node type. The name is not the link. */
+  kindId?: string | null
+  /** Planned headcount. Null means the plan is not set; zero is a real empty plan. */
+  staffCount?: number | null
   revision: number
   archived: boolean
   /** User-defined directory field values (registry extensions). */
   values?: Record<string, string>
+  /** Values of org-structure card fields. Keys are field ids, not labels. */
+  attributes?: Record<string, string>
 }
 
 export type Workplace = {

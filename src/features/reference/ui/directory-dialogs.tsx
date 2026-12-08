@@ -211,7 +211,9 @@ export function RecordDialog({
       }
       onClose()
     } catch (caught) {
-      setError(t(`directories.errors.${personnelError(caught).code}`, { defaultValue: t('directories.errors.generic') }))
+      const parsed = personnelError(caught)
+      const reasons = parsed.reasons.length > 0 ? ` (${parsed.reasons.join(', ')})` : ''
+      setError(`${t(`directories.errors.${parsed.code}`, { defaultValue: t('directories.errors.generic') })}${reasons}`)
     }
   }
 

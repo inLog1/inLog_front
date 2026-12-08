@@ -25,6 +25,18 @@ import {
   updatePersonnelConfig,
 } from './employees'
 import { readCorporateOverview } from './overview'
+import {
+  archiveOrgNode,
+  archiveOrgWorkplace,
+  createOrgNode,
+  createOrgWorkplace,
+  readOrgStructure,
+  saveOrgConfig,
+  importOrgStructure,
+  saveOrgSchemeLayout,
+  updateOrgNode,
+  updateOrgWorkplace,
+} from './org-structure'
 
 function organizationQuery(request: Request): number | null {
   return positiveId(new URL(request.url).searchParams.get('organization') ?? undefined)
@@ -155,6 +167,52 @@ export const personnelHandlers: HttpHandler[] = [
   http.post(`${MOCK_PREFIX}/personnel/employees/:employeeId/account/`, async ({ request, params }) => {
     const body = await readJson(request)
     return commit((state) => linkEmployeeAccount(state, bearer(request), String(params.employeeId), body))
+  }),
+  http.get(`${MOCK_PREFIX}/personnel/org-structure/`, async ({ request }) => {
+    const ready = await load('personnel/org-structure/')
+    if (ready instanceof Response) return ready
+    const organizationId = organizationQuery(request)
+    if (organizationId == null) return json({ code: 'invalid_organization' }, 400)
+    return reply(readOrgStructure(ready, bearer(request), organizationId))
+  }),
+  http.put(`${MOCK_PREFIX}/personnel/org-structure/config/`, async ({ request }) => {
+    const body = await readJson(request)
+    return commit((state) => saveOrgConfig(state, bearer(request), body))
+  }),
+  http.post(`${MOCK_PREFIX}/personnel/org-structure/nodes/`, async ({ request }) => {
+    const body = await readJson(request)
+    return commit((state) => createOrgNode(state, bearer(request), body))
+  }),
+  http.patch(`${MOCK_PREFIX}/personnel/org-structure/nodes/:nodeId/`, async ({ request, params }) => {
+    const body = await readJson(request)
+    return commit((state) => updateOrgNode(state, bearer(request), String(params.nodeId), body))
+  }),
+  http.post(`${MOCK_PREFIX}/personnel/org-structure/nodes/:nodeId/archive/`, async ({ request, params }) => {
+    const body = await readJson(request)
+    return commit((state) => archiveOrgNode(state, bearer(request), String(params.nodeId), body))
+  }),
+  http.post(`${MOCK_PREFIX}/personnel/org-structure/workplaces/`, async ({ request }) => {
+    const body = await readJson(request)
+    return commit((state) => createOrgWorkplace(state, bearer(request), body))
+  }),
+  http.patch(`${MOCK_PREFIX}/personnel/org-structure/workplaces/:workplaceId/`, async ({ request, params }) => {
+    const body = await readJson(request)
+    return commit((state) => updateOrgWorkplace(state, bearer(request), String(params.workplaceId), body))
+  }),
+  http.post(`${MOCK_PREFIX}/personnel/org-structure/workplaces/:workplaceId/archive/`, async ({ request, params }) => {
+    const body = await readJson(request)
+    return commit((state) => archiveOrgWorkplace(state, bearer(request), String(params.workplaceId), body))
+  }),
+  http.put(`${MOCK_PREFIX}/personnel/org-structure/layout/`, async ({ request }) => {
+    const body = await readJson(request)
+    return commit((state) => saveOrgSchemeLayout(state, bearer(request), body))
+  }),
+  http.post(`${MOCK_PREFIX}/personnel/org-structure/import/`, async ({ request }) => {
+    const body = await readJson(request)
+    if (body.commit === true) return commit((state) => importOrgStructure(state, bearer(request), body))
+    const ready = await load('personnel/org-structure/import/')
+    if (ready instanceof Response) return ready
+    return reply(importOrgStructure(ready, bearer(request), body))
   }),
   http.get(`${MOCK_PREFIX}/personnel/accounts/`, async ({ request }) => {
     const ready = await load('personnel/accounts/')

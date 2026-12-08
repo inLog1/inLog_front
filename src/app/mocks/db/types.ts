@@ -19,6 +19,8 @@ import type {
   PersonnelConfig,
   Workplace,
 } from '../../../entities/personnel/model/types'
+import type { OrgSchemeLayout } from '../../../entities/personnel/model/org-scheme'
+import type { OrgStructureConfig } from '../../../entities/personnel/model/org-structure'
 import type { RequestRecord } from '../../../entities/request/model/types'
 import type { Sample, SampleAttachment, SampleCodeCounters } from '../../../entities/sample'
 import type { ConstructorTemplatePayload } from '../../../entities/admin/model/constructor-template'
@@ -454,6 +456,10 @@ export type MockState = {
   directoryDefinitions: DirectoryDefinition[]
   directoryEntries: DirectoryEntry[]
   personnelConfigs: PersonnelConfig[]
+  /** Absent until migration. Empty does not invent departments. */
+  orgStructureConfigs?: OrgStructureConfig[]
+  /** Visual card coordinates. Absent until migration. Empty does not move departments. */
+  orgSchemeLayouts?: OrgSchemeLayout[]
   employees: Employee[]
   organizationWorkspaces: OrganizationWorkspace[]
   /**

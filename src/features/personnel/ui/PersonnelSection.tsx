@@ -162,7 +162,7 @@ export function PersonnelSection({ organizationId, organizationName }: { organiz
           onOpenSettings={() => setSettings(true)}
         />
       ) : null}
-      {activeView === 'structure' ? <PersonnelOrgStructure organizationId={organizationId} /> : null}
+      {activeView === 'structure' ? <PersonnelOrgStructure organizationId={organizationId} organizationName={organizationName} /> : null}
       {activeView === 'schedules' ? <PageState kind="empty" title={t('personnel.views.schedules')} description={t('personnel.empty-tabs.schedules')} /> : null}
       {activeView === 'admitted' ? <PageState kind="empty" title={t('personnel.views.admitted')} description={t('personnel.empty-tabs.admitted')} /> : null}
       {activeView === 'courses' ? <PageState kind="empty" title={t('personnel.views.courses')} description={t('personnel.empty-tabs.courses')} /> : null}

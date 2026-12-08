@@ -83,6 +83,7 @@ export const routes = {
       organizations: () => '/settings/organizations',
       organization: (organizationId: string | number) => `/settings/organizations/${organizationId}`,
       organizationPersonnel: (organizationId: string | number) => `/settings/organizations/${organizationId}/personnel`,
+      organizationOrgStructure: (organizationId: string | number) => `/settings/organizations/${organizationId}/org-structure`,
       organizationReference: (organizationId: string | number) => `/settings/organizations/${organizationId}/reference`,
       projects: () => '/settings/projects',
       organizationsAndProjects: () => '/settings/organizations-and-projects',

@@ -47,4 +47,15 @@ export {
   useUpdateDirectoryRecordMutation,
   useUpdateEmployeeMutation,
   useUpdatePersonnelConfigMutation,
+  useGetOrgStructureQuery,
+  useSaveOrgStructureConfigMutation,
+  useCreateOrgNodeMutation,
+  useUpdateOrgNodeMutation,
+  useArchiveOrgNodeMutation,
+  useCreateOrgWorkplaceMutation,
+  useUpdateOrgWorkplaceMutation,
+  useArchiveOrgWorkplaceMutation,
+  useImportOrgStructureMutation,
+  useSaveOrgSchemeLayoutMutation,
 } from './model/personnelApi'
+export type { OrgImportResult, OrgStructureSnapshot } from './model/personnelApi'

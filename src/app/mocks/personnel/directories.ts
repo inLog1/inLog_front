@@ -5,7 +5,7 @@ import {
   type SystemRegistryId,
 } from '../../../entities/access/model/permission-catalog'
 import { directorySemanticKey } from '../../../entities/admin/model/constructor-rule-keys'
-import { directoryFieldId, directoryId, STARTER_DIRECTORY_KEYS } from '../../../entities/personnel/model/template'
+import { directoryFieldId, directoryId, personnelFieldId, STARTER_DIRECTORY_KEYS } from '../../../entities/personnel/model/template'
 import {
   DIRECTORY_CATALOG_SECTIONS,
   type DirectoryCatalogSection,
@@ -15,8 +15,9 @@ import {
   type DirectoryPermissions,
   type ReferenceOption,
 } from '../../../entities/personnel/model/types'
+import { departmentArchiveBlock, departmentPlacement, resolveOrgConfig, workplaceArchiveBlock, workplaceMoveConflicts, workplacePlacement } from '../../../entities/personnel/model/org-structure'
 import { departmentParent } from '../../../entities/personnel/model/rules'
-import type { Department, Workplace } from '../../../entities/personnel/model/types'
+import type { Department, Employee, Workplace } from '../../../entities/personnel/model/types'
 import type { MockState } from '../db/types'
 import { constructorUsesDirectory, constructorUsesDirectoryRecord } from '../constructor/usage'
 import { allowedKeys, allows, authenticate, done, enter, optionalText, problem, requiredText, revisionOf } from './gate'
@@ -219,6 +220,15 @@ function definitionReferenced(state: MockState, organizationId: number, director
     && Object.values(employee.values).some((value) => typeof value === 'string' && recordIds.has(value)),
   )) return true
   return constructorUsesDirectory(state, organizationId, definition.id)
+}
+
+function employeeNames(list: readonly Employee[], organizationId: number): string[] {
+  return list.map((employee) => {
+    const last = employee.values[personnelFieldId(organizationId, 'last-name')]
+    const first = employee.values[personnelFieldId(organizationId, 'first-name')]
+    const name = [last, first].filter((part): part is string => typeof part === 'string' && part.trim().length > 0).join(' ')
+    return name || employee.id
+  })
 }
 
 function recordUsed(state: MockState, organizationId: number, recordId: string): boolean {
@@ -469,6 +479,8 @@ export function createDirectoryRecord(
       const department = departments(state).find((item) => item.id === departmentId && item.organizationId === organizationId)
       if (!department) return problem(state, 400, 'invalid_value')
       if (department.archived) return problem(state, 400, 'archived_value')
+      const seated = workplacePlacement(resolveOrgConfig(state.orgStructureConfigs, organizationId), departments(state), organizationId, departmentId)
+      if (seated) return problem(state, 400, seated)
     }
     const parsed = extensionValues(definition, body.values, null)
     if ('error' in parsed) return problem(state, 400, parsed.error)
@@ -566,6 +578,16 @@ export function updateDirectoryRecord(
     if (parentId != null && typeof parentId !== 'string') return problem(state, 400, 'invalid_parent')
     const parentError = parentChoice(state, organizationId, current.id, parentId, current.parentId)
     if (parentError) return parentError
+    const nextDraft: Department = { ...current, name, code: code ?? '', parentId }
+    const placed = departmentPlacement(
+      resolveOrgConfig(state.orgStructureConfigs, organizationId),
+      departments(state).map((item) => item.id === current.id ? nextDraft : item),
+      organizationId,
+      current.id,
+      parentId,
+      current.kindId ?? null,
+    )
+    if (placed) return problem(state, 400, placed)
     const parsed = extensionValues(definition, body.values, current.values ?? {})
     if ('error' in parsed) return problem(state, 400, parsed.error)
     const next: Department = { ...current, name, code: code ?? '', parentId, values: parsed.values, revision: current.revision + 1 }
@@ -581,10 +603,23 @@ export function updateDirectoryRecord(
     if (!name) return problem(state, 400, 'invalid_value')
     const departmentId = body.departmentId == null || body.departmentId === '' ? null : body.departmentId
     if (departmentId != null && typeof departmentId !== 'string') return problem(state, 400, 'invalid_value')
-    if (departmentId && departmentId !== current.departmentId) {
+    if (departmentId) {
       const department = departments(state).find((item) => item.id === departmentId && item.organizationId === organizationId)
       if (!department) return problem(state, 400, 'invalid_value')
-      if (department.archived) return problem(state, 400, 'archived_value')
+      if (department.archived && departmentId !== current.departmentId) return problem(state, 400, 'archived_value')
+      const seated = workplacePlacement(resolveOrgConfig(state.orgStructureConfigs, organizationId), departments(state), organizationId, departmentId)
+      if (seated) return problem(state, 400, seated)
+    }
+    if (departmentId !== current.departmentId) {
+      const conflicts = workplaceMoveConflicts(
+        state.employees ?? [],
+        organizationId,
+        personnelFieldId(organizationId, 'workplace'),
+        personnelFieldId(organizationId, 'department'),
+        current.id,
+        departmentId,
+      )
+      if (conflicts.length > 0) return problem(state, 409, 'workplace_department', { reasons: employeeNames(conflicts, organizationId) })
     }
     const parsed = extensionValues(definition, body.values, current.values ?? {})
     if ('error' in parsed) return problem(state, 400, parsed.error)
@@ -640,6 +675,9 @@ function setArchived(
     const current = departments(state).find((item) => item.id === recordId && item.organizationId === organizationId)
     if (!current) return problem(state, 404, 'not_found')
     if (current.revision !== expected) return problem(state, 409, 'stale_write')
+    if (archived && departmentArchiveBlock(departments(state), workplaces(state), organizationId, current.id)) {
+      return problem(state, 409, 'active_children')
+    }
     const next = { ...current, archived, revision: current.revision + 1 }
     const list = departments(state).map((item) => item.id === current.id ? next : item)
     return done({ ...state, departments: list }, 200, departmentView({ ...state, departments: list }, next))
@@ -648,6 +686,9 @@ function setArchived(
     const current = workplaces(state).find((item) => item.id === recordId && item.organizationId === organizationId)
     if (!current) return problem(state, 404, 'not_found')
     if (current.revision !== expected) return problem(state, 409, 'stale_write')
+    if (archived && workplaceArchiveBlock(state.employees ?? [], organizationId, personnelFieldId(organizationId, 'workplace'), current.id)) {
+      return problem(state, 409, 'in_use')
+    }
     const next = { ...current, archived, revision: current.revision + 1 }
     const list = workplaces(state).map((item) => item.id === current.id ? next : item)
     return done({ ...state, workplaces: list }, 200, workplaceView({ ...state, workplaces: list }, next))

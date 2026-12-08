@@ -24,6 +24,24 @@ export function organizationIdsForAction(
   return known.filter((id) => allowed.has(id))
 }
 
+/**
+ * Organizations this subject may open for any of the listed actions.
+ * The order follows the organization list. A corporation grant on one action covers every listed organization.
+ */
+export function organizationIdsForAnyAction(
+  organizationIds: readonly number[],
+  grants: readonly EffectiveGrant[],
+  permissions: readonly { resource: string; action: string }[],
+): number[] {
+  const allowed = new Set<number>()
+  for (const permission of permissions) {
+    for (const id of organizationIdsForAction(organizationIds, grants, permission.resource, permission.action)) {
+      allowed.add(id)
+    }
+  }
+  return organizationIds.filter((id) => allowed.has(id))
+}
+
 /** Short name in the switcher. The full name is the fallback. */
 export function organizationOptionLabel(organization: { id: number; shortName?: string; fullName?: string }): string {
   const shortName = organization.shortName?.trim() ?? ''

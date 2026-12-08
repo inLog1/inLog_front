@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { EffectiveGrant } from '../../../entities/access/model/types'
-import { organizationIdsForAction, organizationOptionLabel } from './request-organizations'
+import { organizationIdsForAction, organizationIdsForAnyAction, organizationOptionLabel } from './request-organizations'
 
 const corporation = { type: 'corporation' as const, corporationId: 1 }
 const organization = (organizationId: number) => ({ type: 'organization' as const, organizationId, corporationId: 1 })
@@ -20,6 +20,21 @@ describe('request organizations', () => {
       grant('read', organization(404), 'tasks'),
     ]
     expect(organizationIdsForAction([101, 102, 201], grants, 'requests', 'read')).toEqual([102, 201])
+  })
+
+  it('keeps an organization when either section action is granted', () => {
+    const grants = [
+      grant('read', organization(101), 'personnel'),
+      grant('read', organization(102), 'registry.departments.records'),
+      grant('read', organization(201), 'tasks'),
+    ]
+    expect(organizationIdsForAnyAction([101, 102, 201], grants, [
+      { resource: 'org-structure', action: 'read' },
+      { resource: 'registry.departments.records', action: 'read' },
+    ])).toEqual([102])
+    expect(organizationIdsForAnyAction([101, 102, 201], grants, [
+      { resource: 'personnel', action: 'read' },
+    ])).toEqual([101])
   })
 
   it('opens every listed organization from a corporation grant', () => {

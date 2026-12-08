@@ -59,7 +59,11 @@ export function DirectoryEditorPanel({
     try {
       await action
     } catch (caught) {
-      setError(t(`directories.errors.${personnelError(caught).code}`, { defaultValue: t('directories.errors.generic') }))
+      const parsed = personnelError(caught)
+      const registry = directory.source.type === 'registry' ? directory.source.registry : null
+      const code = parsed.code === 'in_use' && registry === 'workplaces' ? 'workplace_in_use' : parsed.code
+      const reasons = parsed.reasons.length > 0 ? ` (${parsed.reasons.join(', ')})` : ''
+      setError(`${t(`directories.errors.${code}`, { defaultValue: t('directories.errors.generic') })}${reasons}`)
     }
   }
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Bell, BookOpen, Building2, ClipboardList, FileText, LayoutDashboard, ListTodo, PanelsTopLeft, PieChart, Shield, TestTubes, Users, Wrench } from 'lucide-react'
+import { Bell, BookOpen, Building2, ClipboardList, FileText, LayoutDashboard, ListTodo, Network, PanelsTopLeft, PieChart, Shield, TestTubes, Users, Wrench } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { matchPath, Outlet, useLocation } from 'react-router-dom'
@@ -38,7 +38,14 @@ const ICONS: Record<string, LucideIcon> = {
   sections: PanelsTopLeft,
   'organizations-settings': Building2,
   'organization-personnel': Users,
+  'organization-org-structure': Network,
   'organization-reference': BookOpen,
+}
+
+function modulePath(sectionId: string, organizationId: number): string {
+  if (sectionId === 'organization-personnel') return routes.settings.organizationPersonnel(organizationId)
+  if (sectionId === 'organization-org-structure') return routes.settings.organizationOrgStructure(organizationId)
+  return routes.settings.organizationReference(organizationId)
 }
 
 function linkScope(section: AppSection): WorkspaceLinkScope {
@@ -102,12 +109,7 @@ function Shell() {
     const moduleLinks: SidebarLinkModel[] = organizationId == null ? [] : visibleOrganizationModules(navigation).map((section) => ({
       id: section.id,
       label: t(section.labelKey),
-      to: href(
-        section.id === 'organization-personnel'
-          ? routes.settings.organizationPersonnel(organizationId)
-          : routes.settings.organizationReference(organizationId),
-        'organization',
-      ),
+      to: href(modulePath(section.id, organizationId), 'organization'),
       icon: ICONS[section.id] ?? Building2,
       end: true,
     }))

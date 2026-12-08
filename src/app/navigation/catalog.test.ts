@@ -194,6 +194,13 @@ describe('navigation catalog', () => {
     expect(showsOrganizationSelector('/admin/constructor/')).toBe(true)
     expect(showsOrganizationSelector('/admin/reports')).toBe(true)
     expect(showsOrganizationSelector('/admin/reports/')).toBe(true)
+    expect(showsOrganizationSelector('/settings/organizations/101/personnel')).toBe(true)
+    expect(showsOrganizationSelector('/settings/organizations/101/personnel/')).toBe(true)
+    expect(showsOrganizationSelector('/settings/organizations/personnel')).toBe(true)
+    expect(showsOrganizationSelector('/settings/organizations/101/org-structure')).toBe(true)
+    expect(showsOrganizationSelector('/settings/organizations/org-structure')).toBe(true)
+    expect(showsOrganizationSelector('/settings/organizations/101/reference')).toBe(false)
+    expect(showsOrganizationSelector('/settings/organizations/101')).toBe(false)
     const otherRegistry = input({
       grants: [grant('samples', 'read', otherOrganization)],
       organizationId: 101,
@@ -349,8 +356,16 @@ describe('navigation catalog', () => {
       grants: [grant('projects', 'read', project)],
       organizationId: 101,
     }))).toEqual([])
+    expect(visibleOrganizationModules(input({ grants: [grant('org-structure', 'read')], organizationId: 101 })).map((item) => item.id)).toEqual([
+      'organization-org-structure',
+    ])
+    expect(visibleOrganizationModules(input({ grants: [grant('registry.departments.records', 'read')], organizationId: 101 })).map((item) => item.id)).toEqual([
+      'organization-org-structure',
+      'organization-reference',
+    ])
     expect(visibleOrganizationModules(input({ systemCapabilities: ['corporate_superadmin'], organizationId: 101 })).map((item) => item.id)).toEqual([
       'organization-personnel',
+      'organization-org-structure',
       'organization-reference',
     ])
     expect(visibleOrganizationModules(input({ systemCapabilities: ['corporate_superadmin'] }))).toEqual([])
@@ -359,6 +374,7 @@ describe('navigation catalog', () => {
       hasOrganizations: true,
     })).map((item) => item.id)).toEqual([
       'organization-personnel',
+      'organization-org-structure',
       'organization-reference',
     ])
     expect(visibleOrganizationModules(input({
@@ -383,7 +399,10 @@ describe('navigation catalog', () => {
     expect(organizationIdFromPath('/settings/organizations')).toBeNull()
     expect(organizationIdFromPath('/settings/organizations/personnel')).toBeNull()
     expect(sectionByPath('/settings/organizations/101/personnel')?.id).toBe('organization-personnel')
+    expect(sectionByPath('/settings/organizations/101/org-structure')?.id).toBe('organization-org-structure')
     expect(sectionByPath('/settings/organizations/101/reference')?.id).toBe('organization-reference')
+    expect(isOrganizationDetailPath('/settings/organizations/101/org-structure')).toBe(false)
+    expect(organizationIdFromPath('/settings/organizations/101/org-structure')).toBe(101)
     expect(sectionByPath('/settings/projects')?.id).toBe('projects-settings')
     expect(APP_SECTIONS.find((item) => item.id === 'projects-settings')?.surface).toBe('preserved')
   })

@@ -23,6 +23,29 @@ export const authApi = createApi({
       }),
     }),
 
+    mockRegister: builder.mutation<LoginResponse, {
+      givenName: string
+      surname: string
+      email: string
+      password: string
+      passwordConfirmation: string
+    }>({
+      query: (data) => ({
+        url: 'auth/mock-register/',
+        method: 'POST',
+        body: data,
+      }),
+      async onQueryStarted(_, { queryFulfilled }) {
+        const ticket = beginAuthAttempt()
+        try {
+          const { data } = await queryFulfilled
+          commitAccessSession(ticket, data)
+        } catch {
+          // The form renders the error. A rejected registration does not open a session.
+        }
+      },
+    }),
+
     login: builder.mutation<LoginResponse, LoginRequest>({
       query: (data) => ({
         url: 'auth/login/',
@@ -116,6 +139,7 @@ export const authApi = createApi({
 
 export const {
   useRegisterMutation,
+  useMockRegisterMutation,
   useLoginMutation,
   useLogoutMutation,
   useVerifyTokenMutation,

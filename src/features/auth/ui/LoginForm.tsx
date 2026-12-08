@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { ArrowRight, Eye, EyeOff, LayoutGrid, Loader2 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useDispatch } from 'react-redux'
@@ -21,6 +21,8 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { Input } from '../../../shared/ui/input'
 import { useLoginMutation } from '../model/authSlice'
 import { resolveSsoStart } from '../model/sso'
+import { classifySsoCancelled } from '../model/sso-notice'
+import { TEMPORARY_PUBLIC_MOCK_REGISTRATION } from '../model/temporary-public-registration'
 
 function readCode(error: unknown): string | null {
   if (!error || typeof error !== 'object' || !('data' in error)) return null
@@ -40,7 +42,7 @@ export function LoginForm() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const dispatch = useDispatch()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const mock = getApiMode() === 'mock'
   const capabilities = useGetAuthCapabilitiesQuery(undefined, { skip: !mock })
   const authMode: AuthMode = mock
@@ -48,9 +50,19 @@ export function LoginForm() {
     : getConfiguredAuthMode()
   const [login, { isLoading }] = useLoginMutation()
   const [showPassword, setShowPassword] = useState(false)
-  const [formError, setFormError] = useState<string | null>(
-    params.get('sso') === 'cancelled' ? t('login-page.sso-cancelled') : null,
-  )
+  const [formError, setFormError] = useState<string | null>(null)
+  const search = params.toString()
+
+  useEffect(() => {
+    const decision = classifySsoCancelled(search)
+    if (decision === 'none') return
+    const next = new URLSearchParams(search)
+    next.delete('sso')
+    setParams(next, { replace: true })
+    const notice = t('login-page.sso-cancelled')
+    if (decision === 'show') setFormError(notice)
+    else setFormError((current) => (current === notice ? null : current))
+  }, [search, setParams, t])
 
   const formSchema = z.object({
     email: z.string().min(1, { message: t('validation.required') }).email({ message: t('validation.email') }),
@@ -106,14 +118,19 @@ export function LoginForm() {
     setFormError(t('login-page.sso-unconfigured'))
   }
 
-  const showLocal = authMode === 'local' || authMode === 'mixed'
-  const showSso = authMode === 'sso' || authMode === 'mixed'
+  const publicRegistration = mock && TEMPORARY_PUBLIC_MOCK_REGISTRATION
+  const showLocal = publicRegistration || authMode === 'local' || authMode === 'mixed'
+  const showSso = !publicRegistration && (authMode === 'sso' || authMode === 'mixed')
 
   return (
     <div className="w-full min-w-0 max-w-[440px] rounded-2xl border border-[var(--auth-border)] bg-[var(--auth-card)] p-6 shadow-sm sm:p-8">
       <h2 className="text-2xl font-semibold text-[var(--auth-text)]">{t('login-page.card-title')}</h2>
       <p className="mt-2 text-sm text-[var(--auth-muted)]">
-        {authMode === 'sso' ? t('login-page.sso-only-text') : t('login-page.card-subtitle')}
+        {publicRegistration
+          ? t('login-page.mock-card-subtitle')
+          : authMode === 'sso'
+            ? t('login-page.sso-only-text')
+            : t('login-page.card-subtitle')}
       </p>
 
       {showLocal && (
@@ -215,7 +232,16 @@ export function LoginForm() {
         </p>
       )}
 
-      <p className="mt-6 text-center text-xs text-[var(--auth-muted)]">{t('login-page.no-access')}</p>
+      {publicRegistration ? (
+        <p className="mt-6 text-center text-sm text-[var(--auth-muted)]">
+          {t('login-page.no-account')}{' '}
+          <Link to={routes.register()} className="font-medium text-[var(--auth-primary)] hover:underline">
+            {t('login-page.create-account')}
+          </Link>
+        </p>
+      ) : (
+        <p className="mt-6 text-center text-xs text-[var(--auth-muted)]">{t('login-page.no-access')}</p>
+      )}
     </div>
   )
 }

@@ -11,8 +11,6 @@ import {
   useGetSamplesQuery,
   type SampleRootPageSize,
 } from '../../../../entities/sample'
-import { organizationOptionLabel } from '../../../../features/org-project-selector/model/request-organizations'
-import { useRequestOrganizations } from '../../../../features/org-project-selector/model/useRequestOrganizations'
 import { WorkspaceStatus } from '../../../../features/org-project-selector'
 import { useWorkspaceHref } from '../../../../features/org-project-selector/model/useEnsureOrgProjectParams'
 import { useHasOrganizationGrant, useWorkspaceSection } from '../../../../features/org-project-selector/model/useWorkspaceSection'
@@ -21,7 +19,7 @@ import { Button } from '../../../../shared/ui/button'
 import { Card } from '../../../../shared/ui/card'
 import { Input } from '../../../../shared/ui/input'
 import { Label } from '../../../../shared/ui/label'
-import { PageHeader, PageState, WorkPage } from '../../../../shared/ui/page'
+import { PageState, WorkPage } from '../../../../shared/ui/page'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../../shared/ui/select'
 import { sampleQueryStatus } from '../model/display'
 import {
@@ -59,7 +57,6 @@ function SamplesDesk({ organizationId }: { organizationId: number }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const href = useWorkspaceHref()
-  const organizations = useRequestOrganizations()
   const canCreate = useHasOrganizationGrant('samples', 'create', organizationId)
   const query = useGetSamplesQuery({ organizationId })
   const [filters, setFilters] = useState<RegistryFilters>(emptyRegistryFilters)
@@ -74,7 +71,6 @@ function SamplesDesk({ organizationId }: { organizationId: number }) {
     [collapsed, expanded, filters, page, pageSize, samples],
   )
   const active = registryFiltersActive(filters)
-  const organizationName = organizations.selected ? organizationOptionLabel(organizations.selected) : ''
   const openSample = (sampleId: string) => navigate(href(routes.samples.detail(sampleId), 'organization'))
   const hrefFor = (sampleId: string) => href(routes.samples.detail(sampleId), 'organization')
 
@@ -119,7 +115,7 @@ function SamplesDesk({ organizationId }: { organizationId: number }) {
   if (query.isError && !data) {
     return (
       <WorkPage>
-        <PageHeader title={t('samples.page-title')} description={t('samples.page-lead')} />
+        <h1 className="sr-only">{t('samples.page-title')}</h1>
         <PageState
           kind="error"
           description={t('samples.load-error')}
@@ -131,7 +127,7 @@ function SamplesDesk({ organizationId }: { organizationId: number }) {
   if (!data) {
     return (
       <WorkPage>
-        <PageHeader title={t('samples.page-title')} description={t('samples.page-lead')} />
+        <h1 className="sr-only">{t('samples.page-title')}</h1>
         <PageState kind="loading" description={t('samples.loading')} />
       </WorkPage>
     )
@@ -152,21 +148,15 @@ function SamplesDesk({ organizationId }: { organizationId: number }) {
 
   return (
     <WorkPage>
-      <PageHeader
-        title={t('samples.page-title')}
-        description={(
-          <span className="block">
-            <span className="block">{t('samples.page-lead')}</span>
-            {organizationName ? <span className="mt-1 block">{t('samples.organization', { name: organizationName })}</span> : null}
-          </span>
-        )}
-        actions={canCreate ? (
+      <h1 className="sr-only">{t('samples.page-title')}</h1>
+      {canCreate ? (
+        <div className="flex justify-end">
           <Button type="button" onClick={() => navigate(href(routes.samples.register(), 'organization'))}>
             <Plus aria-hidden />
             {t('samples.register')}
           </Button>
-        ) : undefined}
-      />
+        </div>
+      ) : null}
       <Card className="min-w-0 overflow-hidden shadow-sm">
         <div className="border-b border-border p-4">
           <div className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-4">

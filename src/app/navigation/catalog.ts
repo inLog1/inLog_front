@@ -5,7 +5,7 @@ import {
   registrySchemaResource,
 } from '../../entities/access/model/permission-catalog'
 import type { EffectiveGrant, SystemCapabilityCode } from '../../entities/access/model/types'
-import { isConstructorPath, isReportsPath, isRequestPath, isSamplePath } from '../../features/org-project-selector/model/workspace-context'
+import { isConstructorPath, isOrgStructurePath, isPersonnelPath, isReportsPath, isRequestPath, isSamplePath } from '../../features/org-project-selector/model/workspace-context'
 import { routes } from '../../shared/lib/routes'
 
 /**
@@ -152,6 +152,15 @@ export const APP_SECTIONS: readonly AppSection[] = [
     labelKey: 'nav.personnel',
     descriptionKey: 'nav.personnel-description',
     path: '/settings/organizations/:organizationId/personnel',
+    group: 'settings',
+    context: 'organization',
+    surface: 'nested',
+  },
+  {
+    id: 'organization-org-structure',
+    labelKey: 'nav.org-structure',
+    descriptionKey: 'nav.org-structure-description',
+    path: '/settings/organizations/:organizationId/org-structure',
     group: 'settings',
     context: 'organization',
     surface: 'nested',
@@ -377,7 +386,7 @@ function organizationModuleAccess(
 
 export function visibleOrganizationModules(input: NavigationInput): AppSection[] {
   return APP_SECTIONS.filter((section) => {
-    if (section.id !== 'organization-personnel' && section.id !== 'organization-reference') return false
+    if (section.id !== 'organization-personnel' && section.id !== 'organization-reference' && section.id !== 'organization-org-structure') return false
     const access = sectionAccess(section, input)
     return access === 'allowed' || access === 'not-enforced'
   })
@@ -408,6 +417,14 @@ function accessSection(input: NavigationInput): SectionAccess {
   return 'unavailable'
 }
 
+function orgStructureSection(input: NavigationInput): SectionAccess {
+  const direct = organizationModuleAccess(input, 'org-structure', 'read')
+  if (direct === 'allowed' || direct === 'not-enforced') return direct
+  const registry = organizationModuleAccess(input, registryRecordsResource('departments'), 'read')
+  if (registry === 'allowed' || registry === 'not-enforced') return registry
+  return direct
+}
+
 function referenceSection(input: NavigationInput): SectionAccess {
   const reads = [
     ['directories', 'read'] as const,
@@ -431,6 +448,7 @@ export function sectionAccess(section: AppSection, input: NavigationInput): Sect
   if (section.id === 'access') return accessSection(input)
   if (section.id === 'organizations-settings') return organizationsSection(input)
   if (section.id === 'organization-personnel') return organizationModuleAccess(input, 'personnel', 'read')
+  if (section.id === 'organization-org-structure') return orgStructureSection(input)
   if (section.id === 'organization-reference') return referenceSection(input)
   if (section.id === 'sections') return sectionsDesk(input)
   if (section.id === 'tasks' || section.id === 'templates') return permissionAccess(input, TASKS_READ, 'project')
@@ -557,7 +575,7 @@ export function showsProjectSelector(pathname: string): boolean {
   return section.context === 'project'
 }
 
-/** Requests, the sample registry, reports and the database constructor keep the organization control and not the project control. */
+/** Requests, the sample registry, reports, the database constructor, personnel and org structure keep the organization control and not the project control. */
 export function showsOrganizationSelector(pathname: string): boolean {
-  return isRequestPath(pathname) || isSamplePath(pathname) || isConstructorPath(pathname) || isReportsPath(pathname)
+  return isRequestPath(pathname) || isSamplePath(pathname) || isConstructorPath(pathname) || isReportsPath(pathname) || isPersonnelPath(pathname) || isOrgStructurePath(pathname)
 }

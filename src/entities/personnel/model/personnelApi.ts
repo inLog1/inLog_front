@@ -1,5 +1,7 @@
 import { platformApi } from '../../../shared/api/platformApi'
 import { parseCorporateOverview, type CorporateOverview } from './overview'
+import type { OrgSchemeLayout, OrgSchemePosition } from './org-scheme'
+import type { OrgStructureConfig } from './org-structure'
 import type {
   DirectoryCatalogSection,
   DirectoryDefinition,
@@ -129,6 +131,59 @@ export type DirectoryRecord = {
   values?: Record<string, string>
 }
 
+export type OrgStructureSnapshot = {
+  organizationId: number
+  persisted: boolean
+  headcountVisible: boolean
+  config: OrgStructureConfig
+  permissions: {
+    read: boolean
+    create: boolean
+    update: boolean
+    archive: boolean
+    configure: boolean
+    delete: boolean
+    personnel: boolean
+    workplaces: boolean
+  }
+  nodes: Array<{
+    id: string
+    name: string
+    code: string
+    kindId: string | null
+    parentId: string | null
+    revision: number
+    archived: boolean
+    staffCount: number | null
+    attributes: Record<string, string>
+    directActual: number
+    aggregatedActual: number
+    aggregatedStaff: number | null
+    occupancy: number | null
+    childDepartments: number
+    workplaceCount: number
+    employeeCount: number
+  }>
+  workplaces: Array<{ id: string; name: string; departmentId: string | null; revision: number; archived: boolean }>
+  employees: Array<{
+    id: string
+    name: string
+    lastName: string
+    firstName: string
+    position: string
+    photo: string | null
+    departmentId: string | null
+    workplaceId: string | null
+    departmentIds: string[]
+    workplaceIds: string[]
+  }>
+  schemeLayout: OrgSchemeLayout
+  directories: Array<{ key: string; title: string; records: Array<{ id: string; label: string; archived: boolean }> }>
+  totals: { staff: number | null; actual: number; occupancy: number | null }
+  departmentDirectoryId: string
+  workplaceDirectoryId: string
+}
+
 export type DirectoryDetailResponse = {
   directory: DirectoryView
   records: DirectoryRecord[]
@@ -153,12 +208,19 @@ export type ConfigWrite = {
 
 export const CORPORATE_OVERVIEW_TAG = { type: 'Personnel' as const, id: 'overview' }
 
-export function personnelError(error: unknown): { code: string; fieldId?: string } {
-  if (!error || typeof error !== 'object' || !('data' in error)) return { code: 'generic' }
-  const data = (error as { data?: { code?: unknown; fieldId?: unknown } }).data
+export type OrgImportResult = {
+  committed: boolean
+  errors: Array<{ code: string; row?: number; detail?: string }>
+  rows: Array<{ name: string; code: string; kindLabel: string | null; parentName: string | null; depth: number }>
+}
+
+export function personnelError(error: unknown): { code: string; fieldId?: string; reasons: string[] } {
+  if (!error || typeof error !== 'object' || !('data' in error)) return { code: 'generic', reasons: [] }
+  const data = (error as { data?: { code?: unknown; fieldId?: unknown; reasons?: unknown } }).data
   return {
     code: typeof data?.code === 'string' ? data.code : 'generic',
     fieldId: typeof data?.fieldId === 'string' ? data.fieldId : undefined,
+    reasons: Array.isArray(data?.reasons) ? data.reasons.filter((item): item is string => typeof item === 'string') : [],
   }
 }
 
@@ -239,7 +301,11 @@ export const personnelApi = platformApi.injectEndpoints({
         url: `directories/${directoryId}/records/${recordId}/?organization=${organizationId}&expectedRevision=${expectedRevision}`,
         method: 'DELETE',
       }),
-      invalidatesTags: (_result, _error, arg) => [{ type: 'Directories', id: arg.directoryId }],
+      invalidatesTags: (_result, _error, arg) => [
+        { type: 'Directories', id: arg.directoryId },
+        { type: 'OrgStructure', id: arg.organizationId },
+        { type: 'Personnel', id: 'list' },
+      ],
     }),
     updateDirectoryDefinition: build.mutation<DirectoryDefinition, { directoryId: string; body: Record<string, unknown> }>({
       query: ({ directoryId, body }) => ({ url: `directories/${directoryId}/`, method: 'PATCH', body }),
@@ -325,8 +391,72 @@ export const personnelApi = platformApi.injectEndpoints({
     getLinkableAccounts: build.query<{ accounts: { id: number; email: string; name: string }[] }, { organizationId: number }>({
       query: ({ organizationId }) => `personnel/accounts/?organization=${organizationId}`,
     }),
+    getOrgStructure: build.query<OrgStructureSnapshot, { organizationId: number }>({
+      query: ({ organizationId }) => `personnel/org-structure/?organization=${organizationId}`,
+      providesTags: (_result, _error, arg) => [
+        { type: 'OrgStructure', id: arg.organizationId },
+        { type: 'Personnel', id: 'list' },
+        { type: 'Personnel', id: `list-${arg.organizationId}` },
+        { type: 'Directories', id: `org-${arg.organizationId}` },
+      ],
+    }),
+    saveOrgStructureConfig: build.mutation<OrgStructureSnapshot, { organizationId: number; expectedRevision: number; config: OrgStructureConfig }>({
+      query: (body) => ({ url: 'personnel/org-structure/config/', method: 'PUT', body }),
+      invalidatesTags: (_result, _error, arg) => [{ type: 'OrgStructure', id: arg.organizationId }],
+    }),
+    createOrgNode: build.mutation<OrgStructureSnapshot, { organizationId: number; name: string; code: string; parentId: string | null; kindId: string; staffCount: number | null; attributes: Record<string, string> }>({
+      query: (body) => ({ url: 'personnel/org-structure/nodes/', method: 'POST', body }),
+      invalidatesTags: (_result, _error, arg) => orgTags(arg.organizationId),
+    }),
+    updateOrgNode: build.mutation<OrgStructureSnapshot, { nodeId: string; organizationId: number; expectedRevision: number; name: string; code: string; parentId: string | null; kindId: string | null; staffCount: number | null; attributes: Record<string, string> }>({
+      query: ({ nodeId, ...body }) => ({ url: `personnel/org-structure/nodes/${nodeId}/`, method: 'PATCH', body }),
+      invalidatesTags: (_result, _error, arg) => orgTags(arg.organizationId),
+    }),
+    archiveOrgNode: build.mutation<OrgStructureSnapshot, { nodeId: string; organizationId: number; expectedRevision: number; archived: boolean }>({
+      query: ({ nodeId, ...body }) => ({ url: `personnel/org-structure/nodes/${nodeId}/archive/`, method: 'POST', body }),
+      invalidatesTags: (_result, _error, arg) => orgTags(arg.organizationId),
+    }),
+    createOrgWorkplace: build.mutation<OrgStructureSnapshot, { organizationId: number; name: string; departmentId: string | null }>({
+      query: (body) => ({ url: 'personnel/org-structure/workplaces/', method: 'POST', body }),
+      invalidatesTags: (_result, _error, arg) => orgTags(arg.organizationId),
+    }),
+    updateOrgWorkplace: build.mutation<OrgStructureSnapshot, { workplaceId: string; organizationId: number; expectedRevision: number; name: string; departmentId: string | null }>({
+      query: ({ workplaceId, ...body }) => ({ url: `personnel/org-structure/workplaces/${workplaceId}/`, method: 'PATCH', body }),
+      invalidatesTags: (_result, _error, arg) => orgTags(arg.organizationId),
+    }),
+    archiveOrgWorkplace: build.mutation<OrgStructureSnapshot, { workplaceId: string; organizationId: number; expectedRevision: number; archived: boolean }>({
+      query: ({ workplaceId, ...body }) => ({ url: `personnel/org-structure/workplaces/${workplaceId}/archive/`, method: 'POST', body }),
+      invalidatesTags: (_result, _error, arg) => orgTags(arg.organizationId),
+    }),
+    importOrgStructure: build.mutation<OrgImportResult, { organizationId: number; fileName: string; text: string; commit: boolean }>({
+      query: (body) => ({ url: 'personnel/org-structure/import/', method: 'POST', body }),
+      invalidatesTags: (result, _error, arg) => (result?.committed ? orgTags(arg.organizationId) : []),
+    }),
+    saveOrgSchemeLayout: build.mutation<OrgStructureSnapshot, { organizationId: number; expectedRevision: number; positions: OrgSchemePosition[] }>({
+      query: (body) => ({ url: 'personnel/org-structure/layout/', method: 'PUT', body }),
+      invalidatesTags: (_result, _error, arg) => [{ type: 'OrgStructure', id: arg.organizationId }],
+      async onQueryStarted(arg, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled
+          dispatch(personnelApi.util.updateQueryData('getOrgStructure', { organizationId: arg.organizationId }, () => data))
+        } catch {
+          /* The tag refetch reports the conflict. */
+        }
+      },
+    }),
   }),
 })
+
+function orgTags(organizationId: number) {
+  return [
+    { type: 'OrgStructure' as const, id: organizationId },
+    { type: 'Directories' as const, id: `org-${organizationId}` },
+    { type: 'Personnel' as const, id: 'list' },
+    { type: 'Personnel' as const, id: `list-${organizationId}` },
+    { type: 'Personnel' as const, id: 'config' },
+    { type: 'Personnel' as const, id: `config-${organizationId}` },
+  ]
+}
 
 export const {
   useGetDirectoriesQuery,
@@ -349,4 +479,14 @@ export const {
   useLinkEmployeeAccountMutation,
   useGetLinkableAccountsQuery,
   useGetCorporateOverviewQuery,
+  useGetOrgStructureQuery,
+  useSaveOrgStructureConfigMutation,
+  useCreateOrgNodeMutation,
+  useUpdateOrgNodeMutation,
+  useArchiveOrgNodeMutation,
+  useCreateOrgWorkplaceMutation,
+  useUpdateOrgWorkplaceMutation,
+  useArchiveOrgWorkplaceMutation,
+  useImportOrgStructureMutation,
+  useSaveOrgSchemeLayoutMutation,
 } = personnelApi

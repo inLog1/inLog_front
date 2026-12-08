@@ -7,7 +7,7 @@ import { SECTION_GRANT_DEFINITIONS } from './section-grants'
 import { TABLE_VIEW_GRANT_DEFINITIONS } from './table-view-grants'
 import { MOCK_SCHEMA_VERSION } from './constants'
 import { DIRECTORY_CATALOG_GRANTS } from './organization-grants'
-import { LABORATORY_FIXTURE_BASE_GRANT_IDS, PERSONNEL_FIXTURE_GRANT_IDS, PERSONNEL_GRANT_DEFINITIONS } from './personnel-grants'
+import { LABORATORY_FIXTURE_BASE_GRANT_IDS, LABORATORY_WITH_PERSONNEL_GRANT_IDS, ORG_STRUCTURE_FIXTURE_GRANT_IDS, PERSONNEL_FIXTURE_GRANT_IDS, PERSONNEL_GRANT_DEFINITIONS } from './personnel-grants'
 import { REGISTRY_GRANT_DEFINITIONS } from './registry-grants'
 import { REQUEST_GRANT_DEFINITIONS } from './request-grants'
 import { SAMPLE_GRANT_DEFINITIONS, SAMPLE_GRANT_FROM_REQUEST } from './sample-grants'
@@ -132,25 +132,35 @@ export function migrateMockDocument(record: MockState): { state: MockState; chan
   const sampleRolesChanged = sampleRoles.changed
   const fixturePersonnel = attachFixturePersonnelGrants(record, sampleRoles.roles)
   const fixturePersonnelChanged = fixturePersonnel.changed
-  const roleState = fixturePersonnel.roles === withSampleGrants.roles
+  const fixtureOrg = attachFixtureOrgStructureGrants(record, fixturePersonnel.roles)
+  const fixtureOrgChanged = fixtureOrg.changed
+  const roleState = fixtureOrg.roles === withSampleGrants.roles
     ? withSampleGrants
-    : { ...withSampleGrants, roles: fixturePersonnel.roles }
+    : { ...withSampleGrants, roles: fixtureOrg.roles }
   const withTemplates = ensureConstructorTemplates(roleState)
   const templatesChanged = withTemplates !== roleState
   const withDropdowns = record.schemaVersion < 18 ? migrateLegacyDropdownFields(withTemplates) : withTemplates
   const dropdownsChanged = withDropdowns !== withTemplates
   const withSemanticKeys = record.schemaVersion < 19 ? ensureDirectorySemanticKeys(withDropdowns) : withDropdowns
   const semanticKeysChanged = withSemanticKeys !== withDropdowns
-  if (!rolesChanged && !revisionChanged && !versionChanged && !tasksChanged && !constructorChanged && !auditChanged && !formsChanged && !viewsChanged && !daysChanged && !sectionsChanged && !roleGrantsChanged && !installationChanged && !revisionsChanged && !personnelChanged && !adminStaffChanged && !residentsChanged && !requestsChanged && !requestBodiesChanged && !requestFilesChanged && !samplesChanged && !sampleGrantsChanged && !programRolesChanged && !sampleRolesChanged && !fixturePersonnelChanged && !templatesChanged && !dropdownsChanged && !semanticKeysChanged) {
+  const withOrgConfigs = Array.isArray(withSemanticKeys.orgStructureConfigs)
+    ? withSemanticKeys
+    : { ...withSemanticKeys, orgStructureConfigs: [] }
+  const orgConfigsChanged = withOrgConfigs !== withSemanticKeys
+  const withSchemeLayouts = Array.isArray(withOrgConfigs.orgSchemeLayouts)
+    ? withOrgConfigs
+    : { ...withOrgConfigs, orgSchemeLayouts: [] }
+  const schemeLayoutsChanged = withSchemeLayouts !== withOrgConfigs
+  if (!rolesChanged && !revisionChanged && !versionChanged && !tasksChanged && !constructorChanged && !auditChanged && !formsChanged && !viewsChanged && !daysChanged && !sectionsChanged && !roleGrantsChanged && !installationChanged && !revisionsChanged && !personnelChanged && !adminStaffChanged && !residentsChanged && !requestsChanged && !requestBodiesChanged && !requestFilesChanged && !samplesChanged && !sampleGrantsChanged && !programRolesChanged && !sampleRolesChanged && !fixturePersonnelChanged && !fixtureOrgChanged && !templatesChanged && !dropdownsChanged && !semanticKeysChanged && !orgConfigsChanged && !schemeLayoutsChanged) {
     return { state: record, changed: false }
   }
   return {
     changed: true,
     state: {
-      ...withSemanticKeys,
+      ...withSchemeLayouts,
       schemaVersion: MOCK_SCHEMA_VERSION,
       recordRevision,
-      roles: fixturePersonnel.roles,
+      roles: fixtureOrg.roles,
     },
   }
 }
@@ -562,6 +572,22 @@ function attachFixturePersonnelGrants(record: MockState, roles: AccessRole[]): {
     if (!sameGrantIds(role.grantIds, LABORATORY_FIXTURE_BASE_GRANT_IDS)) return role
     changed = true
     return { ...role, grantIds: [...role.grantIds, ...PERSONNEL_FIXTURE_GRANT_IDS] }
+  })
+  return { roles: changed ? next : roles, changed }
+}
+
+/**
+ * The seeded laboratory administrator receives org-structure grants once.
+ * A role whose grant list was edited is left untouched, and saving a configuration does not grant anything.
+ */
+function attachFixtureOrgStructureGrants(record: MockState, roles: AccessRole[]): { roles: AccessRole[]; changed: boolean } {
+  if (record.schemaVersion >= 21) return { roles, changed: false }
+  let changed = false
+  const next = roles.map((role) => {
+    if (role.id !== 'role-lab-admin') return role
+    if (!sameGrantIds(role.grantIds, LABORATORY_WITH_PERSONNEL_GRANT_IDS)) return role
+    changed = true
+    return { ...role, grantIds: [...role.grantIds, ...ORG_STRUCTURE_FIXTURE_GRANT_IDS] }
   })
   return { roles: changed ? next : roles, changed }
 }

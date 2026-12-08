@@ -9,6 +9,10 @@ export const PERSONNEL_GRANT_DEFINITIONS = [
   { id: 'g-personnel-archive', resource: 'personnel', action: 'archive' },
   { id: 'g-personnel-structure', resource: 'personnel.structure', action: 'update' },
   { id: 'g-personnel-account', resource: 'personnel.account', action: 'update' },
+  { id: 'g-org-structure-read', resource: 'org-structure', action: 'read' },
+  { id: 'g-org-structure-update', resource: 'org-structure', action: 'update' },
+  { id: 'g-org-structure-archive', resource: 'org-structure', action: 'archive' },
+  { id: 'g-org-structure-configure', resource: 'org-structure.configure', action: 'update' },
   { id: 'g-directories-read', resource: 'directories', action: 'read' },
   { id: 'g-directories-update', resource: 'directories', action: 'update' },
   { id: 'g-directories-archive', resource: 'directories', action: 'archive' },
@@ -24,6 +28,14 @@ export const PERSONNEL_FIXTURE_GRANT_IDS = [
   'g-personnel-archive',
   'g-personnel-structure',
   'g-personnel-account',
+] as const
+
+/** Seeded laboratory administrator. A role that was edited is not this fixture. */
+export const ORG_STRUCTURE_FIXTURE_GRANT_IDS = [
+  'g-org-structure-read',
+  'g-org-structure-update',
+  'g-org-structure-archive',
+  'g-org-structure-configure',
 ] as const
 
 /**
@@ -47,4 +59,9 @@ export const LABORATORY_FIXTURE_BASE_GRANT_IDS = [
   'g-reports-generate',
   ...REQUEST_GRANT_IDS,
   ...SAMPLE_GRANT_IDS,
+] as const
+
+export const LABORATORY_WITH_PERSONNEL_GRANT_IDS = [
+  ...LABORATORY_FIXTURE_BASE_GRANT_IDS,
+  ...PERSONNEL_FIXTURE_GRANT_IDS,
 ] as const

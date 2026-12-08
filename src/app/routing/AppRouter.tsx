@@ -122,8 +122,10 @@ export function AppRouter() {
                 <Route path="/settings/access/roles/:roleId" element={<RoleEditorPage />} />
               </Route>
               <Route path={routes.settings.organizationPersonnel(':organizationId')} element={<OrganizationModulePage module="personnel" />} />
+              <Route path={routes.settings.organizationOrgStructure(':organizationId')} element={<OrganizationModulePage module="org-structure" />} />
               <Route path={routes.settings.organizationReference(':organizationId')} element={<OrganizationModulePage module="reference" />} />
               <Route path="/settings/organizations/personnel" element={<OrganizationModulePage module="personnel" />} />
+              <Route path="/settings/organizations/org-structure" element={<OrganizationModulePage module="org-structure" />} />
               <Route path="/settings/organizations/reference" element={<OrganizationModulePage module="reference" />} />
               <Route path={routes.settings.organization(':organizationId')} element={<OrganizationDetailPage />} />
               <Route path={routes.settings.organizations()} element={<OrganizationsPage />} />

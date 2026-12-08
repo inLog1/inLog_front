@@ -510,7 +510,7 @@ describe('personnel constructor', () => {
     const seed = createSeed()
     expect(seed.roles.find((role) => role.id === 'role-lab-admin')?.grantIds).toContain('g-personnel-read')
     expect(seed.roles.find((role) => role.id === 'role-lab-admin')?.grantIds).toContain('g-personnel-structure')
-    const historical = (seed.roles.find((role) => role.id === 'role-lab-admin')?.grantIds ?? []).filter((id) => !id.startsWith('g-personnel'))
+    const historical = (seed.roles.find((role) => role.id === 'role-lab-admin')?.grantIds ?? []).filter((id) => !id.startsWith('g-personnel') && !id.startsWith('g-org-structure'))
     const untouched = {
       ...seed,
       schemaVersion: 19,
@@ -518,7 +518,19 @@ describe('personnel constructor', () => {
     }
     const migrated = migrateMockDocument(untouched)
     const restored = migrated?.state.roles.find((role) => role.id === 'role-lab-admin')
-    expect(restored?.grantIds).toEqual([...historical, 'g-personnel-read', 'g-personnel-create', 'g-personnel-update', 'g-personnel-archive', 'g-personnel-structure', 'g-personnel-account'])
+    expect(restored?.grantIds).toEqual([
+      ...historical,
+      'g-personnel-read',
+      'g-personnel-create',
+      'g-personnel-update',
+      'g-personnel-archive',
+      'g-personnel-structure',
+      'g-personnel-account',
+      'g-org-structure-read',
+      'g-org-structure-update',
+      'g-org-structure-archive',
+      'g-org-structure-configure',
+    ])
     expect(restored?.delegationGrantIds).toEqual(seed.roles.find((role) => role.id === 'role-lab-admin')?.delegationGrantIds)
     const named = {
       ...untouched,

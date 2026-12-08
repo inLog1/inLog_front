@@ -1,6 +1,7 @@
 const CREDENTIAL_ENDPOINTS = [
   'auth/login/',
   'auth/registration/',
+  'auth/mock-register/',
   'auth/password/reset/',
   'auth/password/reset/confirm/',
   'auth/registration/verify-email/',

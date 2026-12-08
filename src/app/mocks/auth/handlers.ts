@@ -9,6 +9,7 @@ import { configureInstallation, createOrganization, createProject, InstallationS
 import { deleteOrganizationRecord, readDirectory, updateOrganizationRecord, updateProjectRecord } from '../organizations/service'
 import { bearer, commit, json, load, MOCK_PREFIX, persistenceFailure, positiveId, readJson, reply, writeSupport } from '../http'
 import { createSalt, digestPassword } from './password'
+import { LocalRegistrationError, registerLocalUser } from './registration'
 import {
   cancelMockSso,
   capabilitiesOf,
@@ -51,6 +52,40 @@ export const authHandlers: HttpHandler[] = [
       return commit((state) => loginWithLocalDigest(state, email, digest, salt))
     }
     return commit((state) => loginWithPassword(state, email, password))
+  }),
+
+  http.post(`${MOCK_PREFIX}/auth/mock-register/`, async ({ request }) => {
+    const ready = await load('auth/mock-register/')
+    if (ready instanceof Response) return ready
+    const body = await readJson(request)
+    const password = text(body.password)
+    const confirmation = text(body.passwordConfirmation)
+    const givenName = text(body.givenName).trim()
+    const surname = text(body.surname).trim()
+    const email = text(body.email).trim().toLowerCase()
+    if (
+      password.length < 8
+      || password !== confirmation
+      || !givenName
+      || !surname
+      || !email.includes('@')
+      || /\s/.test(email)
+    ) {
+      return json({ code: 'invalid_registration' }, 400)
+    }
+    const salt = createSalt()
+    const hash = await digestPassword(password, salt)
+    try {
+      return await commit((state) => {
+        const next = registerLocalUser(state, { givenName, surname, email, salt, hash })
+        return loginWithLocalDigest(next, email, hash, salt)
+      })
+    } catch (error) {
+      if (error instanceof LocalRegistrationError) return json({ code: error.code }, error.status)
+      const failure = persistenceFailure(error)
+      if (failure) return failure
+      throw error
+    }
   }),
 
   http.post(`${MOCK_PREFIX}/auth/token/verify/`, async ({ request }) => {
