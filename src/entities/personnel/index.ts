@@ -57,5 +57,17 @@ export {
   useArchiveOrgWorkplaceMutation,
   useImportOrgStructureMutation,
   useSaveOrgSchemeLayoutMutation,
+  useGetPersonnelScheduleQuery,
+  useGetPersonnelAdmissionsQuery,
+  useGetPersonnelDocumentsQuery,
+  useCreatePersonnelDocumentMutation,
+  useUpdatePersonnelDocumentMutation,
+  useDeletePersonnelDocumentMutation,
+  useGetPersonnelCoursesQuery,
+  useCreatePersonnelCourseMutation,
+  useUpdatePersonnelCourseMutation,
+  useArchivePersonnelCourseMutation,
+  useDeletePersonnelCourseMutation,
+  useAssignPersonnelCourseMutation,
 } from './model/personnelApi'
 export type { OrgImportResult, OrgStructureSnapshot } from './model/personnelApi'

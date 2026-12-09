@@ -1,4 +1,5 @@
 import { inheritAccess } from './access'
+import { mergeSystemStructure, systemDirectories } from './system-records'
 import { defaultSectionViews, personnelBlockId, personnelNamedTabId } from './structure'
 import {
   COLUMN_FIO,
@@ -22,6 +23,8 @@ export const STARTER_DIRECTORY_KEYS = [
   'positions',
   'workplaces',
   'qualification-status',
+  'work-methods',
+  'document-kinds',
 ] as const
 
 export function directoryId(organizationId: number, key: string): string {
@@ -235,8 +238,8 @@ export function buildStarter(organizationId: number): StarterParts {
       templateId: PERSONNEL_TEMPLATE_ID,
       templateVersion: PERSONNEL_TEMPLATE_VERSION,
     },
-    directories,
+    directories: [...directories, ...systemDirectories(organizationId)],
     entries,
-    config,
+    config: mergeSystemStructure(config).config,
   }
 }

@@ -78,10 +78,10 @@ export const STANDARD_CARD_TABS = [
 export const STANDARD_SECTION_VIEWS = [
   { key: 'registry', label: 'Реестр сотрудников', system: true, configurable: true },
   { key: 'structure', label: 'Орг. структура', system: false, configurable: true },
-  { key: 'schedules', label: 'Графики', system: false, configurable: false },
-  { key: 'admitted', label: 'Списки допущенных', system: false, configurable: false },
-  { key: 'courses', label: 'Курсы обучения', system: false, configurable: false },
-  { key: 'documents', label: 'Документы', system: false, configurable: false },
+  { key: 'schedules', label: 'Графики', system: false, configurable: true },
+  { key: 'admitted', label: 'Списки допущенных', system: false, configurable: true },
+  { key: 'courses', label: 'Курсы обучения', system: false, configurable: true },
+  { key: 'documents', label: 'Документы', system: false, configurable: true },
 ] as const
 
 export type PersonnelAccessRule = {
@@ -246,6 +246,61 @@ export type PersonnelSectionView = {
   configurable: boolean
 }
 
+export const SCHEDULE_VIEW_KEYS = ['training', 'attestation', 'medical'] as const
+export type ScheduleViewKey = (typeof SCHEDULE_VIEW_KEYS)[number]
+
+/** Nested tabs of the schedules section. Hiding one does not delete employee rows. */
+export type PersonnelScheduleView = {
+  id: string
+  key: ScheduleViewKey
+  label: string
+  order: number
+  visible: boolean
+  system: boolean
+  access?: PersonnelAccessRule
+}
+
+export type PersonnelTableColumn = {
+  id: string
+  visible: boolean
+  order: number
+  /** Empty keeps the built-in label. The id remains the data key. */
+  label: string
+}
+
+export type PersonnelTableFilterConfig = {
+  id: string
+  enabled: boolean
+}
+
+/** Display settings for one personnel table. Working rows are not stored here. */
+export type PersonnelTableConfig = {
+  tableId: string
+  columns: PersonnelTableColumn[]
+  filters: PersonnelTableFilterConfig[]
+  access?: PersonnelAccessRule
+}
+
+export const COURSE_PERIOD_UNITS = ['day', 'month', 'year'] as const
+export type CoursePeriodUnit = (typeof COURSE_PERIOD_UNITS)[number]
+
+export type CoursePeriodicity = {
+  count: number
+  unit: CoursePeriodUnit
+}
+
+/** Catalog course. Assignments and completions stay on the employee training rows. */
+export type TrainingCourse = {
+  id: string
+  organizationId: number
+  title: string
+  organizer: string
+  periodicity: CoursePeriodicity | null
+  program: string
+  archived: boolean
+  revision: number
+}
+
 export type PersonnelConfig = {
   organizationId: number
   revision: number
@@ -256,6 +311,10 @@ export type PersonnelConfig = {
   fields: PersonnelField[]
   columns: string[]
   sectionViews?: PersonnelSectionView[]
+  /** Absent until the first save of table settings. Defaults apply until then. */
+  tableConfigs?: PersonnelTableConfig[]
+  /** Absent until migration. Defaults apply until then. */
+  scheduleViews?: PersonnelScheduleView[]
   createdAt?: string
   updatedAt?: string
 }

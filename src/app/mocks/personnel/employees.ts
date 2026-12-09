@@ -12,6 +12,7 @@ import {
 } from '../../../entities/personnel/model/types'
 import { externalIdentityClash, valueOccupied } from '../../../entities/personnel/model/rules'
 import { fieldHasData, parsePersonnelConfigWrite, viewerIsSuperadmin, viewerRoleIds } from './config-write'
+import { assertTrainingCourses } from './records'
 import { canEditField, editableFieldIds, projectConfig, projectRows, projectValues, viewerAccess } from './visibility'
 import type { FlowResult } from '../auth/flow'
 import type { MockState, MockUser } from '../db/types'
@@ -568,6 +569,8 @@ export function createEmployee(state: MockState, token: string | null, body: Rec
   if ('error' in rows) return problem(state, 400, rows.error, rows.fieldId ? { fieldId: rows.fieldId } : undefined)
   draft.values = applied.values
   draft.rows = rows.rows
+  const linked = assertTrainingCourses(state, config, draft.rows)
+  if (linked) return problem(state, 400, linked.error, { fieldId: linked.fieldId })
   const saved = insertEmployee(state, draft)
   if ('error' in saved) return problem(state, 409, saved.error)
   return done(saved.state, 201, { employee: presentEmployee(saved.state, who.user.id, config, draft) })
@@ -594,6 +597,8 @@ export function updateEmployee(
   if ('error' in applied) return problem(state, 400, applied.error, applied.fieldId ? { fieldId: applied.fieldId } : undefined)
   const rows = applyRows(config, current, body.rows, viewer)
   if ('error' in rows) return problem(state, 400, rows.error, rows.fieldId ? { fieldId: rows.fieldId } : undefined)
+  const linked = assertTrainingCourses(state, config, rows.rows)
+  if (linked) return problem(state, 400, linked.error, { fieldId: linked.fieldId })
   const next: Employee = { ...current, values: applied.values, rows: rows.rows, revision: current.revision + 1 }
   const saved = { ...state, employees: employees(state).map((item) => item.id === current.id ? next : item) }
   return done(saved, 200, { employee: presentEmployee(saved, who.user.id, config, next) })

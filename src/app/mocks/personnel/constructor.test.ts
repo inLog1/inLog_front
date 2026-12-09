@@ -313,10 +313,11 @@ describe('personnel constructor', () => {
     })
     expect(saved.status).toBe(200)
     const next = (saved.body as ConfigBody).config
-    const title = next.fields.find((field) => field.label === 'Название')
-    const issued = next.fields.find((field) => field.label === 'Дата выдачи')
-    const until = next.fields.find((field) => field.label === 'Действует до')
-    const note = next.fields.find((field) => field.label === 'Примечание')
+    const certificates = next.blocks.find((block) => block.label === 'Сертификаты сотрудника')
+    const title = next.fields.find((field) => field.label === 'Название' && field.blockId === certificates?.id)
+    const issued = next.fields.find((field) => field.label === 'Дата выдачи' && field.blockId === certificates?.id)
+    const until = next.fields.find((field) => field.label === 'Действует до' && field.blockId === certificates?.id)
+    const note = next.fields.find((field) => field.label === 'Примечание' && field.key === 'custom')
     const linked = next.fields.find((field) => field.origin && (field.origin as { type: string }).type === 'attribute')
     expect(title?.id).not.toBe('new:field:title')
     expect(linked?.label).toBe('Название')
@@ -332,7 +333,7 @@ describe('personnel constructor', () => {
       values: names(first.organizationId, 'Иванов', 'Иван', { [String(note?.id)]: 'Цех' }),
       rows: [{
         id: 'new:row-1',
-        blockId: String(next.blocks.find((block) => block.kind === 'repeating')?.id),
+        blockId: String(certificates?.id),
         values: { [String(title?.id)]: 'Охрана труда', [String(issued?.id)]: '2026-01-01', [String(until?.id)]: '2026-06-01' },
       }],
     })
@@ -345,7 +346,7 @@ describe('personnel constructor', () => {
       values: names(first.organizationId, 'Иванов', 'Иван', { [String(note?.id)]: 'Цех' }),
       rows: [{
         id: hired.state.employees[0]?.rows?.[0]?.id ?? '',
-        blockId: String(next.blocks.find((block) => block.kind === 'repeating')?.id),
+        blockId: String(certificates?.id),
         values: { [String(title?.id)]: 'Охрана труда', [String(issued?.id)]: '2026-06-01', [String(until?.id)]: '2026-01-01' },
       }],
     })
@@ -576,13 +577,13 @@ describe('personnel constructor', () => {
     })
     expect(saved.status).toBe(200)
     const next = (saved.body as ConfigBody).config
-    const note = next.fields.find((field) => field.label === 'Примечание')
+    const note = next.fields.find((field) => field.label === 'Примечание' && field.key === 'custom')
     const hired = createEmployee(saved.state, first.token, {
       organizationId: first.organizationId,
       values: names(first.organizationId, 'Иванов', 'Иван', { [String(note?.id)]: 'Цех' }),
     })
     expect(hired.status).toBe(201)
-    const blockId = next.blocks.find((block) => block.kind === 'repeating')?.id
+    const blockId = next.blocks.find((block) => block.label === 'Сертификаты')?.id
     const moved = updatePersonnelConfig(hired.state, first.token, {
       organizationId: first.organizationId,
       expectedRevision: next.revision,

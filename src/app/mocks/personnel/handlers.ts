@@ -26,6 +26,20 @@ import {
 } from './employees'
 import { readCorporateOverview } from './overview'
 import {
+  archiveCourse,
+  assignCourse,
+  createCourse,
+  createDocument,
+  deleteCourse,
+  deleteDocument,
+  readAdmissions,
+  readCourses,
+  readDocuments,
+  readSchedule,
+  updateCourse,
+  updateDocument,
+} from './records'
+import {
   archiveOrgNode,
   archiveOrgWorkplace,
   createOrgNode,
@@ -213,6 +227,69 @@ export const personnelHandlers: HttpHandler[] = [
     const ready = await load('personnel/org-structure/import/')
     if (ready instanceof Response) return ready
     return reply(importOrgStructure(ready, bearer(request), body))
+  }),
+  http.get(`${MOCK_PREFIX}/personnel/schedules/`, async ({ request }) => {
+    const ready = await load('personnel/schedules/')
+    if (ready instanceof Response) return ready
+    const organizationId = organizationQuery(request)
+    if (organizationId == null) return json({ code: 'invalid_organization' }, 400)
+    return reply(readSchedule(ready, bearer(request), organizationId, new URL(request.url).searchParams.get('kind') ?? ''))
+  }),
+  http.get(`${MOCK_PREFIX}/personnel/admissions/`, async ({ request }) => {
+    const ready = await load('personnel/admissions/')
+    if (ready instanceof Response) return ready
+    const organizationId = organizationQuery(request)
+    if (organizationId == null) return json({ code: 'invalid_organization' }, 400)
+    return reply(readAdmissions(ready, bearer(request), organizationId))
+  }),
+  http.get(`${MOCK_PREFIX}/personnel/documents/`, async ({ request }) => {
+    const ready = await load('personnel/documents/')
+    if (ready instanceof Response) return ready
+    const organizationId = organizationQuery(request)
+    if (organizationId == null) return json({ code: 'invalid_organization' }, 400)
+    return reply(readDocuments(ready, bearer(request), organizationId))
+  }),
+  http.post(`${MOCK_PREFIX}/personnel/documents/`, async ({ request }) => {
+    const body = await readJson(request)
+    return commit((state) => createDocument(state, bearer(request), body))
+  }),
+  http.patch(`${MOCK_PREFIX}/personnel/documents/:rowId/`, async ({ request, params }) => {
+    const body = await readJson(request)
+    return commit((state) => updateDocument(state, bearer(request), String(params.rowId), body))
+  }),
+  http.delete(`${MOCK_PREFIX}/personnel/documents/:rowId/`, async ({ request, params }) => {
+    const body = await readJson(request)
+    return commit((state) => deleteDocument(state, bearer(request), String(params.rowId), body))
+  }),
+  http.get(`${MOCK_PREFIX}/personnel/courses/`, async ({ request }) => {
+    const ready = await load('personnel/courses/')
+    if (ready instanceof Response) return ready
+    const organizationId = organizationQuery(request)
+    if (organizationId == null) return json({ code: 'invalid_organization' }, 400)
+    return reply(readCourses(ready, bearer(request), organizationId))
+  }),
+  http.post(`${MOCK_PREFIX}/personnel/courses/`, async ({ request }) => {
+    const body = await readJson(request)
+    return commit((state) => createCourse(state, bearer(request), body))
+  }),
+  http.patch(`${MOCK_PREFIX}/personnel/courses/:courseId/`, async ({ request, params }) => {
+    const body = await readJson(request)
+    return commit((state) => updateCourse(state, bearer(request), String(params.courseId), body))
+  }),
+  http.post(`${MOCK_PREFIX}/personnel/courses/:courseId/archive/`, async ({ request, params }) => {
+    const body = await readJson(request)
+    return commit((state) => archiveCourse(state, bearer(request), String(params.courseId), body))
+  }),
+  http.delete(`${MOCK_PREFIX}/personnel/courses/:courseId/`, async ({ request, params }) => {
+    const ready = await load('personnel/courses/:courseId/')
+    if (ready instanceof Response) return ready
+    const organizationId = organizationQuery(request)
+    if (organizationId == null) return json({ code: 'invalid_organization' }, 400)
+    return commit((state) => deleteCourse(state, bearer(request), String(params.courseId), organizationId, revisionQuery(request)))
+  }),
+  http.post(`${MOCK_PREFIX}/personnel/courses/:courseId/assignments/`, async ({ request, params }) => {
+    const body = await readJson(request)
+    return commit((state) => assignCourse(state, bearer(request), String(params.courseId), body))
   }),
   http.get(`${MOCK_PREFIX}/personnel/accounts/`, async ({ request }) => {
     const ready = await load('personnel/accounts/')

@@ -5,6 +5,7 @@ import { FORM_GRANT_DEFINITIONS } from './form-grants'
 import { ROLE_GRANT_DEFINITIONS } from './role-grants'
 import { SECTION_GRANT_DEFINITIONS } from './section-grants'
 import { TABLE_VIEW_GRANT_DEFINITIONS } from './table-view-grants'
+import { mergeSystemStructure, systemDirectories } from '../../../entities/personnel/model/system-records'
 import { MOCK_SCHEMA_VERSION } from './constants'
 import { DIRECTORY_CATALOG_GRANTS } from './organization-grants'
 import { LABORATORY_FIXTURE_BASE_GRANT_IDS, LABORATORY_WITH_PERSONNEL_GRANT_IDS, ORG_STRUCTURE_FIXTURE_GRANT_IDS, PERSONNEL_FIXTURE_GRANT_IDS, PERSONNEL_GRANT_DEFINITIONS } from './personnel-grants'
@@ -76,6 +77,8 @@ import type { SampleCodeCounters } from '../../../entities/sample'
  * Dropdown fields that still store choices are copied into a constructor directory once.
  * Field ids and record ids stay the same. A second migration does not create another directory.
  * Working records, files and templates are not invented.
+ * Version 22 adds the personnel course list when it is missing and the system blocks
+ * the schedules, admissions and documents read. It does not invent employees, courses or rows.
  */
 export function migrateMockDocument(record: MockState): { state: MockState; changed: boolean } | null {
   if (!Number.isInteger(record.schemaVersion) || record.schemaVersion < 1 || record.schemaVersion > MOCK_SCHEMA_VERSION) {
@@ -151,18 +154,41 @@ export function migrateMockDocument(record: MockState): { state: MockState; chan
     ? withOrgConfigs
     : { ...withOrgConfigs, orgSchemeLayouts: [] }
   const schemeLayoutsChanged = withSchemeLayouts !== withOrgConfigs
-  if (!rolesChanged && !revisionChanged && !versionChanged && !tasksChanged && !constructorChanged && !auditChanged && !formsChanged && !viewsChanged && !daysChanged && !sectionsChanged && !roleGrantsChanged && !installationChanged && !revisionsChanged && !personnelChanged && !adminStaffChanged && !residentsChanged && !requestsChanged && !requestBodiesChanged && !requestFilesChanged && !samplesChanged && !sampleGrantsChanged && !programRolesChanged && !sampleRolesChanged && !fixturePersonnelChanged && !fixtureOrgChanged && !templatesChanged && !dropdownsChanged && !semanticKeysChanged && !orgConfigsChanged && !schemeLayoutsChanged) {
+  const withPersonnelRecords = ensurePersonnelRecords(withSchemeLayouts)
+  const personnelRecordsChanged = withPersonnelRecords !== withSchemeLayouts
+  if (!rolesChanged && !revisionChanged && !versionChanged && !tasksChanged && !constructorChanged && !auditChanged && !formsChanged && !viewsChanged && !daysChanged && !sectionsChanged && !roleGrantsChanged && !installationChanged && !revisionsChanged && !personnelChanged && !adminStaffChanged && !residentsChanged && !requestsChanged && !requestBodiesChanged && !requestFilesChanged && !samplesChanged && !sampleGrantsChanged && !programRolesChanged && !sampleRolesChanged && !fixturePersonnelChanged && !fixtureOrgChanged && !templatesChanged && !dropdownsChanged && !semanticKeysChanged && !orgConfigsChanged && !schemeLayoutsChanged && !personnelRecordsChanged) {
     return { state: record, changed: false }
   }
   return {
     changed: true,
     state: {
-      ...withSchemeLayouts,
+      ...withPersonnelRecords,
       schemaVersion: MOCK_SCHEMA_VERSION,
       recordRevision,
       roles: fixtureOrg.roles,
     },
   }
+}
+
+function ensurePersonnelRecords(state: MockState): MockState {
+  let changed = false
+  const trainingCourses = Array.isArray(state.trainingCourses) ? state.trainingCourses : []
+  if (!Array.isArray(state.trainingCourses)) changed = true
+  const personnelConfigs = (state.personnelConfigs ?? []).map((config) => {
+    const merged = mergeSystemStructure(config)
+    if (merged.changed) changed = true
+    return merged.config
+  })
+  const directoryDefinitions = [...(state.directoryDefinitions ?? [])]
+  for (const config of personnelConfigs) {
+    for (const directory of systemDirectories(config.organizationId)) {
+      if (directoryDefinitions.some((item) => item.organizationId === config.organizationId && item.key === directory.key)) continue
+      directoryDefinitions.push(directory)
+      changed = true
+    }
+  }
+  if (!changed) return state
+  return { ...state, trainingCourses, personnelConfigs, directoryDefinitions }
 }
 
 function ensureDirectorySemanticKeys(state: MockState): MockState {

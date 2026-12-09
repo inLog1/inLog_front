@@ -10,6 +10,7 @@ import {
   useGetEmployeeQuery,
   useGetLinkableAccountsQuery,
   useGetPersonnelConfigQuery,
+  useGetPersonnelCoursesQuery,
   useLinkEmployeeAccountMutation,
   useUpdateEmployeeMutation,
   type DirectoryOptions,
@@ -17,6 +18,7 @@ import {
   type EmployeeCard,
 } from '../../../entities/personnel'
 import { previewValue } from '../../../entities/personnel/model/field-rules'
+import { readPersonnelFile } from '../../../entities/personnel/model/personnel-files'
 import { fieldOnRepeatingBlock, resolvedStructure, tabIsShown } from '../../../entities/personnel/model/structure'
 import type { PersonnelConfig, PersonnelField, PersonnelRepeatRow, PersonnelValue } from '../../../entities/personnel/model/types'
 import { routes } from '../../../shared/lib/routes'
@@ -45,6 +47,7 @@ export function EmployeeForm({
   organizationId,
   organizationName,
   employeeId,
+  initialTabKey,
   onClose,
   layout = 'page',
   hideOrganization = false,
@@ -55,6 +58,7 @@ export function EmployeeForm({
   organizationId: number
   organizationName: string
   employeeId: string | null
+  initialTabKey?: string | null
   onClose: (savedId?: string) => void
   /** `columns` shows one section per tab, at most two fields across. */
   layout?: 'page' | 'columns'
@@ -87,6 +91,7 @@ export function EmployeeForm({
       config={sourceConfig}
       options={options}
       employee={card?.employee ?? null}
+      initialTabKey={initialTabKey}
       canSave={employeeId ? permissions.update : permissions.create}
       canArchive={permissions.archive}
       canLink={permissions.account}
@@ -106,6 +111,7 @@ function EmployeeEditor({
   config,
   options,
   employee,
+  initialTabKey,
   canSave,
   canArchive,
   canLink,
@@ -121,6 +127,7 @@ function EmployeeEditor({
   config: PersonnelConfig
   options: Record<string, DirectoryOptions>
   employee: EmployeeCard | null
+  initialTabKey?: string | null
   canSave: boolean
   canArchive: boolean
   canLink: boolean
@@ -138,7 +145,6 @@ function EmployeeEditor({
   const [rows, setRows] = useState<PersonnelRepeatRow[]>(initialRows)
   const [recordHints, setRecordHints] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
-  const [formTab, setFormTab] = useState('employee')
   const [workplaceNote, setWorkplaceNote] = useState(false)
   const [createEmployee, createState] = useCreateEmployeeMutation()
   const [updateEmployee, updateState] = useUpdateEmployeeMutation()
@@ -149,7 +155,15 @@ function EmployeeEditor({
   const tabs = structure.blocks.length >= 0
     ? [...config.tabs].filter((tab) => tabIsShown(tab)).sort((a, b) => a.order - b.order)
     : []
-  const [tabId, setTabId] = useState(tabs[0]?.id ?? '')
+  const requestedTabId = tabs.find((tab) => tab.builtinKey === initialTabKey || tab.id.endsWith(`:${initialTabKey}`))?.id ?? ''
+  const [tabId, setTabId] = useState(requestedTabId || tabs[0]?.id || '')
+  const [formTab, setFormTab] = useState(requestedTabId || 'employee')
+  useEffect(() => {
+    if (requestedTabId) {
+      setTabId(requestedTabId)
+      setFormTab(requestedTabId)
+    }
+  }, [requestedTabId])
 
   const save = async () => {
     setError('')
@@ -652,6 +666,9 @@ function FieldInput({
   const { t } = useTranslation()
   const label = `${field.label}${field.required ? ' *' : ''}`
   const anchorId = `personnel-field-${field.id}`
+  if (field.key === 'training-course') {
+    return <CourseField anchorId={anchorId} label={label} organizationId={organizationId} value={typeof value === 'string' ? value : ''} disabled={disabled} onChange={onChange} />
+  }
   if (field.type === 'directory' && field.directoryKey) {
     const option = directory ?? options[field.directoryKey]
     if (!option) return <p id={anchorId} className="text-sm text-muted-foreground">{field.label}</p>
@@ -734,7 +751,7 @@ function FieldInput({
               onChange(null)
               return
             }
-            onChange(JSON.stringify({ name: file.name, mime: file.type, size: file.size }))
+            void readPersonnelFile(file).then((stored) => onChange(stored))
           }}
         />
         {meta ? <span className="text-xs text-muted-foreground">{meta.name}</span> : null}
@@ -751,7 +768,7 @@ function FieldInput({
           value={typeof value === 'string' ? value : null}
           disabled={disabled}
           fromYear={year - 120}
-          toYear={year}
+          toYear={field.key === 'birth-date' ? year : year + 30}
           onChange={(next) => onChange(next)}
         />
       </label>
@@ -901,6 +918,36 @@ export function PersonnelSchemaPreview({
       />
       }
     </div>
+  )
+}
+
+function CourseField({
+  anchorId,
+  label,
+  organizationId,
+  value,
+  disabled,
+  onChange,
+}: {
+  anchorId: string
+  label: string
+  organizationId: number
+  value: string
+  disabled: boolean
+  onChange: (value: PersonnelValue) => void
+}) {
+  const { t } = useTranslation()
+  const courses = useGetPersonnelCoursesQuery({ organizationId })
+  const options = (courses.data?.courses ?? []).filter((course) => !course.archived || course.id === value)
+  return (
+    <label id={anchorId} className="grid gap-1 text-sm">
+      {label}
+      <select className="h-9 rounded-md border border-border bg-background px-2" value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
+        <option value="">{t('personnel.records.pick-course')}</option>
+        {options.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}
+      </select>
+      {!courses.isLoading && !courses.isFetching && options.length === 0 ? <span className="text-xs text-muted-foreground">{t('personnel.records.empty.courses')}</span> : null}
+    </label>
   )
 }
 

@@ -3,6 +3,14 @@ import { parseCorporateOverview, type CorporateOverview } from './overview'
 import type { OrgSchemeLayout, OrgSchemePosition } from './org-scheme'
 import type { OrgStructureConfig } from './org-structure'
 import type {
+  AdmissionResponse,
+  CourseListResponse,
+  DocumentResponse,
+  ScheduleKind,
+  ScheduleResponse,
+} from './record-views'
+import type { CoursePeriodicity, TrainingCourse } from './types'
+import type {
   DirectoryCatalogSection,
   DirectoryDefinition,
   DirectoryField,
@@ -16,6 +24,7 @@ import type {
   PersonnelFieldOrigin,
   PersonnelPermissions,
   PersonnelRepeatRow,
+  PersonnelScheduleView,
   PersonnelSectionView,
   PersonnelTab,
   PersonnelValue,
@@ -204,6 +213,8 @@ export type ConfigWrite = {
   }>
   columns: string[]
   sectionViews?: Array<Pick<PersonnelSectionView, 'id' | 'label' | 'order' | 'visible'>>
+  tableConfigs?: PersonnelConfig['tableConfigs']
+  scheduleViews?: Array<Pick<PersonnelScheduleView, 'id' | 'label' | 'order' | 'visible'> & { access?: PersonnelAccessRule }>
 }
 
 export const CORPORATE_OVERVIEW_TAG = { type: 'Personnel' as const, id: 'overview' }
@@ -369,15 +380,15 @@ export const personnelApi = platformApi.injectEndpoints({
     }),
     createEmployee: build.mutation<{ employee: EmployeeCard }, { organizationId: number; values: Record<string, PersonnelValue>; rows?: PersonnelRepeatRow[] }>({
       query: (body) => ({ url: 'personnel/employees/', method: 'POST', body }),
-      invalidatesTags: [{ type: 'Personnel', id: 'list' }, CORPORATE_OVERVIEW_TAG],
+      invalidatesTags: (_result, _error, arg) => personnelRecordTags(arg.organizationId),
     }),
     updateEmployee: build.mutation<{ employee: EmployeeCard }, { employeeId: string; organizationId: number; expectedRevision: number; values: Record<string, PersonnelValue>; rows?: PersonnelRepeatRow[] }>({
       query: ({ employeeId, ...body }) => ({ url: `personnel/employees/${employeeId}/`, method: 'PUT', body }),
-      invalidatesTags: (_result, _error, arg) => [{ type: 'Personnel', id: arg.employeeId }, { type: 'Personnel', id: 'list' }, CORPORATE_OVERVIEW_TAG],
+      invalidatesTags: (_result, _error, arg) => personnelRecordTags(arg.organizationId, arg.employeeId),
     }),
     archiveEmployee: build.mutation<{ employee: EmployeeCard }, { employeeId: string; organizationId: number; expectedRevision: number; archived: boolean }>({
       query: ({ employeeId, ...body }) => ({ url: `personnel/employees/${employeeId}/archive/`, method: 'POST', body }),
-      invalidatesTags: (_result, _error, arg) => [{ type: 'Personnel', id: arg.employeeId }, { type: 'Personnel', id: 'list' }, CORPORATE_OVERVIEW_TAG],
+      invalidatesTags: (_result, _error, arg) => personnelRecordTags(arg.organizationId, arg.employeeId),
     }),
     linkEmployeeAccount: build.mutation<{ employee: EmployeeCard }, { employeeId: string; organizationId: number; expectedRevision: number; accountId: number | null }>({
       query: ({ employeeId, ...body }) => ({ url: `personnel/employees/${employeeId}/account/`, method: 'POST', body }),
@@ -432,6 +443,57 @@ export const personnelApi = platformApi.injectEndpoints({
       query: (body) => ({ url: 'personnel/org-structure/import/', method: 'POST', body }),
       invalidatesTags: (result, _error, arg) => (result?.committed ? orgTags(arg.organizationId) : []),
     }),
+    getPersonnelSchedule: build.query<ScheduleResponse, { organizationId: number; kind: ScheduleKind }>({
+      query: ({ organizationId, kind }) => `personnel/schedules/?organization=${organizationId}&kind=${kind}`,
+      providesTags: (_result, _error, arg) => [{ type: 'Personnel', id: `schedules-${arg.organizationId}` }],
+    }),
+    getPersonnelAdmissions: build.query<AdmissionResponse, { organizationId: number }>({
+      query: ({ organizationId }) => `personnel/admissions/?organization=${organizationId}`,
+      providesTags: (_result, _error, arg) => [{ type: 'Personnel', id: `admissions-${arg.organizationId}` }],
+    }),
+    getPersonnelDocuments: build.query<DocumentResponse, { organizationId: number }>({
+      query: ({ organizationId }) => `personnel/documents/?organization=${organizationId}`,
+      providesTags: (_result, _error, arg) => [{ type: 'Personnel', id: `documents-${arg.organizationId}` }],
+    }),
+    createPersonnelDocument: build.mutation<{ employeeId: string; revision: number }, { organizationId: number; employeeId: string; expectedRevision: number; title: string; kindId?: string; file?: string; date?: string; number?: string; until?: string; note?: string }>({
+      query: (body) => ({ url: 'personnel/documents/', method: 'POST', body }),
+      invalidatesTags: (_result, _error, arg) => personnelRecordTags(arg.organizationId, arg.employeeId),
+    }),
+    updatePersonnelDocument: build.mutation<{ employeeId: string; revision: number }, { organizationId: number; employeeId: string; rowId: string; expectedRevision: number; title: string; kindId?: string; file?: string; date?: string; number?: string; until?: string; note?: string }>({
+      query: ({ rowId, ...body }) => ({ url: `personnel/documents/${rowId}/`, method: 'PATCH', body }),
+      invalidatesTags: (_result, _error, arg) => personnelRecordTags(arg.organizationId, arg.employeeId),
+    }),
+    deletePersonnelDocument: build.mutation<{ employeeId: string; revision: number }, { organizationId: number; employeeId: string; rowId: string; expectedRevision: number }>({
+      query: ({ rowId, ...body }) => ({ url: `personnel/documents/${rowId}/`, method: 'DELETE', body }),
+      invalidatesTags: (_result, _error, arg) => personnelRecordTags(arg.organizationId, arg.employeeId),
+    }),
+    getPersonnelCourses: build.query<CourseListResponse, { organizationId: number }>({
+      query: ({ organizationId }) => `personnel/courses/?organization=${organizationId}`,
+      providesTags: (_result, _error, arg) => [{ type: 'Personnel', id: `courses-${arg.organizationId}` }],
+    }),
+    createPersonnelCourse: build.mutation<{ course: TrainingCourse }, { organizationId: number; title: string; organizer: string; periodicity: CoursePeriodicity | null; program: string }>({
+      query: (body) => ({ url: 'personnel/courses/', method: 'POST', body }),
+      invalidatesTags: (_result, _error, arg) => personnelRecordTags(arg.organizationId),
+    }),
+    updatePersonnelCourse: build.mutation<{ course: TrainingCourse }, { courseId: string; organizationId: number; expectedRevision: number; title: string; organizer: string; periodicity: CoursePeriodicity | null; program: string }>({
+      query: ({ courseId, ...body }) => ({ url: `personnel/courses/${courseId}/`, method: 'PATCH', body }),
+      invalidatesTags: (_result, _error, arg) => personnelRecordTags(arg.organizationId),
+    }),
+    archivePersonnelCourse: build.mutation<{ course: TrainingCourse }, { courseId: string; organizationId: number; expectedRevision: number; archived: boolean }>({
+      query: ({ courseId, ...body }) => ({ url: `personnel/courses/${courseId}/archive/`, method: 'POST', body }),
+      invalidatesTags: (_result, _error, arg) => personnelRecordTags(arg.organizationId),
+    }),
+    deletePersonnelCourse: build.mutation<{ id: string }, { courseId: string; organizationId: number; expectedRevision: number }>({
+      query: ({ courseId, organizationId, expectedRevision }) => ({
+        url: `personnel/courses/${courseId}/?organization=${organizationId}&expectedRevision=${expectedRevision}`,
+        method: 'DELETE',
+      }),
+      invalidatesTags: (_result, _error, arg) => personnelRecordTags(arg.organizationId),
+    }),
+    assignPersonnelCourse: build.mutation<{ assigned: string[]; skipped: string[] }, { courseId: string; organizationId: number; employeeIds: string[] }>({
+      query: ({ courseId, ...body }) => ({ url: `personnel/courses/${courseId}/assignments/`, method: 'POST', body }),
+      invalidatesTags: (_result, _error, arg) => personnelRecordTags(arg.organizationId),
+    }),
     saveOrgSchemeLayout: build.mutation<OrgStructureSnapshot, { organizationId: number; expectedRevision: number; positions: OrgSchemePosition[] }>({
       query: (body) => ({ url: 'personnel/org-structure/layout/', method: 'PUT', body }),
       invalidatesTags: (_result, _error, arg) => [{ type: 'OrgStructure', id: arg.organizationId }],
@@ -446,6 +508,19 @@ export const personnelApi = platformApi.injectEndpoints({
     }),
   }),
 })
+
+function personnelRecordTags(organizationId: number, employeeId?: string) {
+  return [
+    { type: 'Personnel' as const, id: 'list' },
+    { type: 'Personnel' as const, id: `list-${organizationId}` },
+    { type: 'Personnel' as const, id: `schedules-${organizationId}` },
+    { type: 'Personnel' as const, id: `admissions-${organizationId}` },
+    { type: 'Personnel' as const, id: `documents-${organizationId}` },
+    { type: 'Personnel' as const, id: `courses-${organizationId}` },
+    ...(employeeId ? [{ type: 'Personnel' as const, id: employeeId }] : []),
+    CORPORATE_OVERVIEW_TAG,
+  ]
+}
 
 function orgTags(organizationId: number) {
   return [
@@ -489,4 +564,16 @@ export const {
   useArchiveOrgWorkplaceMutation,
   useImportOrgStructureMutation,
   useSaveOrgSchemeLayoutMutation,
+  useGetPersonnelScheduleQuery,
+  useGetPersonnelAdmissionsQuery,
+  useGetPersonnelDocumentsQuery,
+  useCreatePersonnelDocumentMutation,
+  useUpdatePersonnelDocumentMutation,
+  useDeletePersonnelDocumentMutation,
+  useGetPersonnelCoursesQuery,
+  useCreatePersonnelCourseMutation,
+  useUpdatePersonnelCourseMutation,
+  useArchivePersonnelCourseMutation,
+  useDeletePersonnelCourseMutation,
+  useAssignPersonnelCourseMutation,
 } = personnelApi

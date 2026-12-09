@@ -107,7 +107,7 @@ describe('personnel and directories', () => {
     const workspace = state.organizationWorkspaces.filter((item) => item.organizationId === organizationId)
     expect(workspace).toEqual([{ organizationId, templateId: 'personnel-starter', templateVersion: 2 }])
     expect(state.directoryDefinitions.filter((item) => item.organizationId === organizationId).map((item) => item.key)).toEqual([
-      'departments', 'positions', 'workplaces', 'qualification-status',
+      'departments', 'positions', 'workplaces', 'qualification-status', 'work-methods', 'document-kinds',
     ])
     const statuses = state.directoryEntries.filter((item) => item.organizationId === organizationId)
     expect(statuses.map((item) => Object.values(item.values)[0])).toEqual(['Не указано', 'Подтверждена', 'Требует подтверждения'])

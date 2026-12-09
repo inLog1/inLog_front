@@ -3,10 +3,12 @@ import { inheritAccess, layerAllows } from '../../../entities/personnel/model/ac
 import { repeatingStorageId } from '../../../entities/personnel/model/projection'
 import { stringTypesCompatible } from '../../../entities/personnel/model/field-rules'
 import { valueOccupied } from '../../../entities/personnel/model/rules'
+import { defaultScheduleViews } from '../../../entities/personnel/model/system-records'
 import {
   personnelNamedTabId,
   standardTabKey,
 } from '../../../entities/personnel/model/structure'
+import { columnCatalog, filterCatalog, isPersonnelTableId, requiredColumn } from '../../../entities/personnel/model/table-config'
 import {
   COLUMN_FIO,
   COLUMN_STATE,
@@ -25,7 +27,9 @@ import {
   type PersonnelFieldOrigin,
   type PersonnelFieldType,
   type PersonnelGroup,
+  type PersonnelScheduleView,
   type PersonnelSectionView,
+  type PersonnelTableConfig,
   type PersonnelTab,
   type PersonnelValue,
 } from '../../../entities/personnel/model/types'
@@ -183,7 +187,7 @@ export function parsePersonnelConfigWrite(
   current: PersonnelConfig,
   body: Record<string, unknown>,
 ): { config: PersonnelConfig } | ConfigError {
-  if (!allowedKeys(body, ['organizationId', 'expectedRevision', 'tabs', 'blocks', 'fields', 'columns', 'sectionViews'])) {
+  if (!allowedKeys(body, ['organizationId', 'expectedRevision', 'tabs', 'blocks', 'fields', 'columns', 'sectionViews', 'tableConfigs', 'scheduleViews'])) {
     return { error: 'unknown_key' }
   }
   if (!Array.isArray(body.tabs) || !Array.isArray(body.fields) || !Array.isArray(body.columns)) return { error: 'invalid_config' }
@@ -206,6 +210,10 @@ export function parsePersonnelConfigWrite(
   if ('error' in columns) return columns
   const views = parseViews(current, body.sectionViews)
   if ('error' in views) return views
+  const tables = parseTableConfigs(current, body.tableConfigs, knownRoles)
+  if ('error' in tables) return tables
+  const schedules = parseScheduleViews(current, body.scheduleViews, knownRoles)
+  if ('error' in schedules) return schedules
   const loss = checkRemovals(state, current, tabs.tabs, blocks.blocks, fields.fields)
   if (loss) return loss
   return {
@@ -217,6 +225,8 @@ export function parsePersonnelConfigWrite(
       fields: fields.fields,
       columns: columns.columns,
       sectionViews: views.views,
+      tableConfigs: tables.tables,
+      scheduleViews: schedules.views,
       createdAt: current.createdAt ?? new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     },
@@ -233,9 +243,10 @@ function rewriteTabId(item: unknown, tabMap: Map<string, string>): unknown {
 function rewriteFieldPlacement(item: unknown, tabMap: Map<string, string>, blockMap: Map<string, string>): unknown {
   if (!item || typeof item !== 'object' || Array.isArray(item)) return item
   const field = item as Record<string, unknown>
-  const tabId = typeof field.tabId === 'string' ? tabMap.get(field.tabId) ?? field.tabId : field.tabId
-  const blockId = typeof field.blockId === 'string' ? blockMap.get(field.blockId) ?? field.blockId : field.blockId
-  return { ...field, tabId, blockId }
+  const next: Record<string, unknown> = { ...field }
+  if (typeof field.tabId === 'string') next.tabId = tabMap.get(field.tabId) ?? field.tabId
+  if (typeof field.blockId === 'string') next.blockId = blockMap.get(field.blockId) ?? field.blockId
+  return next
 }
 
 function parseTabs(current: PersonnelConfig, raw: unknown[], knownRoles: Set<string>): { tabs: PersonnelTab[]; idMap: Map<string, string> } | ConfigError {
@@ -640,6 +651,80 @@ function checkRequiredAccess(
     }
   }
   return null
+}
+
+function parseTableConfigs(
+  current: PersonnelConfig,
+  raw: unknown,
+  knownRoles: Set<string>,
+): { tables: PersonnelTableConfig[] | undefined } | ConfigError {
+  if (raw == null) return { tables: current.tableConfigs }
+  if (!Array.isArray(raw)) return { error: 'invalid_config' }
+  const tables: PersonnelTableConfig[] = []
+  const seen = new Set<string>()
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return { error: 'invalid_config' }
+    const body = item as Record<string, unknown>
+    if (!allowedKeys(body, ['tableId', 'columns', 'filters', 'access'])) return { error: 'unknown_key' }
+    if (typeof body.tableId !== 'string' || !isPersonnelTableId(body.tableId) || seen.has(body.tableId)) return { error: 'invalid_config' }
+    seen.add(body.tableId)
+    if (!Array.isArray(body.columns) || !Array.isArray(body.filters)) return { error: 'invalid_config' }
+    const allowedColumns = new Set(columnCatalog(body.tableId))
+    const columns: PersonnelTableConfig['columns'] = []
+    for (const column of body.columns) {
+      if (!column || typeof column !== 'object' || Array.isArray(column)) return { error: 'invalid_config' }
+      const entry = column as Record<string, unknown>
+      if (!allowedKeys(entry, ['id', 'visible', 'order', 'label'])) return { error: 'unknown_key' }
+      if (typeof entry.id !== 'string' || !allowedColumns.has(entry.id) || columns.some((item) => item.id === entry.id)) return { error: 'invalid_config' }
+      if (typeof entry.visible !== 'boolean' || typeof entry.order !== 'number' || typeof entry.label !== 'string') return { error: 'invalid_config' }
+      if (entry.label.trim().length > 80) return { error: 'invalid_config' }
+      if (requiredColumn(body.tableId, entry.id) && !entry.visible) return { error: 'system_field' }
+      columns.push({ id: entry.id, visible: entry.visible, order: entry.order, label: entry.label.trim() })
+    }
+    if (columns.length !== allowedColumns.size) return { error: 'invalid_config' }
+    const allowedFilters = new Set(filterCatalog(body.tableId))
+    const filters: PersonnelTableConfig['filters'] = []
+    for (const filter of body.filters) {
+      if (!filter || typeof filter !== 'object' || Array.isArray(filter)) return { error: 'invalid_config' }
+      const entry = filter as Record<string, unknown>
+      if (!allowedKeys(entry, ['id', 'enabled'])) return { error: 'unknown_key' }
+      if (typeof entry.id !== 'string' || !allowedFilters.has(entry.id) || filters.some((item) => item.id === entry.id)) return { error: 'invalid_config' }
+      if (typeof entry.enabled !== 'boolean') return { error: 'invalid_config' }
+      filters.push({ id: entry.id, enabled: entry.enabled })
+    }
+    if (filters.length !== allowedFilters.size) return { error: 'invalid_config' }
+    const access = parseAccess(body.access, knownRoles)
+    if ('error' in access) return access
+    tables.push({ tableId: body.tableId, columns, filters, access })
+  }
+  return { tables }
+}
+
+function parseScheduleViews(
+  current: PersonnelConfig,
+  raw: unknown,
+  knownRoles: Set<string>,
+): { views: PersonnelScheduleView[] | undefined } | ConfigError {
+  if (raw == null) return { views: current.scheduleViews }
+  if (!Array.isArray(raw)) return { error: 'invalid_config' }
+  const defaults = defaultScheduleViews(current.organizationId)
+  const views: PersonnelScheduleView[] = []
+  const seen = new Set<string>()
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return { error: 'invalid_config' }
+    const body = item as Record<string, unknown>
+    if (!allowedKeys(body, ['id', 'label', 'order', 'visible', 'access'])) return { error: 'unknown_key' }
+    if (typeof body.id !== 'string' || typeof body.label !== 'string' || !body.label.trim() || body.label.trim().length > 80) return { error: 'invalid_config' }
+    if (typeof body.order !== 'number' || typeof body.visible !== 'boolean') return { error: 'invalid_config' }
+    const previous = defaults.find((view) => view.id === body.id)
+    if (!previous || seen.has(previous.id)) return { error: 'invalid_config' }
+    seen.add(previous.id)
+    const access = parseAccess(body.access, knownRoles)
+    if ('error' in access) return access
+    views.push({ ...previous, label: body.label.trim(), order: body.order, visible: body.visible, access })
+  }
+  if (defaults.some((view) => !seen.has(view.id))) return { error: 'invalid_config' }
+  return { views }
 }
 
 function parseColumns(fields: PersonnelField[], blocks: PersonnelBlock[], raw: unknown[]): { columns: string[] } | ConfigError {

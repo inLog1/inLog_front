@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { Settings } from 'lucide-react'
@@ -24,7 +24,6 @@ import { Button } from '../../../shared/ui/button'
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
 } from '../../../shared/ui/dialog'
 import { PageState } from '../../../shared/ui/page'
@@ -32,8 +31,14 @@ import { TabButton } from '../../../shared/ui/tab-button'
 import { AddEmployeeDialog } from './AddEmployeeDialog'
 import { EditEmployeeDialog } from './EditEmployeeDialog'
 import { PersonnelOrgStructure } from './PersonnelOrgStructure'
+import { defaultScheduleViews } from '../../../entities/personnel/model/system-records'
+import { filterEnabled, resolvedTableConfig } from '../../../entities/personnel/model/table-config'
 import { PersonnelConstructor } from './PersonnelConstructor'
 import { PersonnelRegistry } from './PersonnelRegistry'
+import { PersonnelAdmissions } from './records/PersonnelAdmissions'
+import { PersonnelCourses } from './records/PersonnelCourses'
+import { PersonnelDocuments } from './records/PersonnelDocuments'
+import { PersonnelSchedules } from './records/PersonnelSchedules'
 
 const VIEWS = ['registry', 'structure', 'schedules', 'admitted', 'courses', 'documents'] as const
 type PersonnelView = (typeof VIEWS)[number]
@@ -48,14 +53,24 @@ export function PersonnelSection({ organizationId, organizationName }: { organiz
   const [archived, setArchived] = useState(false)
   const [settings, setSettings] = useState(false)
   const [confirmClose, setConfirmClose] = useState(false)
+  const openerRef = useRef<HTMLButtonElement | null>(null)
+  const settingsWasOpen = useRef(false)
   useEffect(() => { setSettings(false) }, [organizationId])
+  useEffect(() => {
+    if (settingsWasOpen.current && !settings) openerRef.current?.focus()
+    settingsWasOpen.current = settings
+  }, [settings])
   const active = useGetEmployeesQuery({ organizationId, archived: false, q: '' })
   const archivedList = useGetEmployeesQuery({ organizationId, archived: true, q: '' }, { skip: !archived })
   const config = useGetPersonnelConfigQuery({ organizationId })
   const [initialize, initializeState] = useInitializePersonnelWorkspaceMutation()
+  const scheduleViews = config.data?.config?.scheduleViews?.length
+    ? config.data.config.scheduleViews
+    : defaultScheduleViews(organizationId)
   const orderedViews = config.data?.config
     ? sectionViewsOf(config.data.config).flatMap((item) => {
       if (!item.visible || !VIEWS.includes(item.key as PersonnelView)) return []
+      if (item.key === 'schedules' && !scheduleViews.some((view) => view.visible)) return []
       return [{ key: item.key as PersonnelView, label: item.label }]
     })
     : VIEWS.map((key) => ({ key, label: t(`personnel.views.${key}`) }))
@@ -77,10 +92,12 @@ export function PersonnelSection({ organizationId, organizationName }: { organiz
     setSearch(params, { replace: true })
   }
 
-  const openEmployee = (id: string | null) => {
+  const openEmployee = (id: string | null, tab?: string) => {
     const next = new URLSearchParams(search)
     if (id) next.set('employee', id)
     else next.delete('employee')
+    if (id && tab) next.set('card', tab)
+    else next.delete('card')
     setSearch(next, { replace: true })
   }
 
@@ -99,7 +116,8 @@ export function PersonnelSection({ organizationId, organizationName }: { organiz
   const uninitialized = Boolean(active.data && !active.data.initialized)
   const canConfigure = Boolean(permissions?.structure || config.data?.canInitialize || config.data?.permissions?.structure)
 
-  const openConstructor = async () => {
+  const openConstructor = async (source: HTMLButtonElement | null) => {
+    openerRef.current = source
     if (!config.data?.config && config.data?.canInitialize) {
       try {
         await initialize({ organizationId }).unwrap()
@@ -135,7 +153,7 @@ export function PersonnelSection({ organizationId, organizationName }: { organiz
         </nav>
         {canConfigure ? (
           <div className="ml-auto flex shrink-0 pb-2">
-            <Button type="button" variant="outline" disabled={initializeState.isLoading} onClick={() => void openConstructor()}>
+            <Button type="button" variant="outline" disabled={initializeState.isLoading} onClick={(event) => void openConstructor(event.currentTarget)}>
               <Settings className="h-4 w-4" />
               {t('personnel.configure')}
             </Button>
@@ -157,15 +175,21 @@ export function PersonnelSection({ organizationId, organizationName }: { organiz
           archived={archived}
           onArchivedChange={setArchived}
           onOpen={(id) => openEmployee(id)}
+          enabledFilters={{
+            search: filterEnabled(resolvedTableConfig(config.data?.config, 'registry'), 'search'),
+            department: filterEnabled(resolvedTableConfig(config.data?.config, 'registry'), 'department'),
+            position: filterEnabled(resolvedTableConfig(config.data?.config, 'registry'), 'position'),
+            status: filterEnabled(resolvedTableConfig(config.data?.config, 'registry'), 'status'),
+          }}
           onCreate={() => openEmployee('new')}
-          onOpenSettings={() => setSettings(true)}
+          onOpenSettings={(source) => { openerRef.current = source; setSettings(true) }}
         />
       ) : null}
       {activeView === 'structure' ? <PersonnelOrgStructure organizationId={organizationId} organizationName={organizationName} /> : null}
-      {activeView === 'schedules' ? <PageState kind="empty" title={t('personnel.views.schedules')} description={t('personnel.empty-tabs.schedules')} /> : null}
-      {activeView === 'admitted' ? <PageState kind="empty" title={t('personnel.views.admitted')} description={t('personnel.empty-tabs.admitted')} /> : null}
-      {activeView === 'courses' ? <PageState kind="empty" title={t('personnel.views.courses')} description={t('personnel.empty-tabs.courses')} /> : null}
-      {activeView === 'documents' ? <PageState kind="empty" title={t('personnel.views.documents')} description={t('personnel.empty-tabs.documents')} /> : null}
+      {activeView === 'schedules' && !uninitialized ? <PersonnelSchedules organizationId={organizationId} onOpen={openEmployee} /> : null}
+      {activeView === 'admitted' && !uninitialized ? <PersonnelAdmissions organizationId={organizationId} canUpdate={Boolean(permissions?.update)} onOpen={openEmployee} /> : null}
+      {activeView === 'courses' && !uninitialized ? <PersonnelCourses organizationId={organizationId} canUpdate={Boolean(permissions?.update)} canArchive={Boolean(permissions?.archive)} onOpen={openEmployee} /> : null}
+      {activeView === 'documents' && !uninitialized ? <PersonnelDocuments organizationId={organizationId} canUpdate={Boolean(permissions?.update)} canArchive={Boolean(permissions?.archive)} onOpen={openEmployee} /> : null}
 
       {permissions?.create ? (
         <AddEmployeeDialog
@@ -184,6 +208,7 @@ export function PersonnelSection({ organizationId, organizationName }: { organiz
           organizationId={organizationId}
           organizationName={organizationName}
           employeeId={employee}
+          initialTabKey={search.get('card')}
           onOpenChange={(open) => { if (!open) openEmployee(null) }}
           onSaved={() => {
             openEmployee(null)
@@ -192,14 +217,20 @@ export function PersonnelSection({ organizationId, organizationName }: { organiz
         />
       ) : null}
       <Dialog open={settings} onOpenChange={requestClose}>
-        <DialogContent className="flex h-[min(920px,calc(100%-2rem))] max-h-[calc(100%-2rem)] w-[min(1200px,calc(100%-1.5rem))] max-w-none min-w-0 flex-col gap-0 overflow-hidden p-0">
-          <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-12">
-            <DialogTitle>{t('personnel.configure')}</DialogTitle>
-          </DialogHeader>
+        <DialogContent className="flex h-[90vh] max-h-[90vh] w-[min(1440px,96vw)] max-w-[min(1440px,96vw)] min-w-0 flex-col gap-0 overflow-hidden p-0 sm:rounded-lg [&>button]:hidden">
           {config.data?.config && config.data.permissions?.structure ? (
-            <PersonnelConstructor organizationId={organizationId} data={config.data} onClose={() => setSettings(false)} />
+            <PersonnelConstructor
+              organizationId={organizationId}
+              organizationName={organizationName}
+              data={config.data}
+              onCancel={() => requestClose(false)}
+              onSaved={() => setSettings(false)}
+            />
           ) : (
-            <p className="p-6 text-sm text-muted-foreground">{t('personnel.errors.forbidden')}</p>
+            <div className="p-6">
+              <DialogTitle>{t('personnel.configure')}</DialogTitle>
+              <p className="mt-3 text-sm text-muted-foreground">{t('personnel.errors.forbidden')}</p>
+            </div>
           )}
         </DialogContent>
       </Dialog>

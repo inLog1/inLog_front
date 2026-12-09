@@ -26,6 +26,7 @@ export function EditEmployeeDialog({
   organizationId,
   organizationName,
   employeeId,
+  initialTabKey,
   onOpenChange,
   onSaved,
 }: {
@@ -33,6 +34,7 @@ export function EditEmployeeDialog({
   organizationId: number
   organizationName: string
   employeeId: string
+  initialTabKey?: string | null
   onOpenChange: (open: boolean) => void
   onSaved: (savedId: string) => void
 }) {
@@ -79,6 +81,7 @@ export function EditEmployeeDialog({
                 organizationId={organizationId}
                 organizationName={organizationName}
                 employeeId={employeeId}
+                initialTabKey={initialTabKey}
                 layout="columns"
                 hideOrganization
                 onCreateOption={setDraft}

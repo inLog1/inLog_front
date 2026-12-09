@@ -17,6 +17,7 @@ import type {
   Employee,
   OrganizationWorkspace,
   PersonnelConfig,
+  TrainingCourse,
   Workplace,
 } from '../../../entities/personnel/model/types'
 import type { OrgSchemeLayout } from '../../../entities/personnel/model/org-scheme'
@@ -461,6 +462,11 @@ export type MockState = {
   /** Visual card coordinates. Absent until migration. Empty does not move departments. */
   orgSchemeLayouts?: OrgSchemeLayout[]
   employees: Employee[]
+  /**
+   * Course catalog. Absent until migration, which writes an empty list.
+   * Migration does not invent courses or training rows.
+   */
+  trainingCourses?: TrainingCourse[]
   organizationWorkspaces: OrganizationWorkspace[]
   /**
    * Request records with both parties.

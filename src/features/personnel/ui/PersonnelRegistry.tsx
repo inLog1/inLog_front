@@ -35,6 +35,7 @@ import {
   type RegistryStatusFilter,
 } from '../../../entities/personnel'
 import { cn } from '../../../shared/lib/utils'
+import { recordFilterGridClass } from './records/filters'
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -93,6 +94,7 @@ export function PersonnelRegistry({
   onOpen,
   onCreate,
   onOpenSettings,
+  enabledFilters,
 }: {
   organizationId: number
   rows: ListRow[]
@@ -105,7 +107,8 @@ export function PersonnelRegistry({
   onArchivedChange: (archived: boolean) => void
   onOpen: (employeeId: string) => void
   onCreate: () => void
-  onOpenSettings: () => void
+  onOpenSettings: (source: HTMLButtonElement) => void
+  enabledFilters?: { search?: boolean; department?: boolean; position?: boolean; status?: boolean }
 }) {
   const { t } = useTranslation()
   const today = useMemo(() => new Date(), [])
@@ -134,9 +137,10 @@ export function PersonnelRegistry({
   const filtered = rows.filter((row) => {
     const summary = row.summary
     if (!summary) return false
-    if (!matchesQuery(summary, query)) return false
-    if (departmentId !== 'all' && summary.departmentId !== departmentId) return false
-    if (positionId !== 'all' && summary.positionId !== positionId) return false
+    if (enabledFilters?.search !== false && !matchesQuery(summary, query)) return false
+    if (enabledFilters?.department !== false && departmentId !== 'all' && summary.departmentId !== departmentId) return false
+    if (enabledFilters?.position !== false && positionId !== 'all' && summary.positionId !== positionId) return false
+    if (enabledFilters?.status === false) return true
     return matchesStatus(summary, status, today)
   }).sort((left, right) => compareRows(left, right, sortKey, sortDirection))
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
@@ -199,13 +203,13 @@ export function PersonnelRegistry({
         <MetricCard icon={<UserRound className="h-5 w-5" />} tone="slate" value={t('personnel.metrics.no-data')} label={t('personnel.metrics.without-permit')} muted />
       </div>
 
-      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+      <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           {permissions.create ? (
             <Button type="button" onClick={onCreate}>{t('personnel.add')}</Button>
           ) : null}
           {permissions.structure ? (
-            <Button type="button" variant="outline" onClick={onOpenSettings}>
+            <Button type="button" variant="outline" onClick={(event) => onOpenSettings(event.currentTarget)}>
               <Settings className="h-4 w-4" />
               {t('personnel.configure')}
             </Button>
@@ -225,8 +229,8 @@ export function PersonnelRegistry({
             {archived ? t('personnel.show-active') : t('personnel.show-archived')}
           </Button>
         </div>
-        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
-          <div className="relative min-w-[220px] flex-1 xl:max-w-sm">
+        <div className={recordFilterGridClass}>
+          {enabledFilters?.search !== false ? <div className="relative min-w-0">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query}
@@ -235,34 +239,40 @@ export function PersonnelRegistry({
               aria-label={t('personnel.search')}
               className="pl-8"
             />
-          </div>
-          <FilterSelect
-            label={t('personnel.filter-department')}
-            value={departmentId}
-            allLabel={t('personnel.filter-all-departments')}
-            options={departmentChoices}
-            onChange={(value) => { setDepartmentId(value); setPage(1) }}
-          />
-          <FilterSelect
-            label={t('personnel.filter-status')}
-            value={status}
-            allLabel={t('personnel.filter-all-statuses')}
-            options={[
-              { id: 'confirmed', label: t('personnel.status-confirmed') },
-              { id: 'needs-confirmation', label: t('personnel.status-needs') },
-              { id: 'soon', label: t('personnel.status-soon') },
-              { id: 'overdue', label: t('personnel.status-overdue') },
-              { id: 'empty', label: t('personnel.status-empty') },
-            ]}
-            onChange={(value) => { setStatus(value as RegistryStatusFilter); setPage(1) }}
-          />
-          <FilterSelect
-            label={t('personnel.filter-position')}
-            value={positionId}
-            allLabel={t('personnel.filter-all-positions')}
-            options={positionChoices}
-            onChange={(value) => { setPositionId(value); setPage(1) }}
-          />
+          </div> : null}
+          {enabledFilters?.department !== false ? (
+            <FilterSelect
+              label={t('personnel.filter-department')}
+              value={departmentId}
+              allLabel={t('personnel.filter-all-departments')}
+              options={departmentChoices}
+              onChange={(value) => { setDepartmentId(value); setPage(1) }}
+            />
+          ) : null}
+          {enabledFilters?.status !== false ? (
+            <FilterSelect
+              label={t('personnel.filter-status')}
+              value={status}
+              allLabel={t('personnel.filter-all-statuses')}
+              options={[
+                { id: 'confirmed', label: t('personnel.status-confirmed') },
+                { id: 'needs-confirmation', label: t('personnel.status-needs') },
+                { id: 'soon', label: t('personnel.status-soon') },
+                { id: 'overdue', label: t('personnel.status-overdue') },
+                { id: 'empty', label: t('personnel.status-empty') },
+              ]}
+              onChange={(value) => { setStatus(value as RegistryStatusFilter); setPage(1) }}
+            />
+          ) : null}
+          {enabledFilters?.position !== false ? (
+            <FilterSelect
+              label={t('personnel.filter-position')}
+              value={positionId}
+              allLabel={t('personnel.filter-all-positions')}
+              options={positionChoices}
+              onChange={(value) => { setPositionId(value); setPage(1) }}
+            />
+          ) : null}
         </div>
       </div>
 
@@ -429,7 +439,7 @@ function FilterSelect({
 }) {
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger className="w-[180px]" aria-label={label}>
+      <SelectTrigger className="w-full" aria-label={label}>
         <SelectValue placeholder={allLabel} />
       </SelectTrigger>
       <SelectContent>
@@ -581,6 +591,43 @@ function registryColumns(
 
 function textOrDash(value: string, dash: string) {
   return value.trim() || dash
+}
+
+export function RegistryColumnPreview({
+  organizationId,
+  fields,
+  columns,
+  rows,
+}: {
+  organizationId: number
+  fields: PersonnelField[]
+  columns: string[]
+  rows: EmployeeListResponse['employees']
+}) {
+  const { t } = useTranslation()
+  const today = useMemo(() => new Date(), [])
+  const tableColumns = registryColumns(t, fields, columns, organizationId, today)
+  if (tableColumns.length === 0) return null
+  return (
+    <table className="w-max min-w-full border-collapse text-sm">
+      <thead>
+        <tr>
+          {tableColumns.map((column) => (
+            <th key={column.id} className="whitespace-nowrap border-b border-border px-3 py-2 text-left text-xs font-medium text-muted-foreground">{column.label}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.id} className="border-b border-border/70">
+            {tableColumns.map((column) => (
+              <td key={column.id} className="whitespace-nowrap px-3 py-2 align-middle">{column.render(row)}</td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
 }
 
 function certificationText(
