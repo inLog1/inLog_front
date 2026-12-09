@@ -264,8 +264,9 @@ export function departmentPlacement(
   if (parentId == null) return type.allowRoot ? null : 'root_forbidden'
   const parent = departments.find((item) => item.id === parentId)
   if (!parent?.kindId) return null
-  if (type.parentTypeIds.includes(parent.kindId)) return null
-  const parentIsAllowed = config.nodeTypes.some((item) => item.parentTypeIds.includes(parent.kindId))
+  const parentKindId = parent.kindId
+  if (type.parentTypeIds.includes(parentKindId)) return null
+  const parentIsAllowed = config.nodeTypes.some((item) => item.parentTypeIds.includes(parentKindId))
   return parentIsAllowed ? 'invalid_nesting' : null
 }
 
