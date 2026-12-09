@@ -129,7 +129,7 @@ const AdminReportsWorkspace = ({ organizationId, canGenerate }: { organizationId
                                     {t('shell.close-structure')}
                                 </Button>
                             </div>
-                            <div className="min-h-0 flex-1 overflow-auto p-3">{tree}</div>
+                            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-3">{tree}</div>
                         </div>
                     </div>
                 )}
@@ -141,12 +141,12 @@ const AdminReportsWorkspace = ({ organizationId, canGenerate }: { organizationId
         <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-3">
         {workspaceBar}
         <ResizablePanelGroup className="min-h-0 min-w-0 max-w-full flex-1 overflow-hidden rounded-lg border border-border" orientation="horizontal">
-            <ResizablePanel defaultSize={32} minSize={20} className="min-w-0 overflow-hidden">
-                <div className="h-full min-w-0 overflow-auto p-4">{tree}</div>
+            <ResizablePanel defaultSize={32} minSize={20} className="min-w-0" style={{ overflow: "hidden" }}>
+                <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden p-4">{tree}</div>
             </ResizablePanel>
             <ResizableHandle withHandle />
-            <ResizablePanel defaultSize={68} minSize={40} className="min-w-0 overflow-hidden">
-                <div className="h-full min-w-0 overflow-auto p-4">{result}</div>
+            <ResizablePanel defaultSize={68} minSize={40} className="min-w-0" style={{ overflow: "hidden" }}>
+                <div className="h-full min-h-0 w-full min-w-0 overflow-auto p-4">{result}</div>
             </ResizablePanel>
         </ResizablePanelGroup>
         </div>

@@ -287,8 +287,8 @@ const AdminConstructorPage = () => {
     )
 
     const tree = (
-        <div className="flex h-full min-h-0 flex-col">
-            <div className="min-h-0 flex-1">
+        <div className="flex h-full min-h-0 flex-1 flex-col">
+            <div className="flex min-h-0 flex-1 flex-col">
         <ConstructorTree
             nodes={adminPanelNodes || []}
             selectedIds={selectedNodeId ? [selectedNodeId] : []}
@@ -369,7 +369,7 @@ const AdminConstructorPage = () => {
                                     {t('shell.close-structure')}
                                 </Button>
                             </div>
-                            <div className="min-h-0 flex-1 overflow-auto p-3">
+                            <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-3">
                                 {tree}
                             </div>
                         </div>
@@ -394,7 +394,7 @@ const AdminConstructorPage = () => {
             }}
         >
             <ResizablePanel id="constructor-tree" defaultSize={treePanelPercent ?? 32} minSize={20} className="min-w-0 overflow-hidden">
-                <div className="h-full w-full min-w-0 overflow-auto p-4">
+                <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden p-4">
                     {nodesPending ? (
                         <div className="flex items-center justify-center h-full w-full">
                             <Loader2 className="h-4 w-4 animate-spin" />
@@ -407,7 +407,7 @@ const AdminConstructorPage = () => {
                             </button>
                         </div>
                     ) : (
-                        <div className="h-full w-full min-w-0">
+                        <div className="flex h-full min-h-0 w-full min-w-0 flex-col">
                             {tree}
                         </div>
                     )}

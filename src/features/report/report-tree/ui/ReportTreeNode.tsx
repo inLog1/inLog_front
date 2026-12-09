@@ -283,7 +283,7 @@ const ReportTreeNode = ({
     )
 
     return (
-        <div className="relative select-none">
+        <div className="relative min-w-0 select-none">
             {continuingRails.length > 0 && (
                 <span className="pointer-events-none absolute -bottom-0.5 top-0 z-0" aria-hidden>
                     {continuingRails.map((index) => (
@@ -309,7 +309,7 @@ const ReportTreeNode = ({
             )}
 
             {showBranch && (tabs.length > 0 || orphanColumns.length > 0 || columnsByTab.size > 0) && (
-                <div className="relative pb-2">
+                <div className="relative min-w-0 pb-2">
                     {showChildRail && (
                         <span
                             className="pointer-events-none absolute -bottom-0.5 top-0 z-0 w-px bg-border/80"
@@ -317,51 +317,49 @@ const ReportTreeNode = ({
                             aria-hidden
                         />
                     )}
-                    <div
-                        style={{ marginLeft: `${(level + 1) * 24 + 12}px` }}
-                        className="mt-1 space-y-3 border-l-2 border-border/50 pl-4"
-                    >
-                    {tabs.length > 0 && (
-                        <div className="space-y-1 border-border border rounded-lg p-2 bg-card/50">
-                            <h6 className="text-[10px] uppercase font-bold text-muted-foreground/70 mb-2">
-                                {t('admin-page.tabs')}
-                            </h6>
-                            {tabs.map((tab) => (
-                                <ReportTreeTab
-                                    key={`tab-${tab.id}`}
-                                    tab={tab}
-                                    organizationId={node.organization}
-                                    isExpanded={hasChildren ? isExpanded : true}
-                                    selectedColumns={selectedColumns}
-                                    nodes={nodes}
-                                    setInitialColumns={setInitialColumns}
-                                    isSelected={isTabSelected(tab)}
-                                    disabledTab={disableTabCheckbox(tab)}
-                                    disabledColumn={!isTabSelected(tab)}
-                                    onTabSelect={handleTabSelect}
-                                    onColumnSelect={handleColumnSelect}
-                                />
-                            ))}
-                        </div>
-                    )}
+                    <div className="min-w-0" style={{ paddingLeft: `${(level + 1) * 24 + 12}px` }}>
+                        <div className="mt-1 min-w-0 space-y-3 border-l-2 border-border/50 pl-4">
+                            {tabs.length > 0 && (
+                                <div className="min-w-0 space-y-1 rounded-lg border border-border bg-card/50 p-2">
+                                    <h6 className="mb-2 text-[10px] font-bold uppercase text-muted-foreground/70">
+                                        {t('admin-page.tabs')}
+                                    </h6>
+                                    {tabs.map((tab) => (
+                                        <ReportTreeTab
+                                            key={`tab-${tab.id}`}
+                                            tab={tab}
+                                            organizationId={node.organization}
+                                            isExpanded={hasChildren ? isExpanded : true}
+                                            selectedColumns={selectedColumns}
+                                            nodes={nodes}
+                                            setInitialColumns={setInitialColumns}
+                                            isSelected={isTabSelected(tab)}
+                                            disabledTab={disableTabCheckbox(tab)}
+                                            disabledColumn={!isTabSelected(tab)}
+                                            onTabSelect={handleTabSelect}
+                                            onColumnSelect={handleColumnSelect}
+                                        />
+                                    ))}
+                                </div>
+                            )}
 
-                    {/* Рендер колонок без привязки к вкладкам */}
-                    {orphanColumns.length > 0 && (
-                        <div className="space-y-1 border-border border rounded-lg p-2 bg-card/50">
-                            <h6 className="text-[10px] uppercase font-bold text-muted-foreground/70 mb-2">
-                                {t('admin-page.columns')}
-                            </h6>
-                            {orphanColumns.map((column) => (
-                                <ReportTreeColumn
-                                    key={`column-${column.id}`}
-                                    column={column}
-                                    isSelected={isColumnSelected(column)}
-                                    disabled={disableColumnCheckbox()}
-                                    onSelect={handleColumnSelect}
-                                />
-                            ))}
+                            {orphanColumns.length > 0 && (
+                                <div className="min-w-0 space-y-1 rounded-lg border border-border bg-card/50 p-2">
+                                    <h6 className="mb-2 text-[10px] font-bold uppercase text-muted-foreground/70">
+                                        {t('admin-page.columns')}
+                                    </h6>
+                                    {orphanColumns.map((column) => (
+                                        <ReportTreeColumn
+                                            key={`column-${column.id}`}
+                                            column={column}
+                                            isSelected={isColumnSelected(column)}
+                                            disabled={disableColumnCheckbox()}
+                                            onSelect={handleColumnSelect}
+                                        />
+                                    ))}
+                                </div>
+                            )}
                         </div>
-                    )}
                     </div>
                 </div>
             )}

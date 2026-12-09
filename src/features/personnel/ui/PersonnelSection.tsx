@@ -125,23 +125,22 @@ export function PersonnelSection({ organizationId, organizationName }: { organiz
 
   return (
     <section className="min-w-0 space-y-4">
-      <header className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">{t('nav.personnel')}</h1>
-          {canConfigure ? (
-            <Button type="button" variant="outline" disabled={initializeState.isLoading} onClick={() => void openConstructor()}>
-              <Settings className="h-4 w-4" />
-              {t('personnel.configure')}
-            </Button>
-          ) : null}
-        </div>
-        <nav className="-mx-1 flex gap-5 overflow-x-auto border-b border-border px-1" role="tablist" aria-label={t('nav.personnel')}>
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 border-b border-border">
+        <nav className="-mx-1 flex shrink-0 gap-5 overflow-x-auto px-1" role="tablist" aria-label={t('nav.personnel')}>
           {orderedViews.map((item) => (
             <TabButton key={item.key} active={activeView === item.key} onClick={() => setView(item.key)}>
               <span className="whitespace-nowrap">{item.label}</span>
             </TabButton>
           ))}
         </nav>
+        {canConfigure ? (
+          <div className="ml-auto flex shrink-0 pb-2">
+            <Button type="button" variant="outline" disabled={initializeState.isLoading} onClick={() => void openConstructor()}>
+              <Settings className="h-4 w-4" />
+              {t('personnel.configure')}
+            </Button>
+          </div>
+        ) : null}
       </header>
       {uninitialized ? <PageState kind="empty" description={t('personnel.missing')} /> : null}
 

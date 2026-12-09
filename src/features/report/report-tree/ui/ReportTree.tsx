@@ -263,9 +263,9 @@ const ReportTree = ({
     }, [forceUpdateKey, tree])
 
     return (
-        <div className={cn("w-full h-full", className)}>
+        <div className={cn("flex h-full min-h-0 w-full min-w-0 flex-col", className)}>
             {allNodesCount > 0 && (
-                <div className="flex items-center justify-between gap-2 p-2 mb-2 border-b border-border/50">
+                <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/50 p-2">
                     <div className="flex items-center gap-2">
                         {hasFolders && (
                         <Button
@@ -304,19 +304,19 @@ const ReportTree = ({
                 </div>
             )}
             {allNodesCount > 0 && !canGenerate && (
-                <p className="px-2 pb-2 text-xs text-muted-foreground">{t('admin-page.no-report-generate')}</p>
+                <p className="shrink-0 px-2 pb-2 text-xs text-muted-foreground">{t('admin-page.no-report-generate')}</p>
             )}
 
             {allNodesCount === 0 ? (
-                <div className="h-full flex flex-col items-center justify-center py-12 text-center">
+                <div className="flex min-h-0 flex-1 flex-col items-center justify-center py-12 text-center">
                     <FolderTree className="h-12 w-12 text-muted-foreground/50 mb-3" />
                     <p className="text-muted-foreground">
                         {t('admin-page.no-nodes-available')}
                     </p>
                 </div>
             ) : (
-                <div className="h-full max-h-[calc(100vh-180px)] overflow-auto">
-                    <div {...tree.getContainerProps()} className="h-full space-y-0.5">
+                <div className="min-h-0 min-w-0 w-full flex-1 overflow-auto">
+                    <div {...tree.getContainerProps()} className="w-full min-w-0 space-y-0.5">
                         {tree.getItems().map((item: any) => {
                             const nodeId = item.getItemData()
                             const node = nodesMap.get(nodeId)

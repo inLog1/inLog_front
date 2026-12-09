@@ -98,11 +98,14 @@ const ConstructorTree = ({
         if (!scaleViewport || !content) return
         const previousZoom = content.style.zoom
         const previousWidth = content.style.width
+        const previousMinWidth = content.style.minWidth
         content.style.zoom = '100%'
-        content.style.width = '100%'
+        content.style.width = 'max-content'
+        content.style.minWidth = '0px'
         const needed = content.scrollWidth
         content.style.zoom = previousZoom
         content.style.width = previousWidth
+        content.style.minWidth = previousMinWidth
         if (needed > 0) scale.setPercent((scaleViewport.clientWidth / needed) * 100)
     }
 
@@ -348,9 +351,9 @@ const ConstructorTree = ({
 
     return (
         <>
-            <div className={cn("w-full h-full", className)}>
+            <div className={cn("flex h-full min-h-0 w-full min-w-0 flex-col", className)}>
                 {allNodesCount > 0 && (
-                    <div className="mb-2 space-y-2 border-b border-border/50 px-2 py-1">
+                    <div className="mb-2 shrink-0 space-y-2 border-b border-border/50 px-2 py-1">
                         <div className="relative">
                             <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
                             <Input
@@ -417,7 +420,7 @@ const ConstructorTree = ({
                 )}
 
                 {allNodesCount === 0 ? (
-                    <div className="h-full flex flex-col items-center justify-center gap-3 py-12 text-center">
+                    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 py-12 text-center">
                         <FolderTree className="h-12 w-12 text-muted-foreground/50 mb-3" />
                         <p className="text-muted-foreground">
                             {t('admin-page.no-nodes-available')}
@@ -431,9 +434,17 @@ const ConstructorTree = ({
                         )}
                     </div>
                 ) : (
-                    <div ref={setScaleViewport} className="h-full overflow-auto max-h-[calc(100vh-180px)]" aria-label={t('db-constructor.tree-label')}>
-                        <div ref={scaleContentRef} style={scale.contentStyle}>
-                        <div {...tree.getContainerProps()} className="space-y-0.5 h-full">
+                    <div ref={setScaleViewport} className="min-h-0 min-w-0 w-full flex-1 overflow-x-auto overflow-y-auto" aria-label={t('db-constructor.tree-label')}>
+                        <div
+                            ref={scaleContentRef}
+                            className="flex w-max min-w-full flex-col"
+                            style={{
+                                zoom: `${scale.percent}%`,
+                                width: 'max-content',
+                                minWidth: `max(${10000 / scale.percent}%, max-content)`,
+                            }}
+                        >
+                        <div {...tree.getContainerProps()} className="flex w-max min-w-full flex-col">
                             {tree.getItems().map((item: ItemInstance<TreeNodeData>) => {
                                 const nodeId = item.getItemData()
                                 const node = nodesMap.get(nodeId)
@@ -447,6 +458,8 @@ const ConstructorTree = ({
                                         key={`${item.getId()}-${forceUpdateKey}`}
                                         item={item}
                                         node={node}
+                                        nodes={currentNodes}
+                                        visibleNodeIds={searching ? search.visibleNodeIds : undefined}
                                         query={query}
                                         onPath={pathIds.has(node.id)}
                                         onToggle={handleToggle}

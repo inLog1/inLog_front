@@ -1,5 +1,5 @@
 import { Box, ChevronDown, ChevronRight, FileText, FolderTree, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AdminPanelNode } from '../../../../entities/admin/model/types'
 import { cn } from '../../../../shared/lib/utils'
@@ -24,6 +24,9 @@ interface Props {
         getProps: () => Record<string, unknown>
     }
     node: AdminPanelNode
+    nodes: AdminPanelNode[]
+    /** When set, sibling rails follow only these nodes. Search hides the rest. */
+    visibleNodeIds?: readonly number[]
     query: string
     onPath: boolean
     onToggle?: (item: Props['item']) => void
@@ -47,7 +50,7 @@ function Truncated({ text, query, className }: { text: string; query: string; cl
     return (
         <Tooltip>
             <TooltipTrigger asChild>
-                <span className={cn('block min-w-0 truncate', className)}>
+                <span className={cn('whitespace-nowrap', className)}>
                     <MatchText text={text} query={query} />
                 </span>
             </TooltipTrigger>
@@ -56,20 +59,71 @@ function Truncated({ text, query, className }: { text: string; query: string; cl
     )
 }
 
-function TreeGuides({ level }: { level: number }) {
+const GUIDE_STEP = 24
+const GUIDE_OFFSET = 22
+
+function guideLeft(index: number) {
+    return index * GUIDE_STEP + GUIDE_OFFSET
+}
+
+function sameParent(left: number | null | undefined, right: number | null | undefined) {
+    return (left ?? null) === (right ?? null)
+}
+
+/** True when no later sibling in render order is shown. */
+function siblingIsLast(node: AdminPanelNode, nodes: readonly AdminPanelNode[], visible: ReadonlySet<number> | null): boolean {
+    let lastId = node.id
+    let found = false
+    for (const item of nodes) {
+        if (visible && !visible.has(item.id)) continue
+        if (!sameParent(item.parent, node.parent)) continue
+        lastId = item.id
+        found = true
+    }
+    return !found || lastId === node.id
+}
+
+/**
+ * flags[depth] is whether the ancestor at that depth is the last shown sibling.
+ * A rail continues only while a later sibling still needs it.
+ */
+function lastSiblingFlags(node: AdminPanelNode, nodes: readonly AdminPanelNode[], level: number, visible: ReadonlySet<number> | null): boolean[] {
+    const byId = new Map(nodes.map((item) => [item.id, item]))
+    const flags: boolean[] = []
+    let current: AdminPanelNode | undefined = node
+    for (let depth = level; depth >= 0 && current; depth -= 1) {
+        flags[depth] = siblingIsLast(current, nodes, visible)
+        const parentId: number | undefined = current.parent
+        current = parentId ? byId.get(parentId) : undefined
+    }
+    return flags
+}
+
+function TreeGuides({ level, railFlags }: { level: number; railFlags: boolean[] }) {
     if (level <= 0) return null
+    const continuing: number[] = []
+    for (let index = 0; index < level; index += 1) {
+        if (railFlags[index + 1] === false) continuing.push(index)
+    }
+    const stopAtElbow = railFlags[level] !== false
     return (
-        <span className="pointer-events-none absolute inset-y-0 left-0" aria-hidden>
-            {Array.from({ length: level }, (_, index) => (
+        <span className="pointer-events-none absolute inset-0 z-0" aria-hidden>
+            {continuing.map((index) => (
                 <span
                     key={index}
-                    className="absolute bottom-0 top-0 w-px bg-border/80"
-                    style={{ left: `${index * 24 + 22}px` }}
+                    className="absolute -bottom-px top-0 w-px bg-border/80"
+                    style={{ left: guideLeft(index) }}
                 />
             ))}
+            {stopAtElbow && (
+                <span
+                    className="absolute top-0 h-1/2 w-px bg-border/80"
+                    style={{ left: guideLeft(level - 1) }}
+                />
+            )}
             <span
-                className="absolute top-1/2 h-px bg-border/80"
-                style={{ left: `${(level - 1) * 24 + 22}px`, width: 12 }}
+                className="absolute top-1/2 h-px w-3 bg-border/80"
+                style={{ left: guideLeft(level - 1) }}
             />
         </span>
     )
@@ -78,6 +132,8 @@ function TreeGuides({ level }: { level: number }) {
 export const ConstructorTreeNode = ({
     item,
     node,
+    nodes,
+    visibleNodeIds,
     query,
     onPath,
     onToggle,
@@ -94,13 +150,17 @@ export const ConstructorTreeNode = ({
     const isSelected = item.isSelected()
     const level = item.getItemMeta().level
     const entityClass = 'relative z-[1] h-4 w-4 shrink-0 text-muted-foreground'
+    const railFlags = useMemo(() => {
+        const visible = visibleNodeIds ? new Set(visibleNodeIds) : null
+        return lastSiblingFlags(node, nodes, level, visible)
+    }, [node, nodes, level, visibleNodeIds])
 
     return (
-        <div className="select-none">
+        <div className="w-max min-w-full select-none">
             <div
                 {...item.getProps()}
                 className={cn(
-                    'relative flex cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 transition-colors group',
+                    'relative flex w-max min-w-full cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 transition-colors group',
                     isSelected
                         ? 'bg-primary/15 font-medium text-primary ring-1 ring-inset ring-primary/30'
                         : onPath
@@ -109,7 +169,7 @@ export const ConstructorTreeNode = ({
                 )}
                 style={{ paddingLeft: `${level * 24 + 12}px` }}
             >
-                <TreeGuides level={level} />
+                <TreeGuides level={level} railFlags={railFlags} />
                 {hasChildren ? (
                     <button
                         type="button"
@@ -136,7 +196,7 @@ export const ConstructorTreeNode = ({
                 ) : (
                     <FileText className={entityClass} aria-hidden />
                 )}
-                <span className="relative z-[1] min-w-0 flex-1 text-sm">
+                <span className="relative z-[1] shrink-0 whitespace-nowrap text-[12px]">
                     <Truncated text={displayName} query={query} />
                 </span>
                 {(onEdit || onDelete || onCreate) && (
@@ -145,7 +205,7 @@ export const ConstructorTreeNode = ({
                             <Button
                                 variant="ghost"
                                 size="icon"
-                                className="relative z-[1] h-7 w-7"
+                                className="relative z-[1] ml-auto h-7 w-7 shrink-0"
                                 onClick={(event) => event.stopPropagation()}
                             >
                                 <MoreHorizontal className="h-4 w-4" />

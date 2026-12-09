@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Building2, Briefcase, ChevronDown, ChevronRight, Layers, MoreHorizontal, Network, Plus, Settings, Users } from 'lucide-react'
+import { Building2, Briefcase, ChevronDown, ChevronRight, Download, Layers, MoreHorizontal, Network, Plus, Search, Settings, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import {
+  csvDocument,
   personnelError,
   useArchiveOrgNodeMutation,
   useArchiveOrgWorkplaceMutation,
@@ -14,19 +15,21 @@ import {
   useUpdateOrgWorkplaceMutation,
   type OrgStructureSnapshot,
 } from '../../../../entities/personnel'
-import { isOrgSystemColumn, type OrgColumn, type OrgIconKey, type OrgStructureConfig, type OrgTabKey } from '../../../../entities/personnel/model/org-structure'
+import { ensureOrgRegistry, type OrgColumn, type OrgFilterId, type OrgHeadcountMode, type OrgIconKey, type OrgStructureConfig } from '../../../../entities/personnel/model/org-structure'
 import { Button } from '../../../../shared/ui/button'
-import { Checkbox } from '../../../../shared/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../../../shared/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../../../shared/ui/dropdown-menu'
 import { Input } from '../../../../shared/ui/input'
 import { PageState } from '../../../../shared/ui/page'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../../shared/ui/select'
 import { TabButton } from '../../../../shared/ui/tab-button'
+import { departmentsForExport, headcountValue, tableColumns, visibleDepartmentIds } from '../../model/org-registry'
+import { buildSchemeItems, peopleInDepartment, schemeEmployees } from '../../model/org-scheme'
+import { AddEmployeeDialog } from '../AddEmployeeDialog'
 import { EditEmployeeDialog } from '../EditEmployeeDialog'
+import { OrgDepartmentPanel } from './OrgDepartmentPanel'
 import { OrgSchemeCanvas } from './OrgSchemeCanvas'
-import { OrgStructureConstructor } from './OrgStructureConstructor'
 import { OrgStructureImport } from './OrgStructureImport'
+import { HeadcountText, OrgStructureSettings, columnText, columnTitle } from './OrgStructureSettings'
 
 const ICONS: Record<OrgIconKey, typeof Building2> = {
   building: Building2,
@@ -59,17 +62,26 @@ export function OrgStructureSection({
   const [settings, setSettings] = useState(false)
   const [view, setView] = useState<'table' | 'scheme'>('scheme')
   const [queryText, setQueryText] = useState('')
-  const [typeFilter, setTypeFilter] = useState('')
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [selected, setSelected] = useState<string | null>(null)
-  const [cardTab, setCardTab] = useState<OrgTabKey>('general')
+  const [foldRequest, setFoldRequest] = useState<{ mode: 'expand' | 'collapse'; serial: number } | null>(null)
   const [dialog, setDialog] = useState<DialogState | null>(null)
   const [importOpen, setImportOpen] = useState(false)
-  const [showArchived, setShowArchived] = useState(false)
   const [employeeId, setEmployeeId] = useState<string | null>(null)
+  const [creatingEmployee, setCreatingEmployee] = useState(false)
+  const [filterValues, setFilterValues] = useState<Partial<Record<OrgFilterId, string>>>({})
+  const seededOrg = useRef<number | null>(null)
   const data = query.data
-  const config = previewConfig ?? data?.config ?? null
+  const rawConfig = previewConfig ?? data?.config ?? null
+  const config = rawConfig ? ensureOrgRegistry(rawConfig) : null
   const readOnly = previewConfig != null
+
+  useEffect(() => {
+    if (!data || seededOrg.current === organizationId) return
+    seededOrg.current = organizationId
+    const root = data.nodes.find((node) => !node.archived && !node.parentId)
+    setSelected(root?.id ?? null)
+  }, [data, organizationId])
 
   if (query.isLoading) return <PageState kind="loading" description={t('orgStructure.loading')} />
   if (query.isError || !data || !config) {
@@ -79,19 +91,58 @@ export function OrgStructureSection({
     return <PageState kind="empty" description={t('orgStructure.errors.forbidden')} />
   }
 
-  const nodes = data.nodes.filter((node) => showArchived || !node.archived)
-  const seats = data.workplaces.filter((seat) => showArchived || !seat.archived)
-  const matchedIds = matchingIds(config, nodes, queryText.trim().toLowerCase(), typeFilter)
-  const shownNodes = matchedIds ? nodes.filter((node) => matchedIds.has(node.id)) : nodes
+  const nodes = data.nodes.filter((node) => !node.archived)
+  const seats = data.workplaces.filter((seat) => !seat.archived)
+  const needle = config.registry.searchVisible ? queryText.trim().toLowerCase() : ''
+  const activeFilters = config.registry.filters.map((filter) => ({ id: filter.id, value: filterValues[filter.id] ?? '' }))
+  const filtering = needle.length > 0 || activeFilters.some((filter) => filter.value.trim() !== '')
+  const kept = visibleDepartmentIds(nodes, needle, activeFilters)
+  const shownNodes = kept ? nodes.filter((node) => kept.has(node.id)) : nodes
   const shownIds = new Set(shownNodes.map((node) => node.id))
-  const shownSeats = matchedIds ? seats.filter((seat) => seat.departmentId != null && shownIds.has(seat.departmentId)) : seats
-  const columns = [...config.columns].filter((column) => column.visible && (column.id !== 'staff' || config.metrics.staff) && (column.id !== 'actual' || config.metrics.actual) && (column.id !== 'occupancy' || config.metrics.occupancy)).sort((a, b) => a.order - b.order)
-  const visibleColumns = columns.some((column) => column.id === 'name') ? columns : [{ id: 'name' as const, label: t('orgStructure.name'), visible: true, order: 0 }, ...columns]
+  const shownSeats = kept ? seats.filter((seat) => seat.departmentId != null && shownIds.has(seat.departmentId)) : seats
+  const columns = tableColumns(config)
+  const selectedNode = selected ? nodes.find((node) => node.id === selected) ?? null : null
+  const departmentPeople = selectedNode && data.headcountVisible
+    ? peopleInDepartment(selectedNode.id, buildSchemeItems(config, nodes, seats, t('orgStructure.canvas.workplace')), schemeEmployees(data.employees))
+    : []
+  const expandAll = () => {
+    setExpanded({})
+    setFoldRequest((current) => ({ mode: 'expand', serial: (current?.serial ?? 0) + 1 }))
+  }
+  const collapseAll = () => {
+    const next: Record<string, boolean> = {}
+    for (const node of nodes) {
+      const hasChildren = nodes.some((item) => item.parentId === node.id) || seats.some((seat) => seat.departmentId === node.id)
+      if (hasChildren) next[node.id] = false
+    }
+    setExpanded(next)
+    setFoldRequest((current) => ({ mode: 'collapse', serial: (current?.serial ?? 0) + 1 }))
+  }
+  const exportTable = () => {
+    const headcountHeader = data.headcountVisible
+      ? [config.registry.headcount === 'direct' ? t('orgStructure.settings.col-employees') : t('orgStructure.settings.employees-total')]
+      : []
+    const header = [...columns.map((column) => columnTitle(t, column.id, column.label)), ...headcountHeader]
+    const body = departmentsForExport(shownNodes, null).map((node) => {
+      const cells = columns.map((column) => columnText(t, config, node, column.id))
+      if (!data.headcountVisible) return cells
+      const value = headcountValue(config.registry.headcount, node.directActual, node.aggregatedActual)
+      const text = value.direct == null
+        ? String(value.total)
+        : t('orgStructure.settings.direct-cell', { total: value.total, direct: value.direct })
+      return [...cells, text]
+    })
+    const blob = new Blob([`\uFEFF${csvDocument(header, body)}`], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'org-structure.csv'
+    link.click()
+    URL.revokeObjectURL(url)
+  }
 
   return (
-    <section className={view === 'scheme'
-      ? 'flex h-[calc(100dvh-6.5rem)] min-h-[40rem] min-w-0 flex-col gap-3'
-      : 'min-w-0 space-y-4'}>
+    <section className="flex h-[calc(100dvh-12rem)] min-h-[28rem] min-w-0 flex-col gap-3">
       <div className="flex shrink-0 flex-wrap items-end justify-between gap-x-6 gap-y-2 border-b border-border">
         <div className="flex shrink-0 gap-6" role="tablist" aria-label={t('orgStructure.title')}>
           <TabButton active={view === 'table'} onClick={() => setView('table')}>{t('orgStructure.table')}</TabButton>
@@ -115,75 +166,95 @@ export function OrgStructureSection({
           ) : null}
         </div>
       </div>
-      <div className="flex shrink-0 flex-wrap items-end gap-3">
-        <label className="grid min-w-[220px] flex-1 gap-1 text-sm">
-          <span className="sr-only">{t('orgStructure.search')}</span>
-          <Input value={queryText} placeholder={t('orgStructure.search')} onChange={(event) => setQueryText(event.target.value)} />
-        </label>
-        <div className="grid w-44 shrink-0 gap-1 text-sm">
-          <span id="org-type-filter-label" className="text-muted-foreground">{t('orgStructure.filter-type')}</span>
-          <Select value={typeFilter || 'all'} onValueChange={(value) => setTypeFilter(value === 'all' ? '' : value)}>
-            <SelectTrigger className="w-full" aria-labelledby="org-type-filter-label">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t('orgStructure.filter-all')}</SelectItem>
-              {config.nodeTypes.map((type) => <SelectItem key={type.id} value={type.id}>{type.label}</SelectItem>)}
-            </SelectContent>
-          </Select>
+      <div className="flex min-h-0 min-w-0 flex-1 gap-3">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {config.registry.searchVisible ? (
+              <label className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground" />
+                <Input value={queryText} placeholder={t('orgStructure.search')} aria-label={t('orgStructure.search')} className="pl-9" onChange={(event) => setQueryText(event.target.value)} />
+              </label>
+            ) : null}
+            {config.registry.exportEnabled ? (
+              <Button type="button" size="sm" variant="outline" onClick={exportTable}>
+                <Download className="size-4" />
+                {t('personnel.export')}
+              </Button>
+            ) : null}
+            <div className="ml-auto flex shrink-0 gap-2">
+              <Button type="button" size="sm" variant="outline" onClick={expandAll}>{t('orgStructure.canvas.expand-all')}</Button>
+              <Button type="button" size="sm" variant="outline" onClick={collapseAll}>{t('orgStructure.canvas.collapse-all')}</Button>
+            </div>
+          </div>
+          {config.registry.filters.length > 0 ? (
+            <div className="flex shrink-0 flex-wrap gap-2">
+              {config.registry.filters.map((filter) => (
+                <FilterControl
+                  key={filter.id}
+                  id={filter.id}
+                  value={filterValues[filter.id] ?? ''}
+                  nodes={nodes}
+                  types={config.nodeTypes}
+                  onChange={(value) => setFilterValues((current) => ({ ...current, [filter.id]: value }))}
+                />
+              ))}
+            </div>
+          ) : null}
+          <div className={view === 'scheme' ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'min-h-0 min-w-0 flex-1 overflow-auto'}>
+          {view === 'table' ? (
+            <TreeTable
+              config={config}
+              nodes={shownNodes}
+              seats={shownSeats}
+              columns={columns}
+              expanded={filtering ? {} : expanded}
+              selected={selected}
+              readOnly={readOnly}
+              headcountVisible={data.headcountVisible}
+              headcountMode={config.registry.headcount}
+              permissions={data.permissions}
+              onToggle={(id) => setExpanded((current) => ({ ...current, [id]: current[id] === false }))}
+              onSelect={(id) => setSelected(id)}
+              onDialog={setDialog}
+            />
+          ) : (
+            <OrgSchemeCanvas
+              key={organizationId}
+              organizationId={organizationId}
+              config={config}
+              nodes={shownNodes}
+              workplaces={shownSeats}
+              employees={data.employees}
+              layout={data.schemeLayout}
+              headcountVisible={data.headcountVisible}
+              canConfigure={data.permissions.configure}
+              canUpdate={data.permissions.update}
+              canCreate={data.permissions.create}
+              readOnly={readOnly}
+              forceExpand={filtering}
+              foldRequest={foldRequest}
+              onOpenDepartment={(id) => setSelected(id)}
+              onDialog={setDialog}
+              onOpenEmployee={(id) => { if (data.permissions.personnel) setEmployeeId(id) }}
+            />
+          )}
+          </div>
         </div>
-        <label className="flex h-9 shrink-0 items-center gap-2 text-sm">
-          <Checkbox checked={showArchived} onCheckedChange={(value) => setShowArchived(value === true)} />
-          {t('orgStructure.archived')}
-        </label>
+        {selectedNode ? (
+          <div className="flex w-[22rem] max-w-[42%] shrink-0 self-stretch">
+            <OrgDepartmentPanel
+              key={selectedNode.id}
+              name={selectedNode.name}
+              people={departmentPeople}
+              headcountVisible={data.headcountVisible}
+              canAdd={data.permissions.personnel && !readOnly}
+              onClose={() => setSelected(null)}
+              onOpenEmployee={(id) => { if (data.permissions.personnel) setEmployeeId(id) }}
+              onAddEmployee={() => setCreatingEmployee(true)}
+            />
+          </div>
+        ) : null}
       </div>
-      {view === 'table' ? <div className="shrink-0"><Metrics config={config} data={data} /></div> : null}
-      {view === 'table' ? (
-        <TreeTable
-          config={config}
-          nodes={nodes}
-          seats={seats}
-          columns={visibleColumns}
-          queryText={queryText}
-          typeFilter={typeFilter}
-          expanded={expanded}
-          selected={selected}
-          readOnly={readOnly}
-          permissions={data.permissions}
-          onToggle={(id) => setExpanded((current) => ({ ...current, [id]: current[id] === false }))}
-          onSelect={(id) => { setSelected(id); setCardTab('general') }}
-          onDialog={setDialog}
-        />
-      ) : (
-        <OrgSchemeCanvas
-          key={organizationId}
-          organizationId={organizationId}
-          config={config}
-          nodes={shownNodes}
-          workplaces={shownSeats}
-          employees={data.employees}
-          layout={data.schemeLayout}
-          headcountVisible={data.headcountVisible}
-          canConfigure={data.permissions.configure}
-          canUpdate={data.permissions.update}
-          canCreate={data.permissions.create}
-          readOnly={readOnly}
-          onOpenDepartment={(id) => { setSelected(id); setCardTab('general') }}
-          onDialog={setDialog}
-          onOpenEmployee={(id) => { if (data.permissions.personnel) setEmployeeId(id) }}
-        />
-      )}
-      {selected && view === 'table' ? (
-        <NodeCard
-          data={data}
-          config={config}
-          nodeId={selected}
-          tab={cardTab}
-          onTab={setCardTab}
-          readOnly={readOnly}
-          onDialog={setDialog}
-        />
-      ) : null}
       {employeeId && data.permissions.personnel ? (
         <EditEmployeeDialog
           open
@@ -192,6 +263,15 @@ export function OrgStructureSection({
           employeeId={employeeId}
           onOpenChange={(open) => { if (!open) setEmployeeId(null) }}
           onSaved={() => setEmployeeId(null)}
+        />
+      ) : null}
+      {creatingEmployee && data.permissions.personnel && !readOnly ? (
+        <AddEmployeeDialog
+          open
+          targets={[{ id: organizationId, name: organizationName }]}
+          preferredOrganizationId={organizationId}
+          onOpenChange={(open) => { if (!open) setCreatingEmployee(false) }}
+          onCreated={() => setCreatingEmployee(false)}
         />
       ) : null}
       {importOpen && !readOnly ? <OrgStructureImport organizationId={organizationId} onClose={() => setImportOpen(false)} /> : null}
@@ -207,69 +287,49 @@ export function OrgStructureSection({
       ) : null}
       <Dialog open={settings} onOpenChange={setSettings}>
         <DialogContent className="flex h-[min(920px,calc(100%-2rem))] max-h-[calc(100%-2rem)] w-[min(1200px,calc(100%-1.5rem))] max-w-none min-w-0 flex-col gap-0 overflow-hidden p-0">
-          <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-12">
-            <DialogTitle>{t('orgStructure.constructor.title')}</DialogTitle>
+          <DialogHeader className="shrink-0 px-6 py-4 pr-12">
+            <DialogTitle>{t('orgStructure.settings.title')}</DialogTitle>
+            <DialogDescription/>
           </DialogHeader>
-          {settings ? <OrgStructureConstructor organizationId={organizationId} data={data} onClose={() => setSettings(false)} /> : null}
+          {settings ? <OrgStructureSettings organizationId={organizationId} data={data} onClose={() => setSettings(false)} /> : null}
         </DialogContent>
       </Dialog>
     </section>
   )
 }
 
-function Metrics({ config, data }: { config: OrgStructureConfig; data: OrgStructureSnapshot }) {
-  const { t } = useTranslation()
-  if (!config.metrics.staff && !config.metrics.actual && !config.metrics.occupancy) return null
-  return (
-    <div className="space-y-2">
-      <div className="grid gap-3 sm:grid-cols-3">
-        {config.metrics.staff ? <Metric label={t('orgStructure.metrics-staff')} value={data.totals.staff == null ? t('personnel.dash') : String(data.totals.staff)} /> : null}
-        {config.metrics.actual ? <Metric label={t('orgStructure.metrics-actual')} value={data.headcountVisible ? String(data.totals.actual) : t('personnel.dash')} /> : null}
-        {config.metrics.occupancy ? <Metric label={t('orgStructure.metrics-occupancy')} value={data.headcountVisible && data.totals.occupancy != null ? `${data.totals.occupancy}%` : t('personnel.dash')} /> : null}
-      </div>
-      <p className="text-xs text-muted-foreground">{data.headcountVisible ? t('orgStructure.metrics-note') : t('orgStructure.metrics-hidden')}</p>
-    </div>
-  )
-}
-
-function Metric({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-xl border border-border bg-card px-4 py-3">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="text-xl font-semibold">{value}</p>
-    </div>
-  )
-}
-
 function TreeTable({
-  config, nodes, seats, columns, queryText, typeFilter, expanded, selected, readOnly, permissions, onToggle, onSelect, onDialog,
+  config, nodes, seats, columns, expanded, selected, readOnly, headcountVisible, headcountMode, permissions, onToggle, onSelect, onDialog,
 }: {
   config: OrgStructureConfig
   nodes: NodeRow[]
   seats: Seat[]
   columns: OrgColumn[]
-  queryText: string
-  typeFilter: string
   expanded: Record<string, boolean>
   selected: string | null
   readOnly: boolean
+  headcountVisible: boolean
+  headcountMode: OrgHeadcountMode
   permissions: OrgStructureSnapshot['permissions']
   onToggle: (id: string) => void
   onSelect: (id: string) => void
   onDialog: (dialog: DialogState) => void
 }) {
   const { t } = useTranslation()
-  const needle = queryText.trim().toLowerCase()
-  const visibleIds = useMemo(() => matchingIds(config, nodes, needle, typeFilter), [config, nodes, needle, typeFilter])
   const roots = nodes.filter((node) => !node.parentId || !nodes.some((item) => item.id === node.parentId))
-  const rows = flatten(nodes, seats, roots.map((node) => node.id), expanded, visibleIds, 0)
+  const rows = flatten(nodes, seats, roots.map((node) => node.id), expanded, null, 0)
   if (rows.length === 0) return <PageState kind="empty" description={t('orgStructure.empty')} />
   return (
     <div className="min-w-0 overflow-x-auto rounded-xl border border-border bg-card">
       <table className="w-full min-w-max text-sm">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground">
-            {columns.map((column) => <th key={column.id} className="px-3 py-2 font-medium">{column.label}</th>)}
+            {columns.map((column) => <th key={column.id} className="px-3 py-2 font-medium">{columnTitle(t, column.id, column.label)}</th>)}
+            {headcountVisible ? (
+              <th className="whitespace-nowrap px-3 py-2 font-medium">
+                {headcountMode === 'direct' ? t('orgStructure.settings.col-employees') : t('orgStructure.settings.employees-total')}
+              </th>
+            ) : null}
             <th className="whitespace-nowrap px-3 py-2 font-medium">{t('orgStructure.actions')}</th>
           </tr>
         </thead>
@@ -286,21 +346,28 @@ function TreeTable({
                       <NodeIcon icon={config.nodeTypes.find((type) => type.id === row.node.kindId)?.iconKey ?? 'building'} />
                       <span className={`break-words ${row.node.archived ? 'text-muted-foreground line-through' : ''}`}>{row.node.name}</span>
                     </button>
-                  ) : columnValue(t, config, row.node, column.id)}
+                  ) : columnText(t, config, row.node, column.id)}
                 </td>
               ))}
+              {headcountVisible ? (
+                <td className="whitespace-nowrap px-3 py-2">
+                  <HeadcountText mode={headcountMode} direct={row.node.directActual} total={row.node.aggregatedActual} hidden={false} />
+                </td>
+              ) : null}
               <td className="px-3 py-2">
                 {readOnly ? null : (
                   <RowMenu
                     label={row.node.name}
                     canUpdate={permissions.update}
                     canAdd={permissions.create || permissions.update}
+                    canWorkplace={permissions.workplaces && workplaceAllowed(config, row.node.kindId)}
                     canArchive={permissions.archive}
                     canDelete={permissions.delete}
                     archived={row.node.archived}
                     onOpen={() => onSelect(row.node.id)}
                     onEdit={() => onDialog({ mode: 'edit', nodeId: row.node.id })}
                     onAdd={() => onDialog({ mode: 'create', parentId: row.node.id })}
+                    onWorkplace={() => onDialog({ mode: 'workplace', departmentId: row.node.id })}
                     onMove={() => onDialog({ mode: 'move', nodeId: row.node.id })}
                     onArchive={() => {
                       if (row.node.childDepartments > 0 || row.node.workplaceCount > 0) {
@@ -330,6 +397,7 @@ function TreeTable({
                 <span className="inline-flex items-center gap-2"><Briefcase className="size-4 text-muted-foreground" />{row.seat.name}</span>
               </td>
               <td />
+              {headcountVisible ? <td /> : null}
               <td className="px-3 py-2">
                 {readOnly || !permissions.update ? null : (
                   <Button type="button" size="sm" variant="ghost" onClick={() => onDialog({ mode: 'edit-workplace', workplaceId: row.seat.id })}>{t('orgStructure.edit')}</Button>
@@ -344,17 +412,19 @@ function TreeTable({
 }
 
 function RowMenu({
-  label, canUpdate, canAdd, canArchive, canDelete, archived, onOpen, onEdit, onAdd, onMove, onArchive, onDelete,
+  label, canUpdate, canAdd, canWorkplace, canArchive, canDelete, archived, onOpen, onEdit, onAdd, onWorkplace, onMove, onArchive, onDelete,
 }: {
   label: string
   canUpdate: boolean
   canAdd: boolean
+  canWorkplace: boolean
   canArchive: boolean
   canDelete: boolean
   archived: boolean
   onOpen: () => void
   onEdit: () => void
   onAdd: () => void
+  onWorkplace: () => void
   onMove: () => void
   onArchive: () => void
   onDelete: () => void
@@ -372,6 +442,7 @@ function RowMenu({
         <DropdownMenuItem onSelect={onOpen}>{t('orgStructure.open')}</DropdownMenuItem>
         {canUpdate ? <DropdownMenuItem onSelect={onEdit}>{t('orgStructure.edit')}</DropdownMenuItem> : null}
         {canAdd && !archived ? <DropdownMenuItem onSelect={onAdd}>{t('orgStructure.add-child')}</DropdownMenuItem> : null}
+        {canWorkplace && !archived ? <DropdownMenuItem onSelect={onWorkplace}>{t('orgStructure.workplace')}</DropdownMenuItem> : null}
         {canUpdate ? <DropdownMenuItem onSelect={onMove}>{t('orgStructure.move')}</DropdownMenuItem> : null}
         {canArchive ? <DropdownMenuItem onSelect={onArchive}>{archived ? t('orgStructure.restore') : t('orgStructure.archive')}</DropdownMenuItem> : null}
         {canDelete && !archived ? <DropdownMenuItem onSelect={onDelete}>{t('orgStructure.delete')}</DropdownMenuItem> : null}
@@ -386,70 +457,6 @@ function assignedDepartments(person: OrgStructureSnapshot['employees'][number]):
 
 function assignedWorkplaces(person: OrgStructureSnapshot['employees'][number]): string[] {
   return person.workplaceIds ?? (person.workplaceId ? [person.workplaceId] : [])
-}
-
-function NodeCard({
-  data, config, nodeId, tab, onTab, readOnly, onDialog,
-}: {
-  data: OrgStructureSnapshot
-  config: OrgStructureConfig
-  nodeId: string
-  tab: OrgTabKey
-  onTab: (tab: OrgTabKey) => void
-  readOnly: boolean
-  onDialog: (dialog: DialogState) => void
-}) {
-  const { t } = useTranslation()
-  const node = data.nodes.find((item) => item.id === nodeId)
-  if (!node) return null
-  const type = config.nodeTypes.find((item) => item.id === node.kindId) ?? null
-  const tabs = (['general', 'children', 'employees', 'workplaces'] as const).filter((key) => {
-    if (key === 'general') return true
-    const setting = config.tabs.find((item) => item.typeId === node.kindId && item.key === key)
-    return setting?.visible !== false
-  })
-  const active = tabs.includes(tab) ? tab : 'general'
-  const children = data.nodes.filter((item) => item.parentId === node.id && !item.archived)
-  const seats = data.workplaces.filter((item) => item.departmentId === node.id && !item.archived)
-  const people = data.employees.filter((item) => assignedDepartments(item).includes(node.id) || assignedWorkplaces(item).some((id) => seats.some((seat) => seat.id === id)))
-  const fields = config.fields.filter((field) => field.typeId === node.kindId && field.visible && !field.archived)
-  return (
-    <section className="rounded-xl border border-border bg-card">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-        <h2 className="text-base font-semibold">{node.name}</h2>
-        {readOnly || !data.permissions.update ? null : (
-          <Button type="button" size="sm" variant="outline" onClick={() => onDialog({ mode: 'edit', nodeId: node.id })}>{t('orgStructure.edit')}</Button>
-        )}
-      </header>
-      <div className="flex gap-4 overflow-x-auto border-b border-border px-4">
-        {tabs.map((key) => (
-          <TabButton key={key} active={active === key} onClick={() => onTab(key)}>{t(`orgStructure.card-${key}`)}</TabButton>
-        ))}
-      </div>
-      <div className="space-y-3 px-4 py-4 text-sm">
-        {active === 'general' ? (
-          <>
-            <p>{t('orgStructure.type')}: {type?.label ?? (node.kindId ? t('personnel.dash') : t('orgStructure.type-unset'))}</p>
-            <p>{t('orgStructure.code')}: {node.code || t('personnel.dash')}</p>
-            <p>{t('orgStructure.direct')}: {data.headcountVisible ? node.directActual : t('personnel.dash')}</p>
-            <p>{t('orgStructure.aggregated')}: {data.headcountVisible ? node.aggregatedActual : t('personnel.dash')}{node.occupancy != null ? ` · ${node.occupancy}%` : ''}</p>
-            <p>{t('orgStructure.staff')}: {node.staffCount ?? t('personnel.dash')}</p>
-            {fields.map((field) => <p key={field.id}>{field.label}: {node.attributes[field.id] || t('personnel.dash')}</p>)}
-          </>
-        ) : null}
-        {active === 'children' ? (children.length === 0 ? <p className="text-muted-foreground">{t('orgStructure.no-children')}</p> : <ul>{children.map((child) => <li key={child.id}>{child.name}</li>)}</ul>) : null}
-        {active === 'employees' ? (people.length === 0 ? <p className="text-muted-foreground">{data.headcountVisible ? t('orgStructure.no-employees') : t('orgStructure.metrics-hidden')}</p> : <ul>{people.map((person) => <li key={person.id}>{person.name}</li>)}</ul>) : null}
-        {active === 'workplaces' ? (
-          <div className="space-y-2">
-            {seats.length === 0 ? <p className="text-muted-foreground">{t('orgStructure.no-workplaces')}</p> : <ul>{seats.map((seat) => <li key={seat.id}>{seat.name}</li>)}</ul>}
-            {readOnly || !data.permissions.workplaces || (type != null && !type.allowWorkplaces) ? null : (
-              <Button type="button" size="sm" variant="outline" onClick={() => onDialog({ mode: 'workplace', departmentId: node.id })}>{t('orgStructure.workplace')}</Button>
-            )}
-          </div>
-        ) : null}
-      </div>
-    </section>
-  )
 }
 
 function NodeDialog({
@@ -675,6 +682,31 @@ function FieldLabel({ htmlFor, label, required }: { htmlFor: string; label: stri
   )
 }
 
+function FilterControl({
+  id, value, nodes, types, onChange,
+}: {
+  id: OrgFilterId
+  value: string
+  nodes: NodeRow[]
+  types: OrgStructureConfig['nodeTypes']
+  onChange: (value: string) => void
+}) {
+  const { t } = useTranslation()
+  const label = t(`orgStructure.settings.filter-${id}`)
+  if (id === 'name' || id === 'code') {
+    return <Input value={value} placeholder={label} aria-label={label} className="h-9 w-56" onChange={(event) => onChange(event.target.value)} />
+  }
+  const options = id === 'type'
+    ? types.map((type) => ({ id: type.id, label: type.label }))
+    : nodes.map((node) => ({ id: node.id, label: node.name }))
+  return (
+    <select className={`${selectClass} w-56`} aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
+      <option value="">{label}</option>
+      {options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+    </select>
+  )
+}
+
 function NodeIcon({ icon }: { icon: OrgIconKey }) {
   const Icon = ICONS[icon] ?? Network
   return <Icon className="size-4 text-muted-foreground" />
@@ -687,16 +719,6 @@ function WorkplaceMismatch({ data, workplaceId, departmentId }: { data: OrgStruc
     .map((person) => person.name)
   if (names.length === 0) return null
   return <p className="text-sm text-muted-foreground">{t('orgStructure.workplace-mismatch', { names: names.join(', ') })}</p>
-}
-
-function columnValue(t: (key: string) => string, config: OrgStructureConfig, node: NodeRow, column: string): string {
-  if (!isOrgSystemColumn(column)) return node.attributes[column] || t('personnel.dash')
-  if (column === 'code') return node.code || t('personnel.dash')
-  if (column === 'type') return config.nodeTypes.find((type) => type.id === node.kindId)?.label ?? (node.kindId ? t('personnel.dash') : t('orgStructure.type-unset'))
-  if (column === 'staff') return node.aggregatedStaff == null ? t('personnel.dash') : String(node.aggregatedStaff)
-  if (column === 'actual') return String(node.aggregatedActual)
-  if (column === 'occupancy') return node.occupancy == null ? t('personnel.dash') : `${node.occupancy}%`
-  return node.name
 }
 
 function allowedTypes(config: OrgStructureConfig, parentKindId: string | null) {
@@ -730,26 +752,6 @@ function moveParents(config: OrgStructureConfig, nodes: NodeRow[], node: NodeRow
     if (!type) return true
     return Boolean(item.kindId && type.parentTypeIds.includes(item.kindId))
   })
-}
-
-function matchingIds(config: OrgStructureConfig, nodes: NodeRow[], needle: string, typeFilter: string): Set<string> | null {
-  if (!needle && !typeFilter) return null
-  const matched = new Set<string>()
-  for (const node of nodes) {
-    const typeOk = !typeFilter || node.kindId === typeFilter
-    const fieldHit = config.searchFieldIds.some((id) => (node.attributes[id] ?? '').toLowerCase().includes(needle))
-    const textOk = !needle || node.name.toLowerCase().includes(needle) || node.code.toLowerCase().includes(needle) || fieldHit
-    if (typeOk && textOk) matched.add(node.id)
-  }
-  const keep = new Set<string>()
-  for (const id of matched) {
-    let cursor: string | null = id
-    while (cursor) {
-      keep.add(cursor)
-      cursor = nodes.find((node) => node.id === cursor)?.parentId ?? null
-    }
-  }
-  return keep
 }
 
 type FlatRow = { kind: 'node'; node: NodeRow; depth: number; hasChildren: boolean } | { kind: 'seat'; seat: Seat; depth: number }

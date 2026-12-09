@@ -109,7 +109,6 @@ export function OrgStructureConstructor({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <p className="px-6 pt-4 text-sm text-muted-foreground">{t('orgStructure.constructor.lead')}</p>
       <div className="flex gap-2 overflow-x-auto px-6 py-3">
         {(['types', 'rules', 'card', 'registry', 'preview'] as const).map((item) => (
           <Button key={item} type="button" size="sm" variant={area === item ? 'default' : 'outline'} onClick={() => setArea(item)}>
@@ -151,7 +150,7 @@ export function OrgStructureConstructor({
           </div>
         ) : null}
         {area === 'rules' ? draft.nodeTypes.map((type) => (
-          <fieldset key={type.id} className="space-y-2 rounded-lg border border-border p-3">
+          <fieldset key={type.id} className="space-y-2 rounded-lg">
             <legend className="px-1 text-sm font-medium">{type.label}</legend>
             <label className="flex items-center gap-2 text-sm"><Checkbox checked={type.allowRoot} onCheckedChange={(value) => patchType(type.id, { allowRoot: value === true })} />{t('orgStructure.constructor.allow-root')}</label>
             <label className="flex items-center gap-2 text-sm"><Checkbox checked={type.allowWorkplaces} onCheckedChange={(value) => patchType(type.id, { allowWorkplaces: value === true })} />{t('orgStructure.constructor.allow-workplaces')}</label>

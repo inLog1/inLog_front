@@ -70,6 +70,48 @@ export function isOrgSystemColumn(id: string): id is OrgColumnId {
   return (ORG_COLUMN_IDS as readonly string[]).includes(id)
 }
 
+export const ORG_FILTER_IDS = ['name', 'code', 'parent', 'type'] as const
+export type OrgFilterId = (typeof ORG_FILTER_IDS)[number]
+export type OrgHeadcountMode = 'nested' | 'direct'
+
+/** How the department table looks. Node types and card fields stay on the same config. */
+export type OrgRegistrySettings = {
+  searchVisible: boolean
+  filters: Array<{ id: OrgFilterId; place: 'table' }>
+  headcount: OrgHeadcountMode
+  exportEnabled: boolean
+}
+
+export function defaultOrgRegistry(): OrgRegistrySettings {
+  return { searchVisible: true, filters: [], headcount: 'nested', exportEnabled: false }
+}
+
+export function ensureOrgRegistry(config: OrgStructureConfig): OrgStructureConfig {
+  const registry = registryFrom(config.registry)
+  if (JSON.stringify(config.registry) === JSON.stringify(registry)) return config
+  return { ...config, registry }
+}
+
+function registryFrom(value: unknown): OrgRegistrySettings {
+  const fallback = defaultOrgRegistry()
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return fallback
+  const row = value as Record<string, unknown>
+  if (typeof row.searchVisible !== 'boolean' || typeof row.exportEnabled !== 'boolean') return fallback
+  if (row.headcount !== 'nested' && row.headcount !== 'direct') return fallback
+  if (!Array.isArray(row.filters) || row.filters.length > ORG_FILTER_IDS.length) return fallback
+  const filters: OrgRegistrySettings['filters'] = []
+  const seen = new Set<string>()
+  for (const item of row.filters) {
+    if (!item || typeof item !== 'object') return fallback
+    const id = (item as { id?: unknown }).id
+    const place = (item as { place?: unknown }).place
+    if (typeof id !== 'string' || !ORG_FILTER_IDS.includes(id as OrgFilterId) || seen.has(id) || place !== 'table') return fallback
+    seen.add(id)
+    filters.push({ id: id as OrgFilterId, place: 'table' })
+  }
+  return { searchVisible: row.searchVisible, exportEnabled: row.exportEnabled, headcount: row.headcount, filters }
+}
+
 export type OrgTabSetting = {
   typeId: string
   key: OrgTabKey
@@ -85,6 +127,7 @@ export type OrgStructureConfig = {
   tabs: OrgTabSetting[]
   metrics: { staff: boolean; actual: boolean; occupancy: boolean }
   searchFieldIds: string[]
+  registry: OrgRegistrySettings
 }
 
 export type OrgAssignment = {
@@ -156,6 +199,7 @@ export function defaultOrgConfig(organizationId: number): OrgStructureConfig {
     tabs: nodeTypes.flatMap((type) => ORG_TAB_KEYS.map((key) => ({ typeId: type.id, key, visible: true }))),
     metrics: { staff: true, actual: true, occupancy: true },
     searchFieldIds: [],
+    registry: defaultOrgRegistry(),
   }
 }
 
@@ -166,7 +210,7 @@ export function resolveOrgConfig(
   const fallback = defaultOrgConfig(organizationId)
   const current = stored?.find((item) => item.organizationId === organizationId)
   if (!current) return fallback
-  return withAnyDepartmentParent(withOpenParents(withMissingStarterTypes(current, fallback)))
+  return ensureOrgRegistry(withAnyDepartmentParent(withOpenParents(withMissingStarterTypes(current, fallback))))
 }
 
 function withMissingStarterTypes(current: OrgStructureConfig, fallback: OrgStructureConfig): OrgStructureConfig {
@@ -490,6 +534,8 @@ export function parseOrgConfig(
   if (!Array.isArray(body.searchFieldIds) || body.searchFieldIds.some((item) => typeof item !== 'string' || !fieldIds.has(item))) {
     return { code: 'invalid_value' }
   }
+  const registry = readRegistry(body.registry)
+  if (!registry) return { code: 'invalid_value' }
 
   return {
     config: {
@@ -500,8 +546,22 @@ export function parseOrgConfig(
       tabs,
       metrics: { staff: metricRow.staff, actual: metricRow.actual, occupancy: metricRow.occupancy },
       searchFieldIds: [...new Set(body.searchFieldIds as string[])],
+      registry,
     },
   }
+}
+
+/** A missing registry keeps the previous table. A present registry must be complete. */
+function readRegistry(value: unknown): OrgRegistrySettings | null {
+  if (value == null) return defaultOrgRegistry()
+  const registry = registryFrom(value)
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const row = value as Record<string, unknown>
+  if (typeof row.searchVisible !== 'boolean' || typeof row.exportEnabled !== 'boolean') return null
+  if (row.headcount !== 'nested' && row.headcount !== 'direct') return null
+  if (!Array.isArray(row.filters)) return null
+  if (registry.filters.length !== row.filters.length) return null
+  return registry
 }
 
 export function configConflicts(

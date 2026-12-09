@@ -14,21 +14,19 @@ import {
 import '@xyflow/react/dist/style.css'
 import { useTheme } from 'next-themes'
 import { useTranslation } from 'react-i18next'
-import { Maximize2, Minimize2, Minus, Plus, Scan, Search, X } from 'lucide-react'
+import { Maximize2, Minimize2, Minus, Plus, Scan } from 'lucide-react'
 import { toast } from 'sonner'
 import { schemeNodeKey, type OrgSchemeLayout, type OrgSchemePosition } from '../../../../entities/personnel/model/org-scheme'
 import { personnelError, useSaveOrgSchemeLayoutMutation, type OrgStructureSnapshot } from '../../../../entities/personnel'
 import type { OrgStructureConfig } from '../../../../entities/personnel/model/org-structure'
 import { useUnsavedSource } from '../../../../shared/session/unsaved-work'
 import { Button } from '../../../../shared/ui/button'
-import { Input } from '../../../../shared/ui/input'
 import { cn } from '../../../../shared/lib/utils'
 import {
   SCHEME_NODE_HEIGHT,
   SCHEME_NODE_WIDTH,
   buildSchemeItems,
   defaultCollapsed,
-  expandAncestors,
   peopleAtWorkplace,
   peopleInDepartment,
   positionsEqual,
@@ -36,10 +34,8 @@ import {
   schemeEdges,
   schemeEmployees,
   schemeAddParentId,
-  searchScheme,
   visibleSchemeItems,
   type SchemeItem,
-  type SchemeSearchHit,
 } from '../../model/org-scheme'
 import { OrgSchemeNode, type SchemeFlowNode, type SchemeNodeData } from './OrgSchemeNode'
 
@@ -64,6 +60,8 @@ export function OrgSchemeCanvas({
   canUpdate,
   canCreate,
   readOnly,
+  forceExpand,
+  foldRequest,
   onOpenDepartment,
   onDialog,
   onOpenEmployee,
@@ -79,6 +77,8 @@ export function OrgSchemeCanvas({
   canUpdate: boolean
   canCreate: boolean
   readOnly: boolean
+  forceExpand: boolean
+  foldRequest: { mode: 'expand' | 'collapse'; serial: number } | null
   onOpenDepartment: (id: string) => void
   onDialog: (action: StructureAction) => void
   onOpenEmployee: (id: string) => void
@@ -88,13 +88,10 @@ export function OrgSchemeCanvas({
   const hostRef = useRef<HTMLDivElement>(null)
   const [nativeFull, setNativeFull] = useState(false)
   const [fallbackFull, setFallbackFull] = useState(false)
-  const [query, setQuery] = useState('')
-  const [searchOpen, setSearchOpen] = useState(false)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState<Map<string, { x: number; y: number }> | null>(null)
   const [baseline, setBaseline] = useState<Map<string, { x: number; y: number }> | null>(null)
   const [collapsed, setCollapsed] = useState<Set<string> | null>(null)
-  const [highlight, setHighlight] = useState<string | null>(null)
   const [focus, setFocus] = useState<{ key: string; serial: number } | null>(null)
   const [saveLayout, saveState] = useSaveOrgSchemeLayoutMutation()
   const people = useMemo(() => (headcountVisible ? schemeEmployees(employees) : []), [employees, headcountVisible])
@@ -102,7 +99,17 @@ export function OrgSchemeCanvas({
     () => buildSchemeItems(config, nodes, workplaces, t('orgStructure.canvas.workplace')),
     [config, nodes, t, workplaces],
   )
-  const folded = useMemo(() => collapsed ?? defaultCollapsed(items), [collapsed, items])
+  const folded = useMemo(() => (forceExpand ? new Set<string>() : collapsed ?? defaultCollapsed(items)), [collapsed, forceExpand, items])
+  const seenFold = useRef(0)
+  useEffect(() => {
+    if (!foldRequest || seenFold.current === foldRequest.serial) return
+    seenFold.current = foldRequest.serial
+    if (foldRequest.mode === 'expand') {
+      setCollapsed(new Set())
+      return
+    }
+    setCollapsed(new Set(items.filter((item) => item.kind === 'department' && item.hasChildren).map((item) => item.key)))
+  }, [foldRequest, items])
   const knownKeys = useRef<Set<string> | null>(null)
   useEffect(() => {
     const keys = new Set(items.map((item) => item.key))
@@ -175,7 +182,7 @@ export function OrgSchemeCanvas({
 
   const modelNodes = useMemo(() => visible.map((item) => nodeOf(item, {
     placed,
-    highlight,
+    highlight: null,
     editing,
     folded,
     headcountVisible,
@@ -185,6 +192,7 @@ export function OrgSchemeCanvas({
     readOnly,
     showStaff: config.metrics.staff,
     showOccupancy: config.metrics.occupancy,
+    headcountMode: config.registry?.headcount ?? 'nested',
     people: item.kind === 'department' ? peopleByDepartment.get(item.id) ?? [] : peopleAtWorkplace(item.id, people),
     onToggle: toggle,
     onOpen: onOpenDepartment,
@@ -192,7 +200,7 @@ export function OrgSchemeCanvas({
     onEdit: () => onDialog(item.kind === 'workplace' ? { mode: 'edit-workplace', workplaceId: item.id } : { mode: 'edit', nodeId: item.id }),
     onAdd: () => onDialog({ mode: 'create', parentId: schemeAddParentId(item) }),
     onMove: () => onDialog({ mode: 'move', nodeId: item.id }),
-  })), [canCreate, canUpdate, config.metrics.occupancy, config.metrics.staff, editing, folded, headcountVisible, highlight, items, onDialog, onOpenDepartment, onOpenEmployee, people, peopleByDepartment, placed, readOnly, toggle, visible])
+  })), [canCreate, canUpdate, config.metrics.occupancy, config.metrics.staff, config.registry?.headcount, editing, folded, headcountVisible, items, onDialog, onOpenDepartment, onOpenEmployee, people, peopleByDepartment, placed, readOnly, toggle, visible])
   const [flowNodes, setFlowNodes] = useState(modelNodes)
   const [modelSnapshot, setModelSnapshot] = useState(modelNodes)
   const draggingRef = useRef(false)
@@ -274,14 +282,6 @@ export function OrgSchemeCanvas({
       toast.error(t(code === 'stale_write' ? 'orgStructure.canvas.stale' : 'orgStructure.canvas.save-error'))
     }
   }, [draft, layout.revision, organizationId, saveLayout, saveState.isLoading, t])
-  const choose = (hit: SchemeSearchHit) => {
-    setCollapsed(expandAncestors(items, hit.key, folded))
-    setHighlight(hit.key)
-    setFocus((current) => ({ key: hit.key, serial: (current?.serial ?? 0) + 1 }))
-    setQuery('')
-    setSearchOpen(false)
-  }
-  const results = searchOpen ? searchScheme(items, people, query) : []
   const fullscreen = nativeFull || fallbackFull
   const toggleFullscreen = useCallback(async () => {
     const host = hostRef.current
@@ -309,50 +309,12 @@ export function OrgSchemeCanvas({
 
   return (
     <div ref={hostRef} className={cn('flex min-h-0 flex-1 flex-col gap-2 bg-background', fullscreen && fallbackFull && 'fixed inset-0 z-50 p-3', nativeFull && 'h-screen p-3')}>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[220px] flex-1">
-          <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground" />
-          <Input
-            value={query}
-            placeholder={t('orgStructure.canvas.search')}
-            aria-label={t('orgStructure.canvas.search-label')}
-            className="pl-9 pr-9"
-            onChange={(event) => { setQuery(event.target.value); setSearchOpen(true) }}
-            onFocus={() => setSearchOpen(true)}
-            onBlur={() => window.setTimeout(() => setSearchOpen(false), 150)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && results[0]) {
-                event.preventDefault()
-                choose(results[0])
-              }
-              if (event.key === 'Escape') setSearchOpen(false)
-            }}
-          />
-          {query ? (
-            <button type="button" className="absolute top-2 right-2 rounded p-1 text-muted-foreground hover:bg-accent" aria-label={t('orgStructure.canvas.clear-search')} onClick={() => { setQuery(''); setSearchOpen(false) }}>
-              <X className="size-4" />
-            </button>
-          ) : null}
-          {searchOpen && query.trim() ? (
-            <div className="absolute top-full right-0 left-0 z-20 mt-1 max-h-72 overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-lg">
-              {results.length === 0 ? <p className="px-3 py-3 text-sm text-muted-foreground">{t('orgStructure.canvas.search-empty')}</p> : results.map((hit) => (
-                <button key={`${hit.kind}:${hit.id}:${hit.key}`} type="button" className="flex w-full flex-col rounded-md px-3 py-2 text-left hover:bg-accent" onClick={() => choose(hit)}>
-                  <span className="truncate text-sm">{hit.label}</span>
-                  <span className="truncate text-xs text-muted-foreground">{t(`orgStructure.canvas.kind-${hit.kind}`)}{hit.description ? ` · ${hit.description}` : ''}</span>
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </div>
-        <Button type="button" size="sm" variant="outline" onClick={() => setCollapsed(new Set())}>{t('orgStructure.canvas.expand-all')}</Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => setCollapsed(new Set(items.filter((item) => item.kind === 'department' && item.hasChildren).map((item) => item.key)))}>{t('orgStructure.canvas.collapse-all')}</Button>
-      </div>
       {editing ? <p className="text-xs text-muted-foreground">{t('orgStructure.canvas.hint')}</p> : null}
       <div
         role="application"
         aria-label={t('orgStructure.canvas.pan-hint')}
         className={cn(
-          'org-scheme relative min-h-[24rem] flex-1 overflow-hidden rounded-xl border border-border bg-card',
+          'org-scheme relative min-h-0 flex-1 overflow-hidden rounded-xl border border-border bg-card',
           '[&_.react-flow]:bg-transparent [&_.react-flow__node-scheme]:border-0 [&_.react-flow__node-scheme]:bg-transparent [&_.react-flow__node-scheme]:p-0 [&_.react-flow__node-scheme]:shadow-none [&_.react-flow__node.selected]:!shadow-none',
           '[&_.react-flow__attribution]:!right-auto [&_.react-flow__attribution]:!bottom-2 [&_.react-flow__attribution]:!left-2 [&_.react-flow__attribution]:!bg-transparent [&_.react-flow__attribution]:!text-[10px] [&_.react-flow__attribution]:!text-muted-foreground',
           nativeFull && 'h-screen bg-background',
@@ -435,6 +397,7 @@ function nodeOf(item: SchemeItem, input: {
   readOnly: boolean
   showStaff: boolean
   showOccupancy: boolean
+  headcountMode: 'nested' | 'direct'
   people: SchemeNodeData['people']
   onToggle: (key: string) => void
   onOpen: (id: string) => void
@@ -444,7 +407,9 @@ function nodeOf(item: SchemeItem, input: {
   onMove: () => void
 }): SchemeFlowNode {
   const point = input.placed.get(item.key) ?? { x: 0, y: 0 }
-  const count = item.kind === 'department' ? item.aggregatedActual : input.people.length
+  const count = item.kind === 'department'
+    ? (input.headcountMode === 'direct' ? item.directActual : item.aggregatedActual)
+    : input.people.length
   return {
     id: item.key,
     type: 'scheme',

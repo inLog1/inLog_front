@@ -285,6 +285,15 @@ describe('org structure rules and headcount', () => {
     expect(prepareOrgImport(config, 7, 'structure.csv', foreign).errors.some((item) => item.code === 'foreign_organization')).toBe(true)
   })
 
+  it('keeps a saved table when registry settings are absent and rejects a broken one', () => {
+    const draft = defaultOrgConfig(7)
+    const { registry: _registry, ...without } = draft
+    const parsed = parseOrgConfig(7, without, draft)
+    expect('config' in parsed && parsed.config.registry).toEqual(draft.registry)
+    const broken = parseOrgConfig(7, { ...draft, registry: { ...draft.registry, headcount: 'both' } }, draft)
+    expect('code' in broken ? broken.code : '').toBe('invalid_value')
+  })
+
   it('accepts a card field as an extra registry column', () => {
     const fieldId = 'osf:7:note'
     const draft = defaultOrgConfig(7)
