@@ -16,6 +16,7 @@ import { patchConstructorUiPreferences, readConstructorUiPreferences } from "../
 import { constructorSelectionSearch } from "../../../../features/constructor/constructor-tree/model/tree-search"
 import { WorkspaceStatus } from "../../../../features/org-project-selector"
 import { constructorResultMatchesScreen, selectConstructorNode } from "../model/select-constructor-node"
+import { organizationOptionLabel } from "../../../../features/org-project-selector/model/request-organizations"
 import { useRequestOrganizations } from "../../../../features/org-project-selector/model/useRequestOrganizations"
 import { useConstructorAccess, useWorkspaceSection } from "../../../../features/org-project-selector/model/useWorkspaceSection"
 import { errorsHandler } from "../../../../shared/lib/errors-handler"
@@ -271,9 +272,18 @@ const AdminConstructorPage = () => {
     const refreshDirectories = () => {
         dispatch(personnelApi.util.invalidateTags([{ type: 'Directories', id: `org-${currentOrgId}` }]))
     }
+    const organizationName = organizations.selected ? organizationOptionLabel(organizations.selected) : ''
+    const organizationChoices = organizations.options.map((item) => ({
+        id: item.id,
+        label: organizationOptionLabel(item),
+    }))
     const templateActions = (adminPanelNodes?.length ?? 0) > 0 && access.schemaCreate ? (
         <ConstructorTemplateActions
             organizationId={currentOrgId}
+            organizationName={organizationName}
+            organizations={organizationChoices}
+            onSelectOrganization={organizations.select}
+            hasStructure
             canDelete={access.schemaDelete}
             onChanged={refreshDirectories}
         />
@@ -327,6 +337,9 @@ const AdminConstructorPage = () => {
     ) : (adminPanelNodes?.length ?? 0) === 0 ? (
         <ConstructorSetup
             organizationId={currentOrgId}
+            organizationName={organizationName}
+            organizations={organizationChoices}
+            onSelectOrganization={organizations.select}
             canCreate={access.schemaCreate}
             canDelete={access.schemaDelete}
             onChanged={refreshDirectories}

@@ -235,7 +235,10 @@ export const constructorHandlers: HttpHandler[] = [
     const organizationId = organizationIdOf(params.organizationId)
     const templateId = typeof params.templateId === 'string' ? params.templateId : null
     if (organizationId == null || !templateId) return json({ code: 'not_found' }, 404)
-    return commit((state) => applyConstructorTemplate(state, bearer(request), organizationId, templateId))
+    const body = await readJson(request)
+    return commit((state) => applyConstructorTemplate(state, bearer(request), organizationId, templateId, {
+      replace: body.replace === true,
+    }))
   }),
 
   http.delete(`${MOCK_PREFIX}/organizations/:organizationId/constructor-templates/:templateId/`, async ({ request, params }) => {

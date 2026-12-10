@@ -7,6 +7,7 @@ import {
   listProjects,
   loginWithPassword,
   mutateAssignment,
+  readOrganization,
   readTestResource,
   reviseRoleGrants,
   sessionAccess,
@@ -192,12 +193,19 @@ describe('access boundaries', () => {
 
   it('does not list organizations or projects for a pending account', () => {
     const { login, token } = tokenOf('pending@example.test')
-    expect(listOrganizations(login.state, token).status).toBe(403)
-    expect(listProjects(login.state, token, null).status).toBe(403)
+    const organizations = listOrganizations(login.state, token)
+    const projects = listProjects(login.state, token, null)
+    expect(organizations.status).toBe(200)
+    expect(organizations.body).toEqual([])
+    expect(projects.status).toBe(200)
+    expect(projects.body).toEqual([])
+    expect(listProjects(login.state, token, 101).status).toBe(403)
+    expect(readOrganization(login.state, token, 101).status).toBe(403)
     const access = sessionAccess(login.state, token)
     expect(access.status).toBe(200)
     expect(access.body).toMatchObject({ accessState: 'pending', memberships: [], effectiveGrants: [] })
-    expect(JSON.stringify(access.body)).not.toContain('Лаборатория')
+    const leaked = JSON.stringify([organizations.body, projects.body, access.body, readOrganization(login.state, token, 101).body])
+    expect(leaked).not.toContain('Лаборатория')
   })
 
   it('still returns the active employee their own laboratory', () => {

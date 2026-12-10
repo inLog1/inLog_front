@@ -13,6 +13,6 @@ export function invalidateAfterAccessVersion(dispatch: (action: unknown) => void
   dispatch(organizationApi.util.invalidateTags(['Organization']))
   dispatch(projectApi.util.invalidateTags(['Project']))
   dispatch(taskApi.util.invalidateTags(['Tasks', 'Task']))
-  dispatch(adminApi.util.invalidateTags(['Nodes', 'Node', 'NodeTabs', 'NodeGroups']))
-  dispatch(platformApi.util.invalidateTags(['Forms', 'TableViews', 'Sections', 'AccessControl']))
+  dispatch(adminApi.util.invalidateTags(['Nodes', 'Node', 'NodeTabs', 'NodeGroups', 'ConstructorTemplates', 'ConstructorRecords']))
+  dispatch(platformApi.util.invalidateTags(['Forms', 'TableViews', 'Sections', 'AccessControl', 'Personnel', 'Directories', 'OrgStructure', 'Requests', 'Samples']))
 }

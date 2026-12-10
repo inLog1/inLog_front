@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useGetSessionAccessQuery } from '../../../entities/access'
 import { useEnsureOrgProjectParams } from './useEnsureOrgProjectParams'
 import { organizationIdsForAnyAction } from './request-organizations'
+import type { EffectiveGrant } from '../../../entities/access/model/types'
 
 const mockMode = import.meta.env.VITE_API_MODE === 'mock'
+const NO_GRANTS: readonly EffectiveGrant[] = []
 
 export type OrganizationChoicePermission = {
   resource: string
@@ -42,8 +44,11 @@ export function useRequestOrganizations(
   const autoSelect = options?.autoSelect !== false
   const access = useGetSessionAccessQuery(undefined, { skip: !mockMode })
   const accessFailed = mockMode && access.isError
-  const grantsReady = !mockMode || accessFailed || access.data?.accessState === 'ready'
-  const grants = access.data?.accessState === 'ready' ? access.data.effectiveGrants : []
+  const accessState = access.data?.accessState
+  const grantsReady = !mockMode || accessFailed || accessState === 'ready' || accessState === 'pending'
+  const grants = (accessState === 'ready' || accessState === 'pending') && access.data
+    ? access.data.effectiveGrants
+    : NO_GRANTS
   const requestedKey = permissionKey(permission)
   const organizations = useMemo(() => {
     const rows = workspace.organizations

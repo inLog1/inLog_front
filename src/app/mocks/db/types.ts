@@ -267,6 +267,11 @@ export type MockConstructorTemplate = {
   id: string
   organizationId: number
   system: false
+  /**
+   * local is one organization. corporate is visible in every organization of the same corporation
+   * once the caller may read that organization's constructor. Absent means local.
+   */
+  visibility?: 'local' | 'corporate'
   title: string
   industry: string
   description: string

@@ -22,29 +22,40 @@ async function draft(email = 'anna@example.test') {
 }
 
 describe('mock self-registration', () => {
-  it('stores a browser user who can work and does not become a corporate superadmin', async () => {
+  it('stores a separate user with no organization, role, or corporate power', async () => {
     const input = await draft()
-    const next = registerLocalUser(createSeed(), input)
+    const seed = createSeed()
+    const next = registerLocalUser(seed, input)
     const user = next.users.find((item) => item.email === input.email)
     expect(user?.fixturePassword).toBe(false)
     expect(user?.legacyRole).toBe('member')
     expect(JSON.stringify(next)).not.toContain(secret)
     expect(next.localCredentials?.some((item) => item.userId === user?.id && item.hash === input.hash)).toBe(true)
-    expect(next.systemCapabilities).toEqual(createSeed().systemCapabilities)
+    expect(next.systemCapabilities).toEqual(seed.systemCapabilities)
+    expect(next.organizations).toEqual(seed.organizations)
+    expect(next.memberships).toEqual(seed.memberships)
+    expect(next.assignments).toEqual(seed.assignments)
+    expect(next.roles).toEqual(seed.roles)
+    expect(next.grants).toEqual(seed.grants)
+    expect(next.memberships.some((item) => item.userId === user?.id)).toBe(false)
+    expect(next.assignments.some((item) => item.userId === user?.id)).toBe(false)
     if (!user) return
 
     const snapshot = toSnapshot(next)
     expect(hasCorporateSuperadmin(snapshot, user.id)).toBe(false)
-    expect(accessFor(next, user).accessState).toBe('ready')
-    expect(canReadOrganization(next, user.id, 101)).toBe(true)
-    expect(canReadOrganization(next, user.id, 102)).toBe(true)
-    expect(canReadOrganization(next, user.id, 201)).toBe(true)
+    expect(accessFor(next, user).accessState).toBe('pending')
+    expect(accessFor(next, user).memberships).toEqual([])
+    expect(accessFor(next, user).effectiveGrants).toEqual([])
+    expect(canReadOrganization(next, user.id, 101)).toBe(false)
+    expect(canReadOrganization(next, user.id, 102)).toBe(false)
+    expect(canReadOrganization(next, user.id, 201)).toBe(false)
     const organization = { type: 'organization' as const, organizationId: 101, corporationId: 1 }
     const project = { type: 'project' as const, projectId: 1001, organizationId: 101, corporationId: 1 }
-    expect(can(snapshot, user.id, 'tasks', 'read', project)).toBe(true)
-    expect(can(snapshot, user.id, 'requests', 'read', organization)).toBe(true)
-    expect(can(snapshot, user.id, 'samples', 'create', organization)).toBe(true)
-    expect(can(snapshot, user.id, 'personnel', 'read', organization)).toBe(true)
+    expect(can(snapshot, user.id, 'tasks', 'read', project)).toBe(false)
+    expect(can(snapshot, user.id, 'requests', 'read', organization)).toBe(false)
+    expect(can(snapshot, user.id, 'samples', 'create', organization)).toBe(false)
+    expect(can(snapshot, user.id, 'personnel', 'read', organization)).toBe(false)
+    expect(can(snapshot, user.id, 'constructor.schema', 'read', organization)).toBe(false)
     expect(can(snapshot, user.id, 'assignments', 'update', organization)).toBe(false)
     expect(can(snapshot, user.id, 'organizations', 'create', { type: 'corporation', corporationId: 1 })).toBe(false)
 
@@ -65,12 +76,15 @@ describe('mock self-registration', () => {
     expect(empty.users).toHaveLength(0)
   })
 
-  it('adds the working grant catalog when the ready installation does not have it yet', async () => {
+  it('does not invent a grant catalog for an installation that has none', async () => {
     const input = await draft('new@example.test')
-    const ready = { ...createSeed(), grants: [], roles: [], assignments: [] }
+    const ready = { ...createSeed(), grants: [], roles: [], assignments: [], memberships: [] }
     const next = registerLocalUser(ready, input)
     const user = next.users.find((item) => item.email === input.email)
-    expect(next.grants.some((grant) => grant.id === 'g-tasks')).toBe(true)
-    expect(user && accessFor(next, user).accessState).toBe('ready')
+    expect(next.grants).toEqual([])
+    expect(next.roles).toEqual([])
+    expect(next.assignments).toEqual([])
+    expect(next.memberships).toEqual([])
+    expect(user && accessFor(next, user).accessState).toBe('pending')
   })
 })

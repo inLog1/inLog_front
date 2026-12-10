@@ -1,6 +1,7 @@
 import { AlertCircle, Building2, FolderOpen, Loader2, ShieldOff } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
+import { useGetSessionAccessQuery } from '../../../entities/access'
 
 import { routes } from '../../../shared/lib/routes'
 import { Button } from '../../../shared/ui/button'
@@ -34,12 +35,16 @@ export function WorkspaceStatus({
     onRetry?: () => void
 }) {
     const { t } = useTranslation()
+    const access = useGetSessionAccessQuery(undefined, { skip: import.meta.env.VITE_API_MODE !== 'mock' })
+    const unassigned = access.data?.accessState === 'pending'
     const [search] = useSearchParams()
     const organizationId = search.get('org')
     const projectsHref = organizationId
         ? `${routes.settings.projects()}?org=${organizationId}&directoryOrg=${organizationId}`
         : routes.settings.projects()
-    const text = reason ? t(REASON_KEY[reason]) : t('workspace.loading')
+    const text = unassigned && status === 'empty'
+        ? `${t('workspace.no-organization-access')} ${t('workspace.no-organization-access-hint')}`
+        : reason ? t(REASON_KEY[reason]) : t('workspace.loading')
     const Icon = status === 'loading'
         ? Loader2
         : status === 'error'
@@ -60,7 +65,7 @@ export function WorkspaceStatus({
                         {t('workspace.retry')}
                     </Button>
                 ) : null}
-                {status === 'empty' && reason === 'organizations-empty' ? (
+                {status === 'empty' && reason === 'organizations-empty' && !unassigned ? (
                     <Button asChild variant="outline">
                         <Link to={routes.settings.organizations()}>
                             {t('nav.corporation')}

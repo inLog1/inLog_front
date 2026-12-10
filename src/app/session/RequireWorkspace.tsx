@@ -8,7 +8,6 @@ import { routes } from '../../shared/lib/routes'
 import {
   BlockedAccessScreen,
   InstallationRequiredScreen,
-  PendingAccessScreen,
   SchemaMismatchScreen,
   SessionErrorScreen,
   SessionSpinner,
@@ -41,9 +40,8 @@ export function RequireWorkspace() {
   if (session.phase === 'unknown' || session.phase === 'loading') return <SessionSpinner />
   if (session.phase === 'error') return <SessionErrorScreen />
   if (session.phase === 'anonymous') return <SessionSpinner />
-  if (session.accessState === 'pending') return <PendingAccessScreen />
   if (session.accessState === 'blocked') return <BlockedAccessScreen />
-  if (session.accessState !== 'ready') return <SessionSpinner />
+  if (session.accessState !== 'ready' && session.accessState !== 'pending') return <SessionSpinner />
 
   return <Outlet />
 }

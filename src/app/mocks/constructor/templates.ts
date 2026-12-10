@@ -73,15 +73,51 @@ function structureExists(state: MockState, organizationId: number): boolean {
     || state.constructorRecords.some((record) => record.organizationId === organizationId)
 }
 
+/** Directories created for a constructor schema. Catalogs used outside the constructor stay. */
+function constructorSchemaDirectory(definition: { key: string; sections?: readonly string[] }): boolean {
+  const sections = definition.sections ?? []
+  if (sections.length === 0 || sections.some((section) => section !== 'constructor')) return false
+  return definition.key.startsWith('constructor-template-') || definition.key.startsWith('constructor-field-')
+}
+
+/**
+ * Removes one organization's constructor schema before a confirmed replacement.
+ * Saved templates and every other organization stay as they are.
+ * Rows of this organization go with the schema: they point at the nodes and fields being deleted.
+ */
+function withoutOrganizationStructure(state: MockState, organizationId: number): MockState {
+  const removedDirectoryIds = new Set(
+    state.directoryDefinitions
+      .filter((item) => item.organizationId === organizationId && constructorSchemaDirectory(item))
+      .map((item) => item.id),
+  )
+  return {
+    ...state,
+    constructorNodes: state.constructorNodes.filter((item) => item.organizationId !== organizationId),
+    constructorTabs: state.constructorTabs.filter((item) => item.organizationId !== organizationId),
+    constructorFields: state.constructorFields.filter((item) => item.organizationId !== organizationId),
+    constructorRecords: state.constructorRecords.filter((item) => item.organizationId !== organizationId),
+    constructorSetups: (state.constructorSetups ?? []).filter((item) => item.organizationId !== organizationId),
+    directoryDefinitions: state.directoryDefinitions.filter((item) => !removedDirectoryIds.has(item.id)),
+    directoryEntries: state.directoryEntries.filter((item) => !removedDirectoryIds.has(item.directoryId)),
+  }
+}
+
 const SYSTEM_TEMPLATES = new Map<string, ConstructorTemplateDefinition>([
   [CORE_STORAGE_TEMPLATE_ID, CORE_STORAGE_TEMPLATE],
   [OIL_GAS_CORE_LAB_ID, OIL_GAS_CORE_LAB_TEMPLATE],
 ])
 
-function summary(template: { id: string; system: boolean; title: string; industry: string; description: string; payload: ConstructorTemplatePayload }) {
+export type ConstructorTemplateScope = 'system' | 'corporate' | 'local'
+
+function summary(
+  template: { id: string; system: boolean; title: string; industry: string; description: string; payload: ConstructorTemplatePayload },
+  scope: ConstructorTemplateScope,
+) {
   return {
     id: template.id,
     system: template.system,
+    scope,
     title: template.title,
     industry: template.industry,
     description: template.description,
@@ -90,6 +126,11 @@ function summary(template: { id: string; system: boolean; title: string; industr
     directoryTitles: template.payload.directories.map((item) => item.title),
     records: 0,
   }
+}
+
+function sameCorporation(state: MockState, organizationId: number): boolean {
+  const organization = state.organizations.find((item) => item.id === organizationId)
+  return organization != null && organization.corporationId === state.corporation.id
 }
 
 function parentOrder(payload: ConstructorTemplatePayload): ConstructorTemplatePayload['nodes'] | null {
@@ -120,11 +161,18 @@ function uniqueDirectoryKey(state: MockState, organizationId: number, preferred:
 export function listConstructorTemplates(state: MockState, token: string | null, organizationId: number): FlowResult {
   const access = gate(state, token, organizationId, 'read')
   if (!access.ok) return access.result
-  const own = templatesOf(state).filter((item) => item.organizationId === organizationId)
+  const stored = templatesOf(state)
+  const local = stored.filter((item) => item.visibility !== 'corporate' && item.organizationId === organizationId)
+  const corporate = stored.filter((item) => item.visibility === 'corporate' && sameCorporation(state, item.organizationId))
   return done(state, 200, {
     initialized: (state.constructorSetups ?? []).some((item) => item.organizationId === organizationId && item.initialized)
       || structureExists(state, organizationId),
-    templates: [summary(OIL_GAS_CORE_LAB_TEMPLATE), ...own.map(summary)],
+    hasStructure: structureExists(state, organizationId),
+    templates: [
+      summary(OIL_GAS_CORE_LAB_TEMPLATE, 'system'),
+      ...corporate.map((item) => summary(item, 'corporate')),
+      ...local.map((item) => summary(item, 'local')),
+    ],
   })
 }
 
@@ -149,17 +197,19 @@ function materialize(
   organizationId: number,
   templateId: string,
   payload: ConstructorTemplatePayload,
+  options?: { replace?: boolean },
 ): FlowResult {
   const ordered = parentOrder(payload)
   if (!ordered) return problem(state, 400, 'invalid_template', 'The template structure is cyclic. Nothing was created.')
-  if (structureExists(state, organizationId)) {
+  const source = options?.replace ? withoutOrganizationStructure(state, organizationId) : state
+  if (structureExists(source, organizationId)) {
     return problem(state, 409, 'structure_exists', 'A template cannot be applied over an existing structure. Nothing was created.')
   }
 
-  let definitions = [...state.directoryDefinitions]
-  let entries = [...state.directoryEntries]
+  let definitions = [...source.directoryDefinitions]
+  let entries = [...source.directoryEntries]
   const directoryIds = new Map<string, string>()
-  const scratch: MockState = { ...state, directoryDefinitions: definitions }
+  const scratch: MockState = { ...source, directoryDefinitions: definitions }
   for (const directory of payload.directories) {
     const key = uniqueDirectoryKey(scratch, organizationId, `constructor-template-${directory.key}`)
     const titleId = directoryFieldId(organizationId, key, 'title')
@@ -206,12 +256,12 @@ function materialize(
   const nodeIds = new Map<string, number>()
   const tabIds = new Map<string, number>()
   const fieldIds = new Map<string, number>()
-  let nodes: MockConstructorNode[] = [...state.constructorNodes]
-  let tabs: MockConstructorTab[] = [...state.constructorTabs]
-  let fields: MockConstructorField[] = [...state.constructorFields]
-  let nodeCounter = nextNumeric(nodes.map((item) => item.id))
-  let tabCounter = nextNumeric(tabs.map((item) => item.id))
-  let fieldCounter = nextNumeric(fields.map((item) => item.id))
+  let nodes: MockConstructorNode[] = [...source.constructorNodes]
+  let tabs: MockConstructorTab[] = [...source.constructorTabs]
+  let fields: MockConstructorField[] = [...source.constructorFields]
+  let nodeCounter = nextNumeric(state.constructorNodes.map((item) => item.id))
+  let tabCounter = nextNumeric(state.constructorTabs.map((item) => item.id))
+  let fieldCounter = nextNumeric(state.constructorFields.map((item) => item.id))
 
   for (const node of ordered) {
     const id = nodeCounter
@@ -337,15 +387,15 @@ function materialize(
     }
   })
 
-  const setups = (state.constructorSetups ?? []).filter((item) => item.organizationId !== organizationId)
+  const setups = (source.constructorSetups ?? []).filter((item) => item.organizationId !== organizationId)
   return done({
-    ...state,
+    ...source,
     directoryDefinitions: definitions,
     directoryEntries: entries,
     constructorNodes: nodes,
     constructorTabs: tabs,
     constructorFields: fields,
-    constructorRecords: state.constructorRecords,
+    constructorRecords: source.constructorRecords,
     constructorSetups: [...setups, { organizationId, initialized: true, templateId }],
   }, 201, { templateId, nodes: ordered.length, records: 0 })
 }
@@ -355,15 +405,24 @@ export function applyConstructorTemplate(
   token: string | null,
   organizationId: number,
   templateId: string,
+  options?: { replace?: boolean },
 ): FlowResult {
   const access = gate(state, token, organizationId, 'create')
   if (!access.ok) return access.result
   const system = SYSTEM_TEMPLATES.get(templateId) ?? null
-  const stored = system ? null : templatesOf(state).find((item) => item.id === templateId && item.organizationId === organizationId)
+  const stored = system ? null : templatesOf(state).find((item) => {
+    if (item.id !== templateId) return false
+    if (item.visibility === 'corporate') return sameCorporation(state, item.organizationId) && sameCorporation(state, organizationId)
+    return item.organizationId === organizationId
+  })
   if (!system && !stored) return done(state, 404, { code: 'not_found' })
   const payload = system ? system.payload : stored!.payload
-  if (structureExists(state, organizationId)) {
+  const exists = structureExists(state, organizationId)
+  if (exists && options?.replace !== true) {
     return problem(state, 409, 'structure_exists', 'A template cannot be applied over an existing structure. Nothing was created.')
+  }
+  if (exists && !allows(state, access.user.id, organizationId, 'constructor.schema', 'delete')) {
+    return problem(state, 403, 'forbidden', 'Replacing the structure requires permission to delete it. Nothing was changed.')
   }
   if (payload.directories.length > 0 && !allows(state, access.user.id, organizationId, 'directories.structure', 'update')) {
     return problem(state, 403, 'forbidden', 'Creating the template directories requires directory structure permission. Nothing was created.')
@@ -371,7 +430,7 @@ export function applyConstructorTemplate(
   if (payload.directories.some((item) => item.values.length > 0) && !allows(state, access.user.id, organizationId, 'directories', 'update')) {
     return problem(state, 403, 'forbidden', 'Creating starter directory values requires directory record permission. Nothing was created.')
   }
-  return materialize(state, organizationId, templateId, payload)
+  return materialize(state, organizationId, templateId, payload, { replace: exists })
 }
 
 function entryLabel(definition: DirectoryDefinition, entry: DirectoryEntry): string {
@@ -478,6 +537,7 @@ export function saveConstructorTemplate(
     id: `ctpl-${crypto.randomUUID()}`,
     organizationId,
     system: false,
+    visibility: 'local',
     title,
     industry,
     description,
@@ -487,7 +547,7 @@ export function saveConstructorTemplate(
   return done({
     ...state,
     constructorTemplates: [...templatesOf(state), template],
-  }, 201, { ...summary(template), omittedDirectories })
+  }, 201, { ...summary(template, 'local'), omittedDirectories })
 }
 
 export function deleteConstructorTemplate(

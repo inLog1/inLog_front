@@ -52,6 +52,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { AddEmployeeDialog } from '../../../../features/personnel'
 import { PersonnelComposer } from './PersonnelComposer'
 
+function httpStatus(error: unknown): number | null {
+  if (!error || typeof error !== 'object' || !('status' in error)) return null
+  const status = (error as { status: unknown }).status
+  return typeof status === 'number' ? status : null
+}
+
 function useCorporationAddress() {
   const [searchParams, setSearchParams] = useSearchParams()
   useEffect(() => {
@@ -139,6 +145,18 @@ function MockCorporation() {
   }
 
   if (overview.isLoading && !data) return <WorkPage><PageState kind="loading" description={t('workspace.loading')} /></WorkPage>
+  if (overview.isError && httpStatus(overview.error) === 403) {
+    return (
+      <WorkPage>
+        <PageHeading>{t('nav.corporation')}</PageHeading>
+        <PageState
+          kind="empty"
+          title={t('workspace.no-organization-access')}
+          description={t('workspace.no-organization-access-hint')}
+        />
+      </WorkPage>
+    )
+  }
   if (overview.isError || !data) {
     return (
       <WorkPage>

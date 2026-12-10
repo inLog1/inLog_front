@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Library, Save } from 'lucide-react'
+import { Library, Loader2, Save } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   useDeleteConstructorTemplateMutation,
@@ -22,6 +22,7 @@ import {
 import { Input } from '../../../../shared/ui/input'
 import { Label } from '../../../../shared/ui/label'
 import { Textarea } from '../../../../shared/ui/textarea'
+import { useOrganizationTemplateApply, type ApplyOrganizationChoice } from './use-apply-organization-template'
 
 function RequiredMark() {
   const { t } = useTranslation()
@@ -42,15 +43,26 @@ function focusField(form: HTMLFormElement | null, fieldId: string) {
 
 export function ConstructorTemplateActions({
   organizationId,
+  organizationName,
+  organizations,
+  onSelectOrganization,
+  hasStructure,
   canDelete,
   onChanged,
 }: {
-  organizationId: number
+  organizationId: number | null
+  organizationName: string
+  organizations: readonly ApplyOrganizationChoice[]
+  onSelectOrganization: (organizationId: number) => void
+  hasStructure: boolean
   canDelete: boolean
   onChanged?: () => void
 }) {
   const { t } = useTranslation()
-  const templates = useGetConstructorTemplatesQuery({ organizationId })
+  const templates = useGetConstructorTemplatesQuery(
+    { organizationId: organizationId ?? 0 },
+    { skip: organizationId == null },
+  )
   const [saveTemplate] = useSaveConstructorTemplateMutation()
   const [removeTemplate] = useDeleteConstructorTemplateMutation()
   const [migrate] = useMigrateConstructorDropdownsMutation()
@@ -61,10 +73,20 @@ export function ConstructorTemplateActions({
   const [description, setDescription] = useState('')
   const [errors, setErrors] = useState<{ title?: string; industry?: string }>({})
   const [pending, setPending] = useState(false)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
+  const apply = useOrganizationTemplateApply({
+    organizationId,
+    organizationName,
+    organizations,
+    onSelectOrganization,
+    hasStructure,
+    onChanged,
+  })
+  const busy = pending || apply.pending
 
   const run = async (action: () => Promise<unknown>) => {
-    if (pending) return false
+    if (busy) return false
     setPending(true)
     try {
       await action()
@@ -79,6 +101,7 @@ export function ConstructorTemplateActions({
   }
 
   const cards = templates.data?.templates ?? []
+  const selected = cards.find((template) => template.id === selectedId) ?? null
 
   return (
     <>
@@ -102,22 +125,31 @@ export function ConstructorTemplateActions({
           ) : (
             <ul className="max-h-80 space-y-2 overflow-auto">
               {cards.map((template) => (
-                <li key={template.id} className="rounded-lg border border-border p-3">
+                <li key={template.id} className={`rounded-lg border p-3 ${selectedId === template.id ? 'border-primary bg-primary/5' : 'border-border'}`}>
                   <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 space-y-1">
-                      <p className="text-xs text-muted-foreground">{template.industry}</p>
-                      <p className="text-sm font-medium">{template.title}</p>
-                      {template.description ? <p className="text-sm text-muted-foreground">{template.description}</p> : null}
-                      <p className="text-xs text-muted-foreground">
-                        {template.system ? t('db-constructor.ready-template') : t('db-constructor.org-template')}
-                      </p>
-                    </div>
-                    {canDelete && !template.system && template.id !== OIL_GAS_CORE_LAB_ID ? (
+                    <label className="flex min-w-0 cursor-pointer items-start gap-3">
+                      <input
+                        type="radio"
+                        name="constructor-template-apply"
+                        className="mt-1 accent-primary"
+                        checked={selectedId === template.id}
+                        onChange={() => setSelectedId(template.id)}
+                      />
+                      <span className="min-w-0 space-y-1">
+                        <span className="block text-xs text-muted-foreground">{template.industry}</span>
+                        <span className="block text-sm font-medium">{template.title}</span>
+                        {template.description ? <span className="block text-sm text-muted-foreground">{template.description}</span> : null}
+                        <span className="block text-xs text-muted-foreground">
+                          {template.system ? t('db-constructor.ready-template') : t('db-constructor.org-template')}
+                        </span>
+                      </span>
+                    </label>
+                    {canDelete && !template.system && template.id !== OIL_GAS_CORE_LAB_ID && organizationId != null ? (
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
-                        disabled={pending}
+                        disabled={busy}
                         onClick={() => { void run(() => removeTemplate({ organizationId, templateId: template.id }).unwrap()) }}
                       >
                         {t('db-constructor.delete-template')}
@@ -131,9 +163,22 @@ export function ConstructorTemplateActions({
           <DialogFooter>
             <Button
               type="button"
-              variant="outline"
-              disabled={pending}
+              disabled={busy || !selected}
+              aria-busy={apply.pending}
               onClick={() => {
+                if (!selected) return
+                apply.requestApply({ id: selected.id, title: selected.title })
+              }}
+            >
+              {apply.pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+              {t('db-constructor.apply-to-organization')}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                if (organizationId == null) return
                 void run(async () => {
                   const result = await migrate({ organizationId }).unwrap()
                   toast.success(t('db-constructor.migrate-done', { count: result.migrated }))
@@ -175,6 +220,7 @@ export function ConstructorTemplateActions({
                 focusField(formRef.current, first)
                 return
               }
+              if (organizationId == null) return
               void run(async () => {
                 await saveTemplate({ organizationId, title: title.trim(), industry: industry.trim(), description: description.trim() }).unwrap()
                 toast.success(t('db-constructor.template-saved'))
@@ -231,13 +277,14 @@ export function ConstructorTemplateActions({
               <Button type="button" variant="outline" onClick={() => setSaveOpen(false)}>
                 {t('buttons.cancel')}
               </Button>
-              <Button type="submit" disabled={pending}>
+              <Button type="submit" disabled={busy}>
                 {t('db-constructor.save-template')}
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
+      {apply.dialogs}
     </>
   )
 }

@@ -49,6 +49,12 @@ import { TabButton } from '../../../../shared/ui/tab-button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../../../shared/ui/table'
 import { AddEmployeeDialog, EditEmployeeDialog } from '../../../../features/personnel'
 
+function httpStatus(error: unknown): number | null {
+  if (!error || typeof error !== 'object' || !('status' in error)) return null
+  const status = (error as { status: unknown }).status
+  return typeof status === 'number' ? status : null
+}
+
 type StaffStatusFilter = 'all' | 'active' | 'inactive'
 
 const STAFF_PAGE_SIZES = [10, 20, 50] as const
@@ -156,6 +162,18 @@ function MockOrganizationDetail({ organizationId }: { organizationId: number | n
   }
   if (overview.isLoading && !data) {
     return <WorkPage><PageState kind="loading" description={t('workspace.loading')} /></WorkPage>
+  }
+  if (overview.isError && httpStatus(overview.error) === 403) {
+    return (
+      <WorkPage>
+        <PageHeading>{t('nav.corporation')}</PageHeading>
+        <PageState
+          kind="empty"
+          title={t('workspace.no-organization-access')}
+          description={t('workspace.no-organization-access-hint')}
+        />
+      </WorkPage>
+    )
   }
   if (overview.isError || !data) {
     return (

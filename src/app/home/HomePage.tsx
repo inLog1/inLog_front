@@ -78,11 +78,13 @@ export function HomePage() {
   const userPending = useSelector(selectUserIsLoading)
   const workspace = useEnsureOrgProjectParams('all')
   const access = useGetSessionAccessQuery(undefined, { skip: !mockMode })
-  const ready = access.data?.accessState === 'ready'
+  const accessState = access.data?.accessState
+  const ready = accessState === 'ready'
+  const grantsKnown = ready || accessState === 'pending'
   const navigation: NavigationInput = {
     enforceGrants: mockMode,
-    grantsPending: mockMode && !access.isError && !ready,
-    grants: ready && access.data ? access.data.effectiveGrants : [],
+    grantsPending: mockMode && !access.isError && !grantsKnown,
+    grants: grantsKnown && access.data ? access.data.effectiveGrants : [],
     systemCapabilities: ready && access.data ? access.data.systemCapabilities : [],
     organizationId: workspace.currentOrgId,
     projectId: workspace.currentProjectId,
@@ -142,6 +144,7 @@ export function HomePage() {
               organizationReady={organizationReady}
               projectReady={workspace.currentProjectId != null}
               showChooseAction={contextKind === 'choose' && !workShowsChoose}
+              unassigned={accessState === 'pending'}
               canCreateOrganization={!mockMode || (ready && access.data?.effectiveGrants.some((grant) =>
                 grant.resource === 'organizations' && grant.action === 'create' && grant.scope.type !== 'own',
               ) === true)}
@@ -203,8 +206,14 @@ export function HomePage() {
             </ul>
           ) : (
             <div className="home-surface p-4">
-              <p className="text-sm">{workspace.currentOrgId == null ? t('home.choose-organization') : t('home.no-work')}</p>
-              <Button type="button" variant="outline" size="sm" className="mt-3" onClick={focusContext}>{t('home.choose-context')}</Button>
+              <p className="text-sm">
+                {accessState === 'pending' || workspace.hasNoOrganizations
+                  ? t('workspace.no-organization-access-hint')
+                  : workspace.currentOrgId == null ? t('home.choose-organization') : t('home.no-work')}
+              </p>
+              {accessState === 'pending' || workspace.hasNoOrganizations ? null : (
+                <Button type="button" variant="outline" size="sm" className="mt-3" onClick={focusContext}>{t('home.choose-context')}</Button>
+              )}
             </div>
           )}
           </div>
@@ -351,6 +360,7 @@ function WelcomeContext({
   organizationReady,
   projectReady,
   showChooseAction,
+  unassigned,
   canCreateOrganization,
 }: {
   status: string
@@ -360,15 +370,18 @@ function WelcomeContext({
   organizationReady: boolean
   projectReady: boolean
   showChooseAction: boolean
+  unassigned: boolean
   canCreateOrganization: boolean
 }) {
   const { t } = useTranslation()
-  const message = contextMessage(status, reason, t)
+  const message = unassigned && status === 'empty'
+    ? `${t('workspace.no-organization-access')} ${t('workspace.no-organization-access-hint')}`
+    : contextMessage(status, reason, t)
   if (message) {
     return (
       <div className="mt-4">
         <p className="max-w-2xl break-words text-sm leading-relaxed text-white">
-          {canCreateOrganization && reason === 'organizations-empty' ? t('settings-page.owner-empty-title') : message}
+          {canCreateOrganization && reason === 'organizations-empty' && !unassigned ? t('settings-page.owner-empty-title') : message}
         </p>
         {canCreateOrganization && reason === 'organizations-empty' ? (
           <Button asChild variant="outline" size="sm" className="mt-3 border-white/50 bg-white/10 text-white hover:bg-white/20 hover:text-white">

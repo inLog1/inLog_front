@@ -25,7 +25,7 @@ export function ProjectManagementRoute() {
       </WorkPage>
     )
   }
-  if (navigation.grantsPending || access.data?.accessState !== 'ready') {
+  if (navigation.grantsPending) {
     return (
       <WorkPage>
         <PageHeader title={t('nav.projects')} />

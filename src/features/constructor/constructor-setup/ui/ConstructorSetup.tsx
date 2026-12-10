@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Loader2 } from 'lucide-react'
 import {
-  useApplyConstructorTemplateMutation,
   useDeleteConstructorTemplateMutation,
   useGetConstructorTemplatesQuery,
   useInitializeEmptyConstructorMutation,
@@ -9,29 +9,47 @@ import {
 import { OIL_GAS_CORE_LAB_ID } from '../../../../entities/admin/model/constructor-lab-template'
 import { errorsHandler } from '../../../../shared/lib/errors-handler'
 import { Button } from '../../../../shared/ui/button'
+import { useOrganizationTemplateApply, type ApplyOrganizationChoice } from './use-apply-organization-template'
 
 export function ConstructorSetup({
   organizationId,
+  organizationName,
+  organizations,
+  onSelectOrganization,
   canCreate,
   canDelete,
   onChanged,
 }: {
-  organizationId: number
+  organizationId: number | null
+  organizationName: string
+  organizations: readonly ApplyOrganizationChoice[]
+  onSelectOrganization: (organizationId: number) => void
   canCreate: boolean
   canDelete: boolean
   onChanged?: () => void
 }) {
   const { t } = useTranslation()
-  const templates = useGetConstructorTemplatesQuery({ organizationId }, { skip: !canCreate })
-  const [applyTemplate] = useApplyConstructorTemplateMutation()
+  const templates = useGetConstructorTemplatesQuery(
+    { organizationId: organizationId ?? 0 },
+    { skip: !canCreate || organizationId == null },
+  )
   const [initializeEmpty] = useInitializeEmptyConstructorMutation()
   const [removeTemplate] = useDeleteConstructorTemplateMutation()
   const [pending, setPending] = useState(false)
+  const apply = useOrganizationTemplateApply({
+    organizationId,
+    organizationName,
+    organizations,
+    onSelectOrganization,
+    hasStructure: templates.data?.hasStructure === true,
+    onChanged,
+  })
+  const busy = pending || apply.pending
   const [message, setMessage] = useState<string | null>(null)
   const [selected, setSelected] = useState<string>('')
 
   const run = async (action: () => Promise<unknown>) => {
-    if (pending) return
+    if (busy) return
     setPending(true)
     setMessage(null)
     try {
@@ -56,7 +74,7 @@ export function ConstructorSetup({
         </div>
         {canCreate ? (
           <>
-            <fieldset disabled={pending} className="grid gap-3 md:grid-cols-2">
+            <fieldset disabled={busy} className="grid gap-3 md:grid-cols-2">
               <legend className="mb-3 text-sm font-semibold">{t('db-constructor.setup-choices')}</legend>
               {cards.map((template) => (
                 <label key={template.id} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 ${selected === template.id ? 'border-primary bg-primary/5' : 'border-border'}`}>
@@ -71,8 +89,8 @@ export function ConstructorSetup({
                         {t('db-constructor.directories-copied', { titles: template.directoryTitles?.join(', ') })}
                       </span>
                     )}
-                    {canDelete && !template.system && template.id !== OIL_GAS_CORE_LAB_ID && (
-                      <Button type="button" variant="outline" size="sm" disabled={pending} onClick={(event) => { event.preventDefault(); void run(() => removeTemplate({ organizationId, templateId: template.id }).unwrap()) }}>
+                    {canDelete && !template.system && template.id !== OIL_GAS_CORE_LAB_ID && organizationId != null && (
+                      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={(event) => { event.preventDefault(); void run(() => removeTemplate({ organizationId, templateId: template.id }).unwrap()) }}>
                         {t('db-constructor.delete-template')}
                       </Button>
                     )}
@@ -90,14 +108,22 @@ export function ConstructorSetup({
             <div>
               <Button
                 type="button"
-                disabled={pending || selected === '' || (selected !== 'blank' && !chosen)}
+                disabled={busy || organizationId == null || selected === '' || (selected !== 'blank' && !chosen)}
+                aria-busy={apply.pending}
                 onClick={() => {
-                  void run(() => selected === 'blank'
-                    ? initializeEmpty({ organizationId }).unwrap()
-                    : applyTemplate({ organizationId, templateId: selected }).unwrap())
+                  if (organizationId == null) return
+                  if (selected === 'blank') {
+                    void run(() => initializeEmpty({ organizationId }).unwrap())
+                    return
+                  }
+                  if (!chosen) return
+                  apply.requestApply({ id: chosen.id, title: chosen.title })
                 }}
               >
-                {t('db-constructor.setup-continue')}
+                {apply.pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+                {selected !== '' && selected !== 'blank'
+                  ? t('db-constructor.apply-to-organization')
+                  : t('db-constructor.setup-continue')}
               </Button>
             </div>
           </>
@@ -105,6 +131,7 @@ export function ConstructorSetup({
           <p className="text-sm text-muted-foreground">{t('admin-page.no-schema-create')}</p>
         )}
         {message && <p className="text-sm text-destructive" role="alert">{message}</p>}
+        {apply.dialogs}
       </div>
   )
 }

@@ -234,7 +234,8 @@ export const adminApi = createApi({
         }),
         getConstructorTemplates: builder.query<{
             initialized: boolean
-            templates: Array<{ id: string; system: boolean; title: string; industry: string; description: string; nodes: number; directories: number; directoryTitles?: string[]; records: number }>
+            hasStructure: boolean
+            templates: Array<{ id: string; system: boolean; scope?: 'system' | 'corporate' | 'local'; title: string; industry: string; description: string; nodes: number; directories: number; directoryTitles?: string[]; records: number }>
         }, { organizationId: number }>({
             query: ({ organizationId }) => `organizations/${organizationId}/constructor-templates/`,
             providesTags: ['ConstructorTemplates'],
@@ -255,10 +256,12 @@ export const adminApi = createApi({
         applyConstructorTemplate: builder.mutation<{ templateId: string; nodes: number; records: number }, {
             organizationId: number
             templateId: string
+            replace?: boolean
         }>({
-            query: ({ organizationId, templateId }) => ({
+            query: ({ organizationId, templateId, replace }) => ({
                 url: `organizations/${organizationId}/constructor-templates/${templateId}/apply/`,
                 method: 'POST',
+                body: { replace: replace === true },
             }),
             invalidatesTags: (_result, _error, arg) => [
                 'ConstructorTemplates',
@@ -312,6 +315,7 @@ export const {
     useDeleteAdminPanelRowMutation,
     useUpdateAdminPanelRowMutation,
     useGetConstructorTemplatesQuery,
+    useLazyGetConstructorTemplatesQuery,
     useSaveConstructorTemplateMutation,
     useApplyConstructorTemplateMutation,
     useDeleteConstructorTemplateMutation,

@@ -43,6 +43,7 @@ export const organizationApi = createApi({
               address: response?.address,
               role: response?.role ?? null,
             }),
+            providesTags: ['Organization'],
           }),
           addOrganization: builder.mutation<
             OrganizationResponse & { administrator_role_id?: string; corporation_id?: number },

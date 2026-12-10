@@ -22,13 +22,14 @@ export function useNavigationInput(): NavigationInput & { listedOrganizationId: 
   const project = parseRouteId(params.get('project'))
   const access = useGetSessionAccessQuery(undefined, { skip: !mockMode })
   const organizations = useGetOrganizationsQuery()
-  const ready = access.data?.accessState === 'ready'
+  const accessState = access.data?.accessState
+  const grantsKnown = accessState === 'ready' || accessState === 'pending'
   const listedId = listedOrganizationId((organizations.data ?? []).map((item) => item.id))
   return {
     enforceGrants: mockMode,
-    grantsPending: mockMode && !access.isError && !ready,
-    grants: ready && access.data ? access.data.effectiveGrants : [],
-    systemCapabilities: ready && access.data ? access.data.systemCapabilities : [],
+    grantsPending: mockMode && !access.isError && !grantsKnown,
+    grants: grantsKnown && access.data ? access.data.effectiveGrants : [],
+    systemCapabilities: accessState === 'ready' && access.data ? access.data.systemCapabilities : [],
     organizationId: pathOrganizationId ?? (organization.kind === 'id' ? organization.id : null),
     projectId: project.kind === 'id' ? project.id : null,
     hasOrganizations: listedId != null,

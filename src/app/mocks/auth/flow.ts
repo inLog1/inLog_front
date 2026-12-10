@@ -300,10 +300,10 @@ export function projectDto(project: { id: number; name: string; organizationId: 
 }
 
 export function listOrganizations(state: MockState, token: string | null): FlowResult {
-  const denied = denyInactive(state, token)
-  if (denied) return denied
   const user = sessionUser(state, token)
   if (!user) return fail(state, 401, 'expired')
+  if (user.status === 'blocked') return fail(state, 403, 'blocked')
+  if (accessFor(state, user).accessState === 'pending') return { state, status: 200, body: [] }
   const rows = state.organizations
     .filter((organization) => canReadOrganization(state, user.id, organization.id))
     .map((organization) => ({
@@ -338,10 +338,13 @@ export function readOrganization(state: MockState, token: string | null, organiz
 }
 
 export function listProjects(state: MockState, token: string | null, organizationId: number | null): FlowResult {
-  const denied = denyInactive(state, token)
-  if (denied) return denied
   const user = sessionUser(state, token)
   if (!user) return fail(state, 401, 'expired')
+  if (user.status === 'blocked') return fail(state, 403, 'blocked')
+  if (accessFor(state, user).accessState === 'pending') {
+    if (organizationId != null) return fail(state, 403, 'forbidden')
+    return { state, status: 200, body: [] }
+  }
   if (organizationId != null) {
     if (!Number.isInteger(organizationId) || organizationId <= 0) return fail(state, 400, 'invalid_organization')
     if (!canonicalOrganization(state, organizationId)) return fail(state, 404, 'not_found')

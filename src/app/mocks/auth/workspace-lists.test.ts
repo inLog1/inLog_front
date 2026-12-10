@@ -135,9 +135,11 @@ describe('workspace organization and project lists', () => {
     }
     const user = revoked.users.find((item) => item.id === 3)!
     expect(accessFor(revoked, user).accessState).toBe('pending')
-    expect(listOrganizations(revoked, employee.token).status).toBe(403)
+    expect(listOrganizations(revoked, employee.token).body).toEqual([])
     expect(listProjects(revoked, employee.token, 101).status).toBe(403)
+    expect(readOrganization(revoked, employee.token, 101).status).toBe(403)
     expect(names(listOrganizations(revoked, employee.token).body)).not.toContain('Лаборатория')
+    expect(names(readOrganization(revoked, employee.token, 101).body)).not.toContain('Лаборатория')
   })
 
   it('does not copy proposed section grants into a saved snapshot that never had them', () => {

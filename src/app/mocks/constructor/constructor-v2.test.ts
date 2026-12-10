@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { indexedDB } from 'fake-indexeddb'
 import { directoryRef, previewFailureBlocksDelete } from '../../../entities/admin/model/constructor-refs'
-import { OIL_GAS_CORE_LAB_ID } from '../../../entities/admin/model/constructor-lab-template'
-import { CORE_STORAGE_TEMPLATE_ID } from '../../../entities/admin/model/constructor-template'
+import { OIL_GAS_CORE_LAB_ID, OIL_GAS_CORE_LAB_TEMPLATE } from '../../../entities/admin/model/constructor-lab-template'
+import { CORE_STORAGE_TEMPLATE, CORE_STORAGE_TEMPLATE_ID, type ConstructorTemplatePayload } from '../../../entities/admin/model/constructor-template'
 import { directoryFieldId, directoryId } from '../../../entities/personnel/model/template'
 import type { DirectoryDefinition, DirectoryEntry } from '../../../entities/personnel/model/types'
 import { loginWithPassword } from '../auth/flow'
@@ -46,6 +46,109 @@ function withDirectoryAdmin(state: MockState): MockState {
       }
       : role),
   }
+}
+
+function withoutSchemaDelete(state: MockState): MockState {
+  return {
+    ...state,
+    roles: state.roles.map((role) => ({
+      ...role,
+      grantIds: role.grantIds.filter((id) => id !== 'g-constructor-schema-delete'),
+    })),
+  }
+}
+
+function expectTemplateShape(state: MockState, organizationId: number, payload: ConstructorTemplatePayload) {
+  const nodes = state.constructorNodes.filter((node) => node.organizationId === organizationId)
+  expect(nodes.map((node) => node.nameEn)).toEqual(payload.nodes.map((node) => node.nameEn))
+  const idByKey = new Map(payload.nodes.map((node) => [node.key, nodes.find((item) => item.nameEn === node.nameEn)?.id]))
+  for (const spec of payload.nodes) {
+    const node = nodes.find((item) => item.nameEn === spec.nameEn)
+    expect(node?.parentId ?? null).toBe(spec.parentKey ? idByKey.get(spec.parentKey) ?? null : null)
+    expect(node?.relatedNodeIds).toEqual(spec.relatedKeys.map((key) => idByKey.get(key)))
+    const fields = state.constructorFields.filter((field) => field.nodeId === node?.id)
+    expect(fields.map((field) => ({ nameEn: field.nameEn, type: field.type }))).toEqual(
+      spec.fields.map((field) => ({ nameEn: field.nameEn, type: field.type })),
+    )
+    spec.fields.forEach((fieldSpec, index) => {
+      const field = fields[index]
+      expect(field?.relationTargetNodeId ?? null).toBe(fieldSpec.relationNodeKey ? idByKey.get(fieldSpec.relationNodeKey) ?? null : null)
+    })
+    const tabs = state.constructorTabs.filter((tab) => tab.nodeId === node?.id)
+    expect(tabs.map((tab) => tab.nameEn)).toEqual(spec.tabs.map((tab) => tab.nameEn))
+    expect(tabs.map((tab) => tab.reportTabMode ?? 'paths')).toEqual(spec.tabs.map((tab) => tab.reportTabMode))
+  }
+}
+
+function organizationWithStructure() {
+  const admin = session('admin.a@example.test', withDirectoryAdmin(createSeed()))
+  const applied = applyConstructorTemplate(admin.state, admin.token, 101, OIL_GAS_CORE_LAB_ID)
+  const manual = constructorDirectory(101)
+  const withManual = {
+    ...applied.state,
+    directoryDefinitions: [...applied.state.directoryDefinitions, manual],
+  }
+  const legacy = createNode(withManual, admin.token, 101, {
+    name_en: 'LegacyExtra',
+    name_ru: 'Старый узел',
+    parent: 0,
+    organization: 101,
+  })
+  const fieldNode = legacy.state.constructorNodes.find((node) => node.organizationId === 101 && node.nameEn === 'Field')
+  const recorded = createRecord(legacy.state, admin.token, 101, {
+    group: fieldNode?.id,
+    data: { Description: { type: 'string', value: 'УДАЛИТЬ-МЕНЯ' } },
+  })
+  const saved = saveConstructorTemplate(recorded.state, admin.token, 101, {
+    title: 'Снимок',
+    industry: 'Нефтегаз',
+    description: 'До замены',
+  })
+  const foreignDirectory = constructorDirectory(102)
+  const foreignTemplateDirectory: DirectoryDefinition = {
+    ...foreignDirectory,
+    id: 'dir-102-template',
+    key: 'constructor-template-foreign',
+    fields: foreignDirectory.fields.map((field) => ({ ...field, id: `${field.id}-foreign` })),
+  }
+  const planted: MockState = {
+    ...saved.state,
+    constructorNodes: [...saved.state.constructorNodes, {
+      id: 880,
+      organizationId: 102,
+      parentId: null,
+      nameEn: 'Foreign',
+      nameRu: 'Чужая',
+      relatedNodeIds: [],
+    }],
+    constructorTabs: [...saved.state.constructorTabs, {
+      id: 881,
+      organizationId: 102,
+      nodeId: 880,
+      nameEn: 'Sheet',
+      nameRu: 'Лист',
+      relatedTabIds: [],
+    }],
+    constructorFields: [...saved.state.constructorFields, {
+      id: 882,
+      organizationId: 102,
+      nodeId: 880,
+      tabId: 881,
+      nameEn: 'Note',
+      nameRu: 'Заметка',
+      type: 'string',
+      dropdownChoices: [],
+    }],
+    constructorRecords: [...saved.state.constructorRecords, {
+      id: 883,
+      organizationId: 102,
+      nodeId: 880,
+      tabId: 881,
+      values: [{ fieldId: 882, value: 'keep' }],
+    }],
+    directoryDefinitions: [...saved.state.directoryDefinitions, foreignDirectory, foreignTemplateDirectory],
+  }
+  return { admin, applied, manual, recorded, saved, planted }
 }
 
 function constructorDirectory(organizationId: number): DirectoryDefinition {
@@ -660,5 +763,115 @@ describe('constructor relations, templates and access', () => {
     expect(options.status).toBe(200)
     const labels = (options.body as Array<{ label: string }>).map((item) => item.label)
     expect(labels).toEqual(['1 — Тестовое месторождение', '2 — Второе'])
+  })
+
+  it('applies a template to an organization that has no structure and reports that fact', () => {
+    const admin = session('admin.a@example.test')
+    const before = listConstructorTemplates(admin.state, admin.token, 101)
+    expect((before.body as { hasStructure: boolean }).hasStructure).toBe(false)
+    const applied = applyConstructorTemplate(admin.state, admin.token, 101, CORE_STORAGE_TEMPLATE_ID, { replace: true })
+    expect(applied.status).toBe(201)
+    expectTemplateShape(applied.state, 101, CORE_STORAGE_TEMPLATE.payload)
+    expect(applied.state.constructorNodes.filter((node) => node.organizationId === 102)).toHaveLength(0)
+    expect(applied.state.employees).toEqual(admin.state.employees)
+  })
+
+  it('replaces one organization schema and leaves the template and other organizations', () => {
+    const { admin, applied, manual, recorded, saved, planted } = organizationWithStructure()
+    expect(applied.status).toBe(201)
+    expect(recorded.status).toBe(201)
+    expect(saved.status).toBe(201)
+    const listed = listConstructorTemplates(planted, admin.token, 101)
+    expect((listed.body as { hasStructure: boolean }).hasStructure).toBe(true)
+    const templatesBefore = JSON.stringify(planted.constructorTemplates)
+    const labBefore = JSON.stringify(OIL_GAS_CORE_LAB_TEMPLATE)
+    const coreBefore = JSON.stringify(CORE_STORAGE_TEMPLATE)
+    const oldNodeIds = planted.constructorNodes.filter((node) => node.organizationId === 101).map((node) => node.id)
+    const oldFieldIds = planted.constructorFields.filter((field) => field.organizationId === 101).map((field) => field.id)
+    const oldTabIds = planted.constructorTabs.filter((tab) => tab.organizationId === 101).map((tab) => tab.id)
+    expect(planted.constructorNodes.some((node) => node.organizationId === 101 && node.nameEn === 'LegacyExtra')).toBe(true)
+
+    const replaced = applyConstructorTemplate(planted, admin.token, 101, CORE_STORAGE_TEMPLATE_ID, { replace: true })
+    expect(replaced.status).toBe(201)
+    expectTemplateShape(replaced.state, 101, CORE_STORAGE_TEMPLATE.payload)
+    expect(replaced.state.constructorNodes.some((node) => oldNodeIds.includes(node.id))).toBe(false)
+    expect(replaced.state.constructorFields.some((field) => oldFieldIds.includes(field.id))).toBe(false)
+    expect(replaced.state.constructorTabs.some((tab) => oldTabIds.includes(tab.id))).toBe(false)
+    expect(replaced.state.constructorNodes.some((node) => node.organizationId === 101 && node.nameEn === 'LegacyExtra')).toBe(false)
+    expect(replaced.state.constructorRecords.some((record) => record.organizationId === 101)).toBe(false)
+    expect(replaced.state.constructorRecords.some((record) => record.values.some((value) => value.value === 'УДАЛИТЬ-МЕНЯ'))).toBe(false)
+    expect(replaced.state.directoryDefinitions.some((item) => item.organizationId === 101 && item.key.startsWith('constructor-template-'))).toBe(false)
+    expect(replaced.state.directoryDefinitions.some((item) => item.id === manual.id)).toBe(true)
+    expect(replaced.state.constructorTemplates && JSON.stringify(replaced.state.constructorTemplates)).toBe(templatesBefore)
+    expect(JSON.stringify(OIL_GAS_CORE_LAB_TEMPLATE)).toBe(labBefore)
+    expect(JSON.stringify(CORE_STORAGE_TEMPLATE)).toBe(coreBefore)
+    expect(replaced.state.constructorTemplates?.some((item) => item.payload.nodes.some((node) => node.nameEn === 'LegacyExtra'))).toBe(true)
+
+    expect(replaced.state.constructorNodes.filter((node) => node.organizationId === 102).map((node) => node.id)).toEqual([880])
+    expect(replaced.state.constructorTabs.filter((tab) => tab.organizationId === 102).map((tab) => tab.id)).toEqual([881])
+    expect(replaced.state.constructorFields.filter((field) => field.organizationId === 102).map((field) => field.id)).toEqual([882])
+    expect(replaced.state.constructorRecords.filter((record) => record.organizationId === 102).map((record) => record.values[0]?.value)).toEqual(['keep'])
+    expect(replaced.state.directoryDefinitions.some((item) => item.id === 'dir-102-template')).toBe(true)
+    expect(replaced.state.directoryDefinitions.some((item) => item.id === constructorDirectory(102).id)).toBe(true)
+    expect(replaced.state.employees).toEqual(planted.employees)
+    expect(replaced.state.organizations).toEqual(planted.organizations)
+
+    const cancelled = applyConstructorTemplate(replaced.state, admin.token, 101, OIL_GAS_CORE_LAB_ID)
+    expect(codeOf(cancelled)).toBe('structure_exists')
+    expect(cancelled.state.constructorNodes).toEqual(replaced.state.constructorNodes)
+    expect(cancelled.state.constructorFields).toEqual(replaced.state.constructorFields)
+    expect(cancelled.state.constructorRecords).toEqual(replaced.state.constructorRecords)
+
+    const again = applyConstructorTemplate(replaced.state, admin.token, 101, OIL_GAS_CORE_LAB_ID, { replace: true })
+    expect(again.status).toBe(201)
+    expectTemplateShape(again.state, 101, OIL_GAS_CORE_LAB_TEMPLATE.payload)
+    expect(again.state.constructorNodes.filter((node) => node.organizationId === 101)).toHaveLength(OIL_GAS_CORE_LAB_TEMPLATE.payload.nodes.length)
+    expect(again.state.directoryDefinitions.filter((item) => item.organizationId === 101 && item.key.startsWith('constructor-template-'))).toHaveLength(OIL_GAS_CORE_LAB_TEMPLATE.payload.directories.length)
+    expect(again.state.directoryDefinitions.some((item) => item.organizationId === 101 && item.key.endsWith('-2'))).toBe(false)
+    expect(again.state.constructorNodes.some((node) => node.id === 880)).toBe(true)
+    expect(JSON.stringify(again.state.constructorTemplates)).toBe(templatesBefore)
+  })
+
+  it('leaves the schema unchanged when replacement is refused or the template cannot be applied', () => {
+    const { admin, planted } = organizationWithStructure()
+    const reader = session('constructor.reader@example.test', planted)
+    const denied = applyConstructorTemplate(reader.state, reader.token, 101, CORE_STORAGE_TEMPLATE_ID, { replace: true })
+    expect(denied.status).toBe(403)
+    expect(denied.state.constructorNodes).toBe(reader.state.constructorNodes)
+
+    const keeper = session('admin.a@example.test', withoutSchemaDelete(planted))
+    const blocked = applyConstructorTemplate(keeper.state, keeper.token, 101, CORE_STORAGE_TEMPLATE_ID, { replace: true })
+    expect(blocked.status).toBe(403)
+    expect(blocked.state.constructorNodes).toEqual(keeper.state.constructorNodes)
+    expect(blocked.state.constructorFields).toEqual(keeper.state.constructorFields)
+
+    const missing = applyConstructorTemplate(planted, admin.token, 101, 'missing-template', { replace: true })
+    expect(missing.status).toBe(404)
+    expect(missing.state).toBe(planted)
+
+    const cyclic: MockState = {
+      ...planted,
+      constructorTemplates: [...(planted.constructorTemplates ?? []), {
+        id: 'ctpl-cycle',
+        organizationId: 101,
+        system: false,
+        title: 'Цикл',
+        industry: 'Тест',
+        description: '',
+        payload: {
+          directories: [],
+          nodes: [
+            { key: 'a', parentKey: 'b', nameEn: 'A', nameRu: 'А', relatedKeys: [], tabs: [], fields: [] },
+            { key: 'b', parentKey: 'a', nameEn: 'B', nameRu: 'Б', relatedKeys: [], tabs: [], fields: [] },
+          ],
+        },
+        createdAt: '2026-01-01T00:00:00.000Z',
+      }],
+    }
+    const invalid = applyConstructorTemplate(cyclic, admin.token, 101, 'ctpl-cycle', { replace: true })
+    expect(codeOf(invalid)).toBe('invalid_template')
+    expect(invalid.state.constructorNodes).toBe(cyclic.constructorNodes)
+    expect(invalid.state.constructorFields).toBe(cyclic.constructorFields)
+    expect(invalid.state.constructorRecords).toBe(cyclic.constructorRecords)
   })
 })
