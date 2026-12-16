@@ -33,7 +33,7 @@ import type { SampleCodeCounters } from '../../../entities/sample'
  * Version 7 has table views and no section collections. Version 8 adds those collections empty.
  * Version 9 records the installation corporation, local password verifiers and the simulated directory.
  * Those collections start empty. Existing users without a verifier flag keep the demonstration password.
- * Organization and project catalog rows are added, including read and update.
+ * Organization and project catalog rows are added, including read, update and organization delete.
  * Stored role grant lists are not extended. A missing organization or project revision becomes 1.
  * A created-at filter stored as a bare calendar day is rewritten to an explicit UTC day.
  * Other created-at strings stay exact timestamp comparisons.

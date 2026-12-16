@@ -18,7 +18,7 @@ import type { MockState } from '../db/types'
 import { configureInstallation, createOrganization, createProject } from '../installation/service'
 import { listOrganizations, listProjects, loginWithPassword, switchUser, toSnapshot } from '../auth/flow'
 import { PUBLIC_FIXTURE_PASSWORD } from '../db/constants'
-import { ORGANIZATION_READ_GRANT, ORGANIZATION_UPDATE_GRANT, PROJECT_UPDATE_GRANT } from '../db/organization-grants'
+import { ORGANIZATION_DELETE_GRANT, ORGANIZATION_READ_GRANT, ORGANIZATION_UPDATE_GRANT, PROJECT_UPDATE_GRANT } from '../db/organization-grants'
 import {
   deleteOrganizationRecord,
   readDirectory,
@@ -345,9 +345,10 @@ describe('organization directory', () => {
 
   it('does not copy the new catalog rows into stored roles', () => {
     const seed = createSeed()
+    expect(seed.grants.some((grant) => grant.id === ORGANIZATION_DELETE_GRANT.id && grant.resource === 'organizations' && grant.action === 'delete')).toBe(true)
     const storedRoles = seed.roles.map((role) => ({
       ...role,
-      grantIds: role.grantIds.filter((id) => id !== ORGANIZATION_READ_GRANT.id && id !== ORGANIZATION_UPDATE_GRANT.id && id !== PROJECT_UPDATE_GRANT.id),
+      grantIds: role.grantIds.filter((id) => id !== ORGANIZATION_READ_GRANT.id && id !== ORGANIZATION_UPDATE_GRANT.id && id !== ORGANIZATION_DELETE_GRANT.id && id !== PROJECT_UPDATE_GRANT.id),
     }))
     const legacy: MockState = {
       ...seed,
@@ -355,6 +356,7 @@ describe('organization directory', () => {
       grants: seed.grants.filter((grant) =>
         grant.id !== ORGANIZATION_READ_GRANT.id
         && grant.id !== ORGANIZATION_UPDATE_GRANT.id
+        && grant.id !== ORGANIZATION_DELETE_GRANT.id
         && grant.id !== PROJECT_UPDATE_GRANT.id,
       ),
       roles: storedRoles,
@@ -364,7 +366,10 @@ describe('organization directory', () => {
     const migrated = migrateMockDocument(legacy)
     expect(migrated?.state.grants.some((grant) => grant.id === ORGANIZATION_READ_GRANT.id)).toBe(true)
     expect(migrated?.state.grants.some((grant) => grant.id === ORGANIZATION_UPDATE_GRANT.id)).toBe(true)
+    expect(migrated?.state.grants.some((grant) => grant.id === ORGANIZATION_DELETE_GRANT.id)).toBe(true)
     expect(migrated?.state.grants.some((grant) => grant.id === PROJECT_UPDATE_GRANT.id)).toBe(true)
+    expect(migrated?.state.roles.every((role) => !role.grantIds.includes(ORGANIZATION_DELETE_GRANT.id))).toBe(true)
+    expect(migrated?.state.roles.every((role) => !(role.delegationGrantIds ?? []).includes(ORGANIZATION_DELETE_GRANT.id))).toBe(true)
     expect(migrated?.state.roles.map((role) => role.grantIds)).toEqual(storedRoles.map((role) => role.grantIds))
     expect(migrated?.state.organizations.every((organization) => organization.revision === 1)).toBe(true)
     expect(migrated?.state.projects.every((project) => project.revision === 1)).toBe(true)

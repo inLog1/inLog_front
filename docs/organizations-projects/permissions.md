@@ -9,6 +9,7 @@
 | `organizations.read` | `g-organizations-read` | организация или покрывающая её корпоративная область |
 | `organizations.create` | `g-organizations-create` | корпорация установки, в которой создаётся организация |
 | `organizations.update` | `g-organizations-update` | организация или покрывающая её корпоративная область |
+| `organizations.delete` | `g-organizations-delete` | организация или покрывающая её корпоративная область |
 | `projects.read` | `g-projects` | проект, его организация или покрывающая корпоративная область |
 | `projects.create` | `g-projects-create` | организация, в которой создаётся проект |
 | `projects.update` | `g-projects-update` | проект, его организация или покрывающая корпоративная область |
