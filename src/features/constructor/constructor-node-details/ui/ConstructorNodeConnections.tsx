@@ -99,7 +99,7 @@ const ConstructorNodeConnections = (props: Props) => {
             {references.map(field => {
                 const checked = (node.required_relation_field_ids ?? []).includes(field.id)
                 const name = field.name_ru || field.name_en
-                return <div key={field.id} className="flex items-center justify-between gap-3 rounded-md border p-2">
+                return <div key={field.id} className="flex items-center justify-between gap-3 rounded-md border border-border p-2">
                     <span className="text-sm">{name}{checked ? <span className="text-destructive" aria-hidden="true"> *</span> : null}</span>
                     <label className="flex items-center gap-2 text-xs">{checked ? t('db-constructor-links.required') : t('db-constructor-links.optional')}
                         <Switch aria-label={t('db-constructor-links.required-switch', { name })} checked={checked} disabled={disabled} onCheckedChange={next => onChange({ ...node, required_relation_field_ids: next ? [...(node.required_relation_field_ids ?? []), field.id] : (node.required_relation_field_ids ?? []).filter(id => id !== field.id) })} />

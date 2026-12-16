@@ -25,7 +25,6 @@ import { Textarea } from '../../../../shared/ui/textarea'
 import { useOrganizationTemplateApply, type ApplyOrganizationChoice } from './use-apply-organization-template'
 import { getApiMode } from '../../../../shared/config/runtime'
 import { ConstructorSchemaExport } from './ConstructorSchemaExport'
-import { ConstructorTemplatePreview } from './ConstructorTemplatePreview'
 
 function RequiredMark() {
   const { t } = useTranslation()
@@ -164,7 +163,6 @@ export function ConstructorTemplateActions({
               ))}
             </ul>
           )}
-          {selected && <ConstructorTemplatePreview organizationId={organizationId} templateId={selected.id} />}
           <DialogFooter>
             <Button
               type="button"

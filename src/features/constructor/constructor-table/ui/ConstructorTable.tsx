@@ -45,6 +45,7 @@ import {
 import { Input } from '../../../../shared/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '../../../../shared/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../../shared/ui/select'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../../../shared/ui/tooltip'
 import {
   Table,
   TableBody,
@@ -683,27 +684,43 @@ const ConstructorTable = (props: Props) => {
             if (matchKeys.length === 0 || !sourceValue) return true
             return matchKeys.some((key) => option.fieldValues?.[key] === sourceValue) || option.value === value
           }).filter((option) => !option.archived || option.value === value)
+          const noRelatedRecords = relatedOptions.length === 0
+          const selectDisabled = noRelatedRecords && !value
+          const recordSelect = (
+            <Select
+              value={value || ''}
+              onValueChange={(next: string) => updateEditValue(column.key, next)}
+              disabled={selectDisabled}
+            >
+              <SelectTrigger className={cn(selectDisabled && 'pointer-events-none')}>
+                <SelectValue placeholder={t('db-constructor.choose-record')} />
+              </SelectTrigger>
+              <SelectContent>
+                {relatedOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}{option.archived ? ` (${t('db-constructor.archived')})` : ''}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )
           return (
             <div className="space-y-1 min-w-[180px]">
-              <Select
-                value={value || ''}
-                onValueChange={(next: string) => updateEditValue(column.key, next)}
-                disabled={relatedOptions.length === 0 && !value}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder={t('db-constructor.choose-record')} />
-                </SelectTrigger>
-                <SelectContent>
-                  {relatedOptions.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}{option.archived ? ` (${t('db-constructor.archived')})` : ''}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {relatedOptions.length === 0 && (
-                <p className="text-xs text-muted-foreground">{t('db-constructor.no-related-records')}</p>
-              )}
+              {noRelatedRecords ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span
+                      className={cn('block w-full', selectDisabled && 'cursor-not-allowed')}
+                      tabIndex={selectDisabled ? 0 : undefined}
+                    >
+                      {recordSelect}
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" className="max-w-xs">
+                    {t('db-constructor.no-related-records')}
+                  </TooltipContent>
+                </Tooltip>
+              ) : recordSelect}
               {error && (
                 <p className="text-xs text-destructive flex items-center gap-1">
                   <AlertCircle className="h-3 w-3" />
@@ -789,18 +806,18 @@ const ConstructorTable = (props: Props) => {
   return (
     <div className="w-full">
       <div className="rounded-md border border-border/50 overflow-x-auto">
-        <Table>
+        <Table className="w-max min-w-full">
           <TableHeader>
             <TableRow className="bg-muted/50 hover:bg-muted/50">
               {columns.map((column) => (
                 <TableHead
                   key={column.key}
                   style={{ minWidth: column.width || 150 }}
-                  className="h-10"
+                  className="h-10 whitespace-nowrap"
                 >
-                  <div className="w-fit flex items-center justify-between gap-2">
+                  <div className="flex w-max items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="font-medium text-sm">
+                      <span className="whitespace-nowrap font-medium text-sm">
                         {column.title[currentLang]}
                       </span>
                       {column.inputType === 'dropdown' && column.directoryId && directoryHref && (

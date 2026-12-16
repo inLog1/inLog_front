@@ -10,7 +10,6 @@ import { OIL_GAS_CORE_LAB_ID } from '../../../../entities/admin/model/constructo
 import { errorsHandler } from '../../../../shared/lib/errors-handler'
 import { Button } from '../../../../shared/ui/button'
 import { useOrganizationTemplateApply, type ApplyOrganizationChoice } from './use-apply-organization-template'
-import { ConstructorTemplatePreview } from './ConstructorTemplatePreview'
 
 export function ConstructorSetup({
   organizationId,
@@ -106,7 +105,6 @@ export function ConstructorSetup({
                 </span>
               </label>
             </fieldset>
-            {chosen && <ConstructorTemplatePreview organizationId={organizationId} templateId={chosen.id} />}
             <div>
               <Button
                 type="button"
