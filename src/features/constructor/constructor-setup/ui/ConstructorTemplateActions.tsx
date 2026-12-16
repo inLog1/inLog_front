@@ -23,6 +23,9 @@ import { Input } from '../../../../shared/ui/input'
 import { Label } from '../../../../shared/ui/label'
 import { Textarea } from '../../../../shared/ui/textarea'
 import { useOrganizationTemplateApply, type ApplyOrganizationChoice } from './use-apply-organization-template'
+import { getApiMode } from '../../../../shared/config/runtime'
+import { ConstructorSchemaExport } from './ConstructorSchemaExport'
+import { ConstructorTemplatePreview } from './ConstructorTemplatePreview'
 
 function RequiredMark() {
   const { t } = useTranslation()
@@ -113,9 +116,10 @@ export function ConstructorTemplateActions({
         <Save className="h-4 w-4" aria-hidden />
         {t('db-constructor.save-template')}
       </Button>
+      {getApiMode() === 'mock' && organizationId != null && <ConstructorSchemaExport organizationId={organizationId} />}
 
       <Dialog open={libraryOpen} onOpenChange={setLibraryOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-h-[90vh] max-w-5xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{t('db-constructor.templates')}</DialogTitle>
             <DialogDescription>{t('db-constructor.templates-lead')}</DialogDescription>
@@ -160,6 +164,7 @@ export function ConstructorTemplateActions({
               ))}
             </ul>
           )}
+          {selected && <ConstructorTemplatePreview organizationId={organizationId} templateId={selected.id} />}
           <DialogFooter>
             <Button
               type="button"

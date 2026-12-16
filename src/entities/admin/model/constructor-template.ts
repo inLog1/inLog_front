@@ -14,6 +14,7 @@ export type ConstructorTemplateField = {
   relationNodeKey: string | null
   relationTabKey: string | null
   systemRelation: boolean
+  autoRelation?: boolean
   /** Another field on the same record. Its record ref must equal the target record's match field. */
   matchSourceFieldKey: string | null
   matchTargetFieldKey: string | null
@@ -47,6 +48,8 @@ export type ConstructorTemplateNode = {
   nameEn: string
   nameRu: string
   relatedKeys: string[]
+  requiredRelationFieldKeys?: string[]
+  behaviorProfile?: 'steel' | 'oil' | 'generic'
   tabs: ConstructorTemplateTab[]
   fields: ConstructorTemplateField[]
   /** Report layout for this node. Tabs keep their own mode when this is absent. */

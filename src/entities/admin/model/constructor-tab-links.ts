@@ -64,6 +64,15 @@ export function linkReaches(tabs: readonly TabLinkTab[], startId: number, target
   return false
 }
 
+/**
+ * Another tab of the same node is allowed. A tab on a different node is allowed
+ * only when that node is a parent or an explicit structural link, never a descendant.
+ */
+export function tabTargetAllowed(owner: TabLinkNode, targetNodeId: number, nodes: readonly TabLinkNode[]): boolean {
+  if (targetNodeId === owner.id) return true
+  return linkedNodes(owner, nodes).some((node) => node.id === targetNodeId)
+}
+
 export function changedTabLinkError(
   nodes: readonly TabLinkNode[],
   previous: readonly TabLinkTab[],
@@ -75,11 +84,12 @@ export function changedTabLinkError(
   for (const tab of next) {
     const before = new Set(previousById.get(tab.id)?.relatedIds ?? [])
     const owner = nodesById.get(tab.nodeId)
-    const allowed = new Set(owner ? linkedNodes(owner, nodes).map((node) => node.id) : [])
     for (const relatedId of tab.relatedIds) {
       if (before.has(relatedId)) continue
       const target = nextById.get(relatedId) ?? previousById.get(relatedId)
-      if (!target || !allowed.has(target.nodeId)) return 'outside'
+      if (!target || target.id === tab.id || !owner || target.nodeId == null) return 'outside'
+      if (owner.organizationId !== nodesById.get(target.nodeId)?.organizationId) return 'outside'
+      if (!tabTargetAllowed(owner, target.nodeId, nodes)) return 'outside'
       if (linkReaches(next, relatedId, tab.id)) return 'cycle'
     }
   }

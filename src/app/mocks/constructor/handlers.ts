@@ -25,6 +25,7 @@ import {
   deleteConstructorTemplate,
   initializeEmptyConstructor,
   listConstructorTemplates,
+  previewConstructorTemplate,
   saveConstructorTemplate,
 } from './templates'
 import { migrateLegacyDropdownFields } from './legacy-dropdown'
@@ -227,6 +228,15 @@ export const constructorHandlers: HttpHandler[] = [
     if (organizationId == null) return json({ code: 'not_found' }, 404)
     const body = await readJson(request)
     return commit((state) => saveConstructorTemplate(state, bearer(request), organizationId, body))
+  }),
+
+  http.get(`${MOCK_PREFIX}/organizations/:organizationId/constructor-templates/:templateId/`, async ({ request, params }) => {
+    const ready = await load('organizations/:organizationId/constructor-templates/:templateId/')
+    if (ready instanceof Response) return ready
+    const organizationId = organizationIdOf(params.organizationId)
+    const templateId = typeof params.templateId === 'string' ? params.templateId : null
+    if (organizationId == null || !templateId) return json({ code: 'not_found' }, 404)
+    return reply(previewConstructorTemplate(ready, bearer(request), organizationId, templateId))
   }),
 
   http.post(`${MOCK_PREFIX}/organizations/:organizationId/constructor-templates/:templateId/apply/`, async ({ request, params }) => {

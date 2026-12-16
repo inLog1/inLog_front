@@ -13,6 +13,10 @@ import {
 import ReportTreeColumn from './ReportTreeColumn'
 import ReportTreeTab from './ReportTreeTab'
 import { Badge } from '../../../../shared/ui/badge'
+import { reportNodeAvailable } from '../../connected/original/report-paths'
+import { reportTabAvailable } from '../../connected/original/report-tab-availability'
+import CrossLinkGuides from '../../../../shared/ui/tree-links/CrossLinkGuides'
+import type { CrossLinkSegment } from '../../../../shared/ui/tree-links/tree-cross-links'
 
 const GUIDE_STEP = 24
 const GUIDE_OFFSET = 22
@@ -62,6 +66,9 @@ interface Props {
     selectedTabs?: AdminPanelNodeTab[]
     selectedColumns?: AdminPanelGroup[]
     nodes: AdminPanelNode[]
+    crossLinks: CrossLinkSegment[]
+    activeNodeId: number | null
+    onActiveNodeChange: (id: number | null) => void
     // connectionTabs: AdminPanelNodeTab[]
     onToggle?: (item: any) => void
     onNodeChange?: (node: AdminPanelNode, checked: boolean) => void
@@ -79,6 +86,9 @@ const ReportTreeNode = ({
     selectedTabs = [],
     selectedColumns = [],
     nodes = [],
+    crossLinks,
+    activeNodeId,
+    onActiveNodeChange,
     // connectionTabs = [],
     onToggle,
     onNodeChange,
@@ -161,30 +171,12 @@ const ReportTreeNode = ({
     const isColumnSelected = (column: AdminPanelGroup) => !!selectedColumns.find(c => c.id === column.id)
 
     const disableNodeCheckbox = useCallback(() => {
-        if (!node.parent) return false
-        return !(selectedNodes?.some(item => item.id === node.parent))
-    }, [selectedNodes, node])
+        return !isChecked && !reportNodeAvailable(node, nodes, new Set(selectedNodes.map(item => item.id)))
+    }, [selectedNodes, node, nodes, isChecked])
 
     const disableTabCheckbox = useCallback((tab: AdminPanelNodeTab) => {
-        if (!selectedNodes?.some(item => item.id === node.id)) return true
-        if (tab.related_structure_elements?.length) {
-            const parentTabs = tab.related_structure_elements
-                .map(relatedId => {
-                    for (const el of selectedNodes) {
-                        const nested = el.pre_made_structure_elements?.find(n => n.id === relatedId)
-                        if (nested) return nested
-                    }
-                    return null
-                })
-                .filter((t): t is AdminPanelNodeTab =>
-                    !!t && !!t.nestLevel && !!tab.nestLevel && t.nestLevel! < tab.nestLevel!
-                )
-            if (parentTabs.length > 0 && !parentTabs.some(parent => selectedNodes?.some(sel => sel.id === parent.id))) {
-                return true
-            }
-        }
-        return false
-    }, [selectedNodes, node])
+        return !selectedTabs.some(item => item.id === tab.id) && !reportTabAvailable(tab, node, nodes, selectedNodes, selectedTabs)
+    }, [selectedNodes, selectedTabs, node, nodes])
 
     const disableColumnCheckbox = useCallback(() => {
         return !(selectedNodes?.find(item => item?.id === node.id))
@@ -223,7 +215,7 @@ const ReportTreeNode = ({
         <div
             {...item.getProps()}
             className={cn(
-                "relative flex w-full items-center gap-2 rounded-lg px-3 py-1.5 transition-colors group",
+                "relative flex min-h-8 w-full items-center gap-2 rounded-lg px-3 py-1.5 transition-colors group",
                 "hover:bg-accent hover:text-accent-foreground",
                 isDisabled ? "cursor-not-allowed" : "cursor-pointer"
             )}
@@ -283,7 +275,10 @@ const ReportTreeNode = ({
     )
 
     return (
-        <div className="relative min-w-0 select-none">
+        <div className="relative min-w-0 select-none" data-tree-node={node.id}
+            onMouseEnter={() => onActiveNodeChange(node.id)} onMouseLeave={() => onActiveNodeChange(null)}
+            onFocusCapture={() => onActiveNodeChange(node.id)} onBlurCapture={() => onActiveNodeChange(null)}>
+            <CrossLinkGuides segments={crossLinks} rowCenter={16} rowGap={2} activeNodeId={activeNodeId} overlay />
             {continuingRails.length > 0 && (
                 <span className="pointer-events-none absolute -bottom-0.5 top-0 z-0" aria-hidden>
                     {continuingRails.map((index) => (

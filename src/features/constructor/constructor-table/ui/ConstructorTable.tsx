@@ -332,7 +332,7 @@ const ConstructorTable = (props: Props) => {
       return t('validation.required')
     }
 
-    if (column.inputType === 'integer' && !isIntegerText(String(value))) {
+    if (!column.relation && column.inputType === 'integer' && !isIntegerText(String(value))) {
       return t('validation.invalid-number')
     }
     if (column.inputType === 'decimal' && !isDecimalText(String(value))) {
@@ -541,7 +541,7 @@ const ConstructorTable = (props: Props) => {
       )
     }
 
-    switch (column.inputType) {
+    switch (column.relation ? 'string' : column.inputType) {
       case 'integer':
       case 'decimal':
         return (
@@ -739,7 +739,7 @@ const ConstructorTable = (props: Props) => {
       return <span className="text-muted-foreground/50">—</span>
     }
 
-    switch (column.inputType) {
+    switch (column.relation ? 'string' : column.inputType) {
       case 'date':
         return <span className="text-sm truncate min-w-[150px]">{formatDate(value)}</span>
       case 'integer':

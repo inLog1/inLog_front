@@ -57,14 +57,16 @@ const ConstructorTabLinksField = ({
   const groups = useMemo(() => {
     const sameOrganization = nodes.filter((item) => item.organization === node.organization)
     const byId = new Map(sameOrganization.map((item) => [item.id, item]))
-    return linkedNodes(asLinkNode(node), sameOrganization.map(asLinkNode)).flatMap((item) => {
+    const ownTabs = (node.pre_made_structure_elements ?? []).filter((tab) => tab.id != null && tab.id > 0 && tab.id !== currentTabId)
+    const linked = linkedNodes(asLinkNode(node), sameOrganization.map(asLinkNode)).flatMap((item) => {
       const source = byId.get(item.id)
-      if (!source) return []
+      if (!source || source.id === node.id) return []
       return [{
         node: source,
         tabs: (source.pre_made_structure_elements ?? []).filter((tab) => tab.id != null && tab.id > 0 && tab.id !== currentTabId),
       }]
     })
+    return ownTabs.length > 0 ? [{ node, tabs: ownTabs }, ...linked] : linked
   }, [node, nodes, currentTabId])
 
   const linkTabs = useMemo<TabLinkTab[]>(() => nodes.flatMap((item) => (

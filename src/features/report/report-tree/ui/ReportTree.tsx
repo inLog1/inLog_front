@@ -4,14 +4,21 @@ import {
     syncDataLoaderFeature
 } from '@headless-tree/core'
 import { useTree } from '@headless-tree/react'
+import { visibleCrossLinkSegments } from '../../../../shared/ui/tree-links/tree-cross-links'
 import { ChevronsUpDown, FolderTree } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useDispatch } from 'react-redux'
+import { toast } from 'sonner'
+import type { AppDispatch } from '../../../../app/store/store'
+import { adminApi } from '../../../../entities/admin/model/adminSlice'
 import type { AdminPanelGroup, AdminPanelNode, AdminPanelNodeTab } from '../../../../entities/admin/model/types'
 import { cn } from '../../../../shared/lib/utils'
 import { Button } from '../../../../shared/ui/button'
 import { Checkbox } from '../../../../shared/ui/checkbox'
 import ReportTreeNode from './ReportTreeNode'
+import { removeReportNode, reportNodeAvailable } from '../../connected/original/report-paths'
+import { validReportTabs } from '../../connected/original/report-tab-availability'
 
 type TreeNodeData = number
 
@@ -22,6 +29,7 @@ interface Props {
     expandedIds: number[]
     onExpandedChange: (ids: number[]) => void
     createReport: (data: { nodes: AdminPanelNode[], tabs: AdminPanelNodeTab[], columns: AdminPanelGroup[] }) => void
+    selection?: { nodes: AdminPanelNode[]; tabs: AdminPanelNodeTab[]; columns: AdminPanelGroup[] }
     canGenerate?: boolean
 }
 
@@ -30,10 +38,12 @@ const ReportTree = ({
     expandedIds,
     onExpandedChange,
     createReport,
+    selection,
     canGenerate = true,
     className = '',
 }: Props) => {
     const { t, i18n } = useTranslation()
+    const dispatch = useDispatch<AppDispatch>()
     const currentLang = i18n.language === 'ru' ? 'ru' : 'en'
     const [currentNodes, setCurrentNodes] = useState<AdminPanelNode[]>(nodes)
     const [forceUpdateKey, setForceUpdateKey] = useState(0)
@@ -42,8 +52,22 @@ const ReportTree = ({
     const [selectedColumns, setSelectedColumns] = useState<AdminPanelGroup[]>([])
     const [isDisabledCreateReport, setIsDisabledCreateReport] = useState(false)
 
-    const [initialTabs, setInitialTabs] = useState<AdminPanelNodeTab[]>([])
-    const [initialColumns, setInitialColumns] = useState<AdminPanelGroup[]>([])
+    const [isSelectAllEntities, setSelectAllEntities] = useState(false)
+    const [selectAllBusy, setSelectAllBusy] = useState(false)
+
+    useEffect(() => {
+        if (!selection) return
+        setSelectedNodes(selection.nodes)
+        setSelectedTabs(selection.tabs)
+        setSelectedColumns(selection.columns)
+        const nodeIds = new Set(selection.nodes.map(node => node.id))
+        const tabIds = new Set(selection.tabs.map(tab => tab.id))
+        const fieldIds = new Set(selection.columns.map(column => column.id))
+        setSelectAllEntities(nodes.length > 0 && nodes.every(node => nodeIds.has(node.id)
+            && (node.structure_element_fields ?? []).every(field => fieldIds.has(field.id))
+            && (node.pre_made_structure_elements ?? []).every(tab => tabIds.has(tab.id)
+                && (tab.structure_element_fields ?? []).every(field => fieldIds.has(field.id)))))
+    }, [selection, nodes])
 
     useEffect(() => {
         setCurrentNodes(nodes)
@@ -145,6 +169,7 @@ const ReportTree = ({
     }, [])
 
     const handleNodeSelect = useCallback((node: AdminPanelNode, checked: boolean) => {
+        setSelectAllEntities(false)
         if (checked) {
             setSelectedNodes(prev => {
                 const targetNode = prev.find(n => n.id === node.id)
@@ -153,36 +178,18 @@ const ReportTree = ({
                 return result
             })
         } else {
-            setSelectedNodes(prev => {
-                if (!node.parent) return []
-                const childNodes = currentNodes.filter(n => n.parent === node.id)
-                const result = prev.filter(n => {
-                    if (n.id === node.id) return false
-                    if (childNodes.find(child => child.id === n.id)) return false
-                    return true
-                })
-                return result
-            })
-            const relativeTabs = selectedTabs.filter(t => t.parent_node === node.id)
-            const relativeColumns = selectedColumns.filter(c => c.parent_node === node.id)
-            if (relativeTabs.length > 0) {
-                setSelectedTabs(prev => {
-                    return prev.filter(t => relativeTabs.find(tab => tab?.parent_node === t?.id))
-                })
-            }
-            if (relativeColumns.length > 0) {
-                setSelectedColumns(prev => {
-                    return prev.filter(c => relativeColumns.find(column => column?.parent_node === c?.id))
-                })
-            }
-            if (!node.parent) {
-                setSelectedTabs([]);
-                setSelectedColumns([]);
-            }
+            const remainingIds = removeReportNode(currentNodes, selectedNodes, node.id)
+            const remainingNodes = selectedNodes.filter(item => remainingIds.has(item.id))
+            const remainingTabs = validReportTabs(currentNodes, remainingNodes, selectedTabs)
+            const tabIds = new Set(remainingTabs.map(tab => tab.id))
+            setSelectedNodes(remainingNodes)
+            setSelectedTabs(remainingTabs)
+            setSelectedColumns(prev => prev.filter(column => remainingIds.has(column.parent_node ?? column.group) && (!column.parent_tab || tabIds.has(column.parent_tab))))
         }
-    }, [selectedTabs, selectedColumns])
+    }, [currentNodes, selectedNodes, selectedTabs])
 
     const handleTabSelect = useCallback((tab: AdminPanelNodeTab, checked: boolean, nodeId: number) => {
+        setSelectAllEntities(false)
         if (checked) {
             setSelectedTabs(prev => {
                 const targetTab = prev.find(t => t.id === tab.id)
@@ -191,19 +198,15 @@ const ReportTree = ({
                 return result
             })
         } else {
-            setSelectedTabs(prev => {
-                return prev.filter(t => t.id !== tab.id)
-            })
-            const relativeColumns = selectedColumns.filter(c => c?.parent_tab === tab.id)
-            if (relativeColumns.length > 0) {
-                setSelectedColumns(prev => {
-                    return prev.filter(c => relativeColumns.find(column => column?.parent_tab === c?.id))
-                })
-            }
+            const remaining = validReportTabs(currentNodes, selectedNodes, selectedTabs.filter(item => item.id !== tab.id))
+            const tabIds = new Set(remaining.map(item => item.id))
+            setSelectedTabs(remaining)
+            setSelectedColumns(prev => prev.filter(column => !column.parent_tab || tabIds.has(column.parent_tab)))
         }
-    }, [selectedNodes, selectedTabs])
+    }, [currentNodes, selectedNodes, selectedTabs])
 
     const handleColumnSelect = useCallback((column: AdminPanelGroup, checked: boolean, nodeId: number) => {
+        setSelectAllEntities(false)
         if (checked) {
             setSelectedColumns(prev => {
                 const targetColumn = prev.find(c => c.id === column.id)
@@ -233,34 +236,65 @@ const ReportTree = ({
         )
     }, [currentNodes])
 
-    const handleSetInitialTabs = useCallback((tabs: AdminPanelNodeTab[]) => {
-        setInitialTabs(prev => [...prev, ...tabs])
-    }, [])
-
-    const handleSetInitialColumns = useCallback((columns: AdminPanelGroup[]) => {
-        setInitialColumns(prev => [...prev, ...columns])
-    }, [])
-
-    const isSelectAllEntities = useMemo(() => {
-        return selectedTabs.length === initialTabs.length && selectedColumns.length === initialColumns.length && selectedNodes.length === currentNodes.length
-    }, [selectedTabs, selectedColumns, selectedNodes, currentNodes])
-
-    const handleSelectAllEntities = useCallback(() => {
+    const handleSelectAllEntities = useCallback(async () => {
+        if (selectAllBusy) return
         if (isSelectAllEntities) {
             setSelectedTabs([])
             setSelectedColumns([])
             setSelectedNodes([])
+            setSelectAllEntities(false)
             return
-        } else {
-            setSelectedTabs(initialTabs)
-            setSelectedColumns(initialColumns)
-            setSelectedNodes(currentNodes)
         }
-    }, [initialTabs, initialColumns, currentNodes, isSelectAllEntities])
+        setSelectAllBusy(true)
+        try {
+            const groups = await Promise.all(currentNodes.map(async node => {
+                const request = dispatch(adminApi.endpoints.getAdminPanelGroups.initiate({ organizationId: node.organization, group: node.id }))
+                try { return await request.unwrap() } finally { request.unsubscribe() }
+            }))
+            const reachable = new Set<number>()
+            let grew = true
+            while (grew) {
+                grew = false
+                for (const node of currentNodes) {
+                    if (reachable.has(node.id)) continue
+                    if (reportNodeAvailable(node, currentNodes, reachable)) {
+                        reachable.add(node.id)
+                        grew = true
+                    }
+                }
+            }
+            const selectedNodeList = currentNodes.filter(node => reachable.has(node.id))
+            const candidateTabs = selectedNodeList.flatMap(node => (node.pre_made_structure_elements ?? []).map(tab => ({ ...tab, parent_node: node.id })))
+            const nextTabs = validReportTabs(currentNodes, selectedNodeList, candidateTabs)
+            const tabIds = new Set(nextTabs.flatMap(tab => tab.id == null ? [] : [tab.id]))
+            const nextColumns = groups.flatMap((fields, index) => {
+                const node = currentNodes[index]
+                if (!node || !reachable.has(node.id)) return []
+                return fields.flatMap(field => {
+                    if (field.structure_element && !tabIds.has(field.structure_element)) return []
+                    return [{ ...field, parent_node: node.id, ...(field.structure_element ? { parent_tab: field.structure_element } : {}) }]
+                })
+            })
+            setSelectedTabs(nextTabs)
+            setSelectedColumns(nextColumns)
+            setSelectedNodes(selectedNodeList)
+            setSelectAllEntities(true)
+        } catch {
+            toast.error('Не удалось загрузить все поля конструктора.')
+        } finally {
+            setSelectAllBusy(false)
+        }
+    }, [currentNodes, dispatch, isSelectAllEntities, selectAllBusy])
 
     useEffect(() => {
         tree.rebuildTree()
     }, [forceUpdateKey, tree])
+
+    const [hoveredNodeId, setHoveredNodeId] = useState<number | null>(null)
+    const visibleItems = tree.getItems().filter(item => nodesMap.has(item.getItemData()))
+    const crossLinks = visibleCrossLinkSegments(visibleItems.map(item => ({
+        id: item.getItemData(), depth: item.getItemMeta().level,
+    })), currentNodes, 24)
 
     return (
         <div className={cn("flex h-full min-h-0 w-full min-w-0 flex-col", className)}>
@@ -282,9 +316,10 @@ const ReportTree = ({
                         </Button>
                         )}
                     </div>
-                    <div className="flex items-center gap-2 cursor-pointer" onClick={handleSelectAllEntities}>
+                    <div className="flex items-center gap-2 cursor-pointer" onClick={() => void handleSelectAllEntities()}>
                         <Checkbox
                             checked={isSelectAllEntities}
+                            disabled={selectAllBusy}
                             className='cursor-pointer'
                         />
                         <span className="text-xs font-medium">
@@ -317,7 +352,7 @@ const ReportTree = ({
             ) : (
                 <div className="min-h-0 min-w-0 w-full flex-1 overflow-auto">
                     <div {...tree.getContainerProps()} className="w-full min-w-0 space-y-0.5">
-                        {tree.getItems().map((item: any) => {
+                        {visibleItems.map((item: any) => {
                             const nodeId = item.getItemData()
                             const node = nodesMap.get(nodeId)
                             const isChecked = selectedNodes.some(n => n.id === nodeId)
@@ -330,6 +365,9 @@ const ReportTree = ({
                                     key={`${item.getId()}-${forceUpdateKey}`}
                                     node={node}
                                     nodes={nodes}
+                                    crossLinks={crossLinks.get(nodeId) ?? []}
+                                    activeNodeId={hoveredNodeId}
+                                    onActiveNodeChange={setHoveredNodeId}
                                     isChecked={isChecked}
                                     selectedNodes={selectedNodes}
                                     selectedTabs={selectedTabs}
@@ -338,8 +376,6 @@ const ReportTree = ({
                                     onNodeChange={handleNodeSelect}
                                     onTabSelect={handleTabSelect}
                                     onColumnSelect={handleColumnSelect}
-                                    setInitialTabs={handleSetInitialTabs}
-                                    setInitialColumns={handleSetInitialColumns}
                                 />
                             )
                         })}

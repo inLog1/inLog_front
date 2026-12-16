@@ -1,5 +1,5 @@
 import { can } from '../../../entities/access/model/grants'
-import { changedTabLinkError, type TabLinkNode, type TabLinkTab } from '../../../entities/admin/model/constructor-tab-links'
+import { changedTabLinkError, tabTargetAllowed, type TabLinkNode, type TabLinkTab } from '../../../entities/admin/model/constructor-tab-links'
 import { isDecimalText, parseDirectoryRef, parseRecordRef, dependentRecordIds, deletionToken } from '../../../entities/admin/model/constructor-refs'
 import { ruleMatchesDirectoryValue } from '../../../entities/admin/model/constructor-rule-keys'
 import { principal, toSnapshot, type FlowResult } from '../auth/flow'
@@ -18,7 +18,9 @@ const DEPENDENT_DETAIL = 'Linked nodes, tabs, fields, or records still exist. Re
 const TYPE_DETAIL = 'This field already has saved values. The type was not changed, and the values were kept.'
 const CHOICE_DETAIL = 'A saved value still uses a dropdown choice that would disappear. The choices were not changed.'
 const RELATION_DETAIL = 'A related id does not belong to this organization. Nothing was saved.'
-const TAB_LINK_NODE = 'Choose a tab on the parent node or another linked node. Nothing was saved.'
+const TAB_LINK_NODE = 'Choose another tab of this node, a tab on the parent node, or a tab on a linked node. Nothing was saved.'
+const TAB_LINK_CONFLICT = 'Связанные вкладки потеряют допустимый путь. Сначала исправьте связи вкладок. Структура не изменена.'
+const RELATION_IN_USE = 'Сначала очистите значения этой связи и уберите её из правил и шаблонов отчёта. Поле не удалено.'
 const TAB_LINK_CYCLE = 'These tab links would form a cycle. Nothing was saved.'
 
 function done(state: MockState, status: number, body: unknown): FlowResult {
@@ -115,6 +117,43 @@ function parentCycle(state: MockState, organizationId: number, nodeId: number, p
   return false
 }
 
+function isDescendant(state: MockState, organizationId: number, candidateId: number, ancestorId: number): boolean {
+  let cursor = nodeIn(state, organizationId, candidateId)?.parentId ?? null
+  const seen = new Set<number>()
+  while (cursor != null) {
+    if (cursor === ancestorId) return true
+    if (seen.has(cursor)) return false
+    seen.add(cursor)
+    cursor = nodeIn(state, organizationId, cursor)?.parentId ?? null
+  }
+  return false
+}
+
+function brokenTabLinkKeys(state: MockState, organizationId: number): Set<string> {
+  const nodes = linkNodes(state, organizationId)
+  const tabs = linkTabs(state, organizationId)
+  const tabsById = new Map(tabs.map((tab) => [tab.id, tab]))
+  const nodesById = new Map(nodes.map((node) => [node.id, node]))
+  const broken = new Set<string>()
+  for (const tab of tabs) {
+    const owner = nodesById.get(tab.nodeId)
+    if (!owner) continue
+    for (const relatedId of tab.relatedIds) {
+      const target = tabsById.get(relatedId)
+      if (!target || target.id === tab.id) continue
+      if (!tabTargetAllowed(owner, target.nodeId, nodes)) broken.add(`${tab.id}:${relatedId}`)
+    }
+  }
+  return broken
+}
+
+function reportBehaviorProfile(state: MockState, node: MockConstructorNode): 'steel' | 'oil' | 'generic' {
+  if (node.behaviorProfile) return node.behaviorProfile
+  const setup = state.constructorSetups?.find((item) => item.organizationId === node.organizationId)
+  if (setup?.templateId === 'oil-gas-core-lab' || setup?.templateId === 'core-storage-lab') return 'oil'
+  return 'generic'
+}
+
 function fieldDto(field: MockConstructorField) {
   return {
     id: field.id,
@@ -126,11 +165,15 @@ function fieldDto(field: MockConstructorField) {
     dropdown_choices: field.dropdownChoices,
     directory_id: field.directoryId ?? null,
     relation_target_id: field.relationTargetNodeId ?? null,
+    demo_relation_target_id: field.relationTargetNodeId ?? null,
+    demo_relation_target_tab_id: field.relationTargetTabId ?? null,
+    demo_directory_id: field.directoryId ?? null,
     relation_target_ids: field.relationTargetNodeIds?.length
       ? field.relationTargetNodeIds
       : field.relationTargetNodeId != null ? [field.relationTargetNodeId] : [],
     relation_target_tab_id: field.relationTargetTabId ?? null,
     system_relation: field.systemRelation === true,
+    auto_relation: field.autoRelation === true,
     relation_match_source_field_id: field.relationMatchSourceFieldId ?? null,
     relation_match_target_field_id: field.relationMatchTargetFieldId ?? null,
     relation_match_target_field_ids: field.relationMatchTargetFieldIds?.length
@@ -163,6 +206,10 @@ function nodeDto(state: MockState, node: MockConstructorNode) {
     organization: node.organizationId,
     parent: node.parentId ?? 0,
     related_groups: node.relatedNodeIds,
+    demo_report_tab_mode: node.reportMode ?? undefined,
+    behavior_profile: reportBehaviorProfile(state, node),
+    demo_behavior_profile: reportBehaviorProfile(state, node),
+    required_relation_field_ids: node.requiredRelationFieldIds ?? [],
     ...(node.reportMode ? { report_tab_mode: node.reportMode } : {}),
     structure_element_fields: state.constructorFields
       .filter((field) => field.nodeId === node.id && field.organizationId === node.organizationId && field.tabId == null)
@@ -226,6 +273,22 @@ function fieldHasValues(state: MockState, fieldId: number): boolean {
   return state.constructorRecords.some((record) => record.values.some((value) => value.fieldId === fieldId))
 }
 
+function autoFieldInUse(state: MockState, field: MockConstructorField): boolean {
+  const usedValue = state.constructorRecords.some((record) => record.values.some((value) =>
+    value.fieldId === field.id && value.value !== ''))
+  if (usedValue) return true
+  if (state.constructorFields.some((other) => other.id !== field.id && (
+    other.relationMatchSourceFieldId === field.id
+    || other.relationMatchTargetFieldId === field.id
+    || (other.relationMatchTargetFieldIds ?? []).includes(field.id)
+    || other.requiredWhenFieldId === field.id
+    || other.forbiddenWhenFieldId === field.id
+    || other.uniqueRootFieldId === field.id
+  ))) return true
+  return (state.reportTemplates ?? []).some((template) =>
+    template.organizationId === field.organizationId && template.fieldIds.includes(field.id))
+}
+
 export function listNodes(state: MockState, token: string | null, organizationId: number): FlowResult {
   const access = gate(state, token, organizationId, 'constructor.schema', 'read')
   if (!access.ok) return access.result
@@ -269,6 +332,7 @@ export function createNode(state: MockState, token: string | null, organizationI
     nameEn: names.nameEn,
     nameRu: names.nameRu,
     relatedNodeIds: related,
+    behaviorProfile: 'generic',
   }
   const next: MockState = { ...state, constructorNodes: [...state.constructorNodes, node] }
   return done(next, 201, nodeDto(next, node))
@@ -308,6 +372,10 @@ export function updateNode(
     const parsed = idList(body.related_groups)
     const checked = parsed ? relatedNodes(state, organizationId, parsed, current.id) : null
     if (!checked) return problem(state, 400, 'invalid_relation', RELATION_DETAIL)
+    const added = checked.filter((id) => !current.relatedNodeIds.includes(id))
+    if (added.some((id) => isDescendant(state, organizationId, id, current.id))) {
+      return problem(state, 400, 'invalid_relation', 'A structural link cannot point at this node or its descendant. Nothing was saved.')
+    }
     related = checked
   }
   let reportMode = current.reportMode
@@ -316,17 +384,57 @@ export function updateNode(
   } else if ('report_tab_mode' in body && body.report_tab_mode != null) {
     return problem(state, 400, 'invalid_report_mode', 'Choose paths or columns for the node report layout. Nothing was saved.')
   }
+  let requiredRelationFieldIds = current.requiredRelationFieldIds ?? []
+  if ('required_relation_field_ids' in body) {
+    const ids = idList(body.required_relation_field_ids)
+    const valid = ids?.every(id => state.constructorFields.some(field => field.id === id && field.organizationId === organizationId && field.nodeId === nodeId && field.tabId == null && targetNodeIds(field).length > 0))
+    if (!ids || !valid) return problem(state, 400, 'invalid_relation', 'Выберите поля связей текущего узла.')
+    const missing = state.constructorRecords.some(record => record.organizationId === organizationId && record.nodeId === nodeId && record.tabId == null && ids.some(id => !record.values.find(value => value.fieldId === id)?.value))
+    if (missing) return problem(state, 409, 'required_relation_in_use', 'Сначала заполните связь в существующих записях.')
+    requiredRelationFieldIds = ids
+  }
   const node: MockConstructorNode = {
     ...current,
     nameEn: names.nameEn,
     nameRu: names.nameRu,
     parentId,
     relatedNodeIds: related,
+    requiredRelationFieldIds,
     reportMode,
+  }
+  if (('related_groups' in body) || ('parent' in body)) {
+    const preview: MockState = {
+      ...state,
+      constructorNodes: state.constructorNodes.map((item) => item.id === node.id ? node : item),
+    }
+    const before = brokenTabLinkKeys(state, organizationId)
+    const after = brokenTabLinkKeys(preview, organizationId)
+    for (const key of after) {
+      if (!before.has(key)) return problem(state, 409, 'tab_link_conflict', TAB_LINK_CONFLICT)
+    }
+  }
+  let fields = state.constructorFields
+  if (body.sync_relation_fields === true) {
+    const wanted = new Set([...related, ...(parentId ? [parentId] : [])])
+    const obsolete = fields.filter(field => field.nodeId === nodeId && field.organizationId === organizationId && field.tabId == null && field.autoRelation && field.relationTargetNodeId != null && !wanted.has(field.relationTargetNodeId))
+    if (obsolete.some(field => autoFieldInUse(state, field))) return problem(state, 409, 'relation_in_use', RELATION_IN_USE)
+    const removed = new Set(obsolete.map(field => field.id))
+    fields = fields.filter(field => !removed.has(field.id))
+    node.requiredRelationFieldIds = (node.requiredRelationFieldIds ?? []).filter(id => !removed.has(id))
+    let nextFieldId = nextId(fields.map(field => field.id))
+    for (const id of wanted) {
+      if (fields.some(field => field.nodeId === nodeId && field.organizationId === organizationId && field.tabId == null && targetNodeIds(field).includes(id))) continue
+      const target = nodeIn(state, organizationId, id)
+      if (!target) continue
+      const label = `ID ${target.nameRu || target.nameEn}`
+      const duplicate = fields.some(field => field.organizationId === organizationId && field.nodeId === nodeId && field.tabId == null && field.nameRu.toLocaleLowerCase() === label.toLocaleLowerCase())
+      fields = [...fields, { id: nextFieldId++, organizationId, nodeId, tabId: null, nameEn: `Auto relation ${id}`, nameRu: duplicate ? `${label} (${id})` : label, type: 'integer', dropdownChoices: [], relationTargetNodeId: id, autoRelation: true }]
+    }
   }
   const next: MockState = {
     ...state,
     constructorNodes: state.constructorNodes.map((item) => item.id === node.id ? node : item),
+    constructorFields: fields,
   }
   return done(next, 200, nodeDto(next, node))
 }
@@ -645,6 +753,9 @@ export function updateField(
     ? relationBinding(state, organizationId, body)
     : { nodeId: current.relationTargetNodeId ?? null, tabId: current.relationTargetTabId ?? null }
   if ('status' in relation) return relation
+  if ((nodeIn(state, organizationId, current.nodeId)?.requiredRelationFieldIds ?? []).includes(current.id) && relation.nodeId !== current.relationTargetNodeId) {
+    return problem(state, 409, 'required_relation_in_use', 'Сначала отключите обязательность связи.')
+  }
   if (current.systemRelation && (
     type !== current.type
     || directoryId !== (current.directoryId ?? null)
@@ -721,6 +832,7 @@ export function deleteField(state: MockState, token: string | null, organization
   return done({
     ...state,
     constructorFields: state.constructorFields.filter((item) => item.id !== field.id),
+    constructorNodes: state.constructorNodes.map(node => node.id === field.nodeId ? { ...node, requiredRelationFieldIds: node.requiredRelationFieldIds?.filter(id => id !== field.id) } : node),
   }, 204, null)
 }
 
@@ -773,6 +885,30 @@ function normalizeValue(
     if (!dropdownAlias && !relationAlias) return null
   }
   const raw = record.value
+  // Relation fields can be displayed as numeric IDs but store a record reference.
+  // Validate the reference before applying the scalar integer parser.
+  const targets = targetNodeIds(field)
+  if (targets.length > 0 && !field.directoryId) {
+    if (raw == null || raw === '') return ''
+    if (typeof raw !== 'string') return null
+    const recordId = parseRecordRef(raw)
+    if (recordId == null) return null
+    const target = state.constructorRecords.find((item) => item.id === recordId && item.organizationId === field.organizationId)
+    if (!target || !targets.includes(target.nodeId)) return null
+    if (selfId != null && target.id === selfId) return null
+    if (field.relationTargetTabId != null && target.tabId !== field.relationTargetTabId) return null
+    if (selfId != null && field.relationTargetNodeId === field.nodeId) {
+      let next: MockConstructorRecord | undefined = target
+      const seen = new Set<number>()
+      while (next) {
+        if (next.id === selfId || seen.has(next.id)) return null
+        seen.add(next.id)
+        const nextId = parseRecordRef(next.values.find(value => value.fieldId === field.id)?.value ?? '')
+        next = nextId == null ? undefined : state.constructorRecords.find(item => item.id === nextId && item.organizationId === field.organizationId && item.nodeId === field.nodeId)
+      }
+    }
+    return raw
+  }
   if (field.type === 'integer') {
     if ((raw == null || raw === '') && field.nameEn === 'Identifier') return ''
     if (typeof raw === 'number' && Number.isInteger(raw)) return String(raw)
@@ -802,17 +938,6 @@ function normalizeValue(
     )
     if (!directoryEntry) return null
     if (directoryEntry.archived && value !== previous) return null
-    return value
-  }
-  const targets = targetNodeIds(field)
-  if (targets.length > 0) {
-    if (value === '') return ''
-    const recordId = parseRecordRef(value)
-    if (recordId == null) return null
-    const target = state.constructorRecords.find((item) => item.id === recordId && item.organizationId === field.organizationId)
-    if (!target || !targets.includes(target.nodeId)) return null
-    if (selfId != null && target.id === selfId) return null
-    if (field.relationTargetTabId != null && target.tabId !== field.relationTargetTabId) return null
     return value
   }
   if (field.type === 'dropdown' && value !== '' && !field.dropdownChoices.includes(value)) return null
@@ -921,6 +1046,56 @@ function relationsMatch(
   return true
 }
 
+const STEEL_SAMPLE_NODE_KEY = 'steel-node-7'
+const STEEL_SAMPLE_TYPE_KEY = 'steel-field-52'
+const STEEL_SAMPLE_KIND_KEY = 'steel-field-107'
+const STEEL_SAMPLE_SOURCE_KEY = 'steel-field-106'
+const STEEL_SAMPLE_PRODUCT_KEY = 'steel-field-14'
+const STEEL_PRIMARY_TYPE_LABELS = ['Патрубок', 'Фрагмент / темплет', 'Планки']
+
+function steelSampleError(
+  state: MockState,
+  node: MockConstructorNode | null | undefined,
+  fields: MockConstructorField[],
+  next: MockConstructorRecord['values'],
+): FlowResult | null {
+  if (!node || node.behaviorProfile !== 'steel' || node.templateKey !== STEEL_SAMPLE_NODE_KEY) return null
+  if (!fields.some((field) => field.tabId == null)) return null
+  const byKey = (key: string) => fields.find((field) => field.templateKey === key)
+  const typeField = byKey(STEEL_SAMPLE_TYPE_KEY)
+  const kindField = byKey(STEEL_SAMPLE_KIND_KEY)
+  const sourceField = byKey(STEEL_SAMPLE_SOURCE_KEY)
+  const productField = byKey(STEEL_SAMPLE_PRODUCT_KEY)
+  if (!typeField || !kindField || !sourceField || !productField) return null
+  const raw = (field: MockConstructorField) => next.find((item) => item.fieldId === field.id)?.value ?? ''
+  const typeIdentity = directoryIdentity(state, typeField, raw(typeField))
+  const kindIdentity = directoryIdentity(state, kindField, raw(kindField))
+  const primaryType = ruleHit(STEEL_PRIMARY_TYPE_LABELS, typeIdentity)
+  const primaryKind = ruleHit(['Первичная'], kindIdentity)
+  const preparedKind = ruleHit(['Подготовленная'], kindIdentity)
+  if ((!typeIdentity.semanticKey && typeIdentity.label === '') || (!primaryKind && !preparedKind) || primaryType !== primaryKind) {
+    return problem(state, 400, 'invalid_sample_type', 'Укажите соответствующие вид и тип пробы.')
+  }
+  const parent = parseRecordRef(raw(sourceField))
+  const product = raw(productField)
+  if (primaryKind && (parent != null || product === '')) {
+    return problem(state, 400, 'invalid_sample_relation', 'Для первичной пробы укажите изделие без исходной пробы.')
+  }
+  if (!preparedKind) return null
+  const source = parent == null ? undefined : state.constructorRecords.find((record) =>
+    record.id === parent && record.organizationId === node.organizationId && record.nodeId === node.id && record.tabId == null)
+  const sourceKind = directoryIdentity(state, kindField, source?.values.find((item) => item.fieldId === kindField.id)?.value ?? '')
+  const sourceParent = parseRecordRef(source?.values.find((item) => item.fieldId === sourceField.id)?.value ?? '')
+  if (!source || sourceParent != null || !ruleHit(['Первичная'], sourceKind)) {
+    return problem(state, 400, 'invalid_sample_relation', 'Выберите первичную пробу.')
+  }
+  const sourceProduct = source.values.find((item) => item.fieldId === productField.id)?.value ?? ''
+  if (product !== '' && product !== sourceProduct) {
+    return problem(state, 400, 'invalid_sample_relation', 'Изделие должно совпадать с изделием исходной пробы.')
+  }
+  return null
+}
+
 function applyValues(
   state: MockState,
   fields: MockConstructorField[],
@@ -947,6 +1122,12 @@ function applyValues(
   }
   if (!relationsMatch(state, fields, next, selfId)) {
     return problem(state, 400, 'invalid_relation', 'A linked record does not satisfy the relation rules. Nothing was saved.')
+  }
+  const node = fields[0] && nodeIn(state, fields[0].organizationId, fields[0].nodeId)
+  const steel = steelSampleError(state, node, fields, next)
+  if (steel) return steel
+  if (node && fields.some(field => field.tabId == null) && (node.requiredRelationFieldIds ?? []).some(id => !next.find(value => value.fieldId === id)?.value)) {
+    return problem(state, 400, 'required_relation', 'Заполните обязательные связи записи.')
   }
   return next
 }

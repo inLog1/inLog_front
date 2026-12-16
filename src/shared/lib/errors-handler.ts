@@ -10,6 +10,21 @@ interface BackendErrorResponse {
 }
 
 // Проверяем, является ли ошибка от RTK Query
+function constructorFailure(code: string, translFunc: TFunction<["translation", ...string[]], undefined>): string | null {
+  const known = [
+    'required_relation',
+    'required_relation_in_use',
+    'relation_in_use',
+    'tab_link_conflict',
+    'invalid_sample_type',
+    'invalid_sample_relation',
+    'duplicate_title',
+    'empty_template',
+  ]
+  if (!known.includes(code)) return null
+  return translFunc(`errors.${code}`)
+}
+
 function organizationFailure(code: string, translFunc: TFunction<["translation", ...string[]], undefined>): string | null {
   if (code === 'forbidden' || code === 'blocked' || code === 'pending') return translFunc('errors.organization-forbidden')
   if (code === 'invalid_organization' || code === 'invalid_project' || code === 'invalid_revision') return translFunc('errors.organization-invalid')
@@ -53,7 +68,7 @@ export const errorsHandler = (
     }
 
     if (typeof data?.code === 'string') {
-      const known = organizationFailure(data.code, translFunc)
+      const known = organizationFailure(data.code, translFunc) ?? constructorFailure(data.code, translFunc)
       if (known) {
         toast.error(known)
         return

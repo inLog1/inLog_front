@@ -222,8 +222,8 @@ describe('new mock users stay outside seeded organizations', () => {
     const listed = listConstructorTemplates(planted, owner.token, 102)
     expect(listed.status).toBe(200)
     const templates = (listed.body as { templates: Array<{ id: string; scope: string }> }).templates
-    expect(templates.map((item) => item.id)).toEqual(['oil-gas-core-lab', 'ctpl-corporate', 'ctpl-local-102'])
-    expect(templates.map((item) => item.scope)).toEqual(['system', 'corporate', 'local'])
+    expect(templates.map((item) => item.id)).toEqual(['oil-gas-core-lab', 'steel-pipe-production', 'ctpl-corporate', 'ctpl-local-102'])
+    expect(templates.map((item) => item.scope)).toEqual(['system', 'system', 'corporate', 'local'])
     expect(names(listed.body)).not.toContain('Локальный А')
 
     const reader = createAssignment(planted, owner.token, {

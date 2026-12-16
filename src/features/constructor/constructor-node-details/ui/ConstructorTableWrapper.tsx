@@ -54,9 +54,11 @@ interface Props {
         recordsUpdate: boolean
         recordsDelete: boolean
     }
+    /** Called after a record create, update or delete has been confirmed by the API. */
+    onRecordsChanged?: () => void
 }
 
-const ConstructorTableWrapper = ({ groups, data, isShowTitle = true, access }: Props) => {
+const ConstructorTableWrapper = ({ groups, data, isShowTitle = true, access, onRecordsChanged }: Props) => {
     const { t } = useTranslation()
     const directoryList = useGetDirectoriesQuery({ organizationId: data.organizationId })
     const directoryHref = directoryList.data?.permissions.read
@@ -177,6 +179,7 @@ const ConstructorTableWrapper = ({ groups, data, isShowTitle = true, access }: P
                 }
             }).unwrap()
             await refetchRows()
+            onRecordsChanged?.()
             toast.success(t('notice-list.row-saved'))
         } catch (error) {
             errorsHandler(error, t)
@@ -200,6 +203,7 @@ const ConstructorTableWrapper = ({ groups, data, isShowTitle = true, access }: P
                 }
             }).unwrap()
             await refetchRows()
+            onRecordsChanged?.()
             toast.success(t('notice-list.row-edited'))
         } catch (error) {
             errorsHandler(error, t)
@@ -237,6 +241,7 @@ const ConstructorTableWrapper = ({ groups, data, isShowTitle = true, access }: P
                 rowId: Number(rowId),
             }).unwrap()
             await refetchRows()
+            onRecordsChanged?.()
             toast.success(t('notice-list.row-deleted'))
         } catch (error) {
             errorsHandler(error, t)
@@ -257,6 +262,7 @@ const ConstructorTableWrapper = ({ groups, data, isShowTitle = true, access }: P
                 confirm: pendingDelete.confirm,
             }).unwrap()
             await refetchRows()
+            onRecordsChanged?.()
             setPendingDelete(null)
             toast.success(t('notice-list.row-deleted'))
         } catch (error) {

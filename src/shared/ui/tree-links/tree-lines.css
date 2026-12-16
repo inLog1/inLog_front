@@ -1,0 +1,20 @@
+.tree-link-line {
+  background-color: color-mix(in srgb, var(--primary) 50%, var(--background));
+  opacity: .38;
+  transition: opacity .15s ease;
+}
+
+.tree-link-line.tree-link-active,
+.tree-link-dot.tree-link-active { opacity: 1; background-color: var(--primary); }
+
+.tree-link-line.tree-link-muted,
+.tree-link-dot.tree-link-muted { opacity: .12; }
+
+.tree-hierarchy-line {
+  background-color: color-mix(in srgb, var(--foreground) 20%, var(--background));
+}
+
+.tree-link-dot {
+  background-color: color-mix(in srgb, var(--primary) 75%, var(--background));
+}
+

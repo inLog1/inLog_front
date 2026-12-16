@@ -203,6 +203,11 @@ export type MockConstructorNode = {
   nameEn: string
   nameRu: string
   relatedNodeIds: number[]
+  /** Explicitly required reference fields on the node's own table. */
+  requiredRelationFieldIds?: number[]
+  /** Stable key from the template that created the node. Rules do not use the label. */
+  templateKey?: string
+  behaviorProfile?: 'steel' | 'oil' | 'generic'
   /** When set, reports for this node use this layout instead of each tab's layout. */
   reportMode?: ConstructorReportTabMode
 }
@@ -214,6 +219,8 @@ export type MockConstructorTab = {
   nameEn: string
   nameRu: string
   relatedTabIds: number[]
+  /** Stable key from the template that created the tab. */
+  templateKey?: string
   reportTabMode?: ConstructorReportTabMode
 }
 
@@ -232,6 +239,9 @@ export type MockConstructorField = {
   relationTargetNodeId?: number | null
   relationTargetTabId?: number | null
   systemRelation?: boolean
+  autoRelation?: boolean
+  /** Stable key from the template that created the field. */
+  templateKey?: string
   relationMatchSourceFieldId?: number | null
   relationMatchTargetFieldId?: number | null
   /** Other nodes that may supply the linked record. Includes the primary target when set. */
@@ -283,6 +293,32 @@ export type MockConstructorSetup = {
   organizationId: number
   initialized: boolean
   templateId: string | null
+}
+
+export type MockReportTemplateFilter = {
+  columnId: string
+  kind: 'text' | 'number' | 'date' | 'choice' | 'file'
+  presence?: 'filled' | 'empty'
+  text?: string
+  from?: string
+  to?: string
+  values?: string[]
+}
+
+/** Saved report layout. It stores ids and filters, not rows, files or node DTOs. */
+export type MockReportTemplate = {
+  id: string
+  organizationId: number
+  ownerUserId: number
+  title: string
+  nodeIds: number[]
+  tabIds: number[]
+  fieldIds: number[]
+  filters: MockReportTemplateFilter[]
+  pathId: string | null
+  createdAt: string
+  updatedAt: string
+  revision: number
 }
 
 export type MockForm = {
@@ -445,6 +481,8 @@ export type MockState = {
   /** Absent on a document from before templates. Migration adds an empty list and does not invent structures. */
   constructorTemplates?: MockConstructorTemplate[]
   constructorSetups?: MockConstructorSetup[]
+  /** Report layouts for one user in one organization. Not a second copy of constructor rows. */
+  reportTemplates?: MockReportTemplate[]
   forms: MockForm[]
   formDrafts: MockFormDraft[]
   formVersions: MockFormVersion[]

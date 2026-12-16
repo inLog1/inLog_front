@@ -200,6 +200,7 @@ export function createSeed(): MockState {
     constructorRecords: [],
     constructorTemplates: [],
     constructorSetups: [],
+    reportTemplates: [],
     forms: [],
     formDrafts: [],
     formVersions: [],

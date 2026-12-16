@@ -10,6 +10,7 @@ interface Props {
   groups: AdminPanelGroup[]
   organizationId: number | null
   canReadRecords: boolean
+  tabId?: number | null
 }
 
 interface ProviderState {
@@ -34,20 +35,21 @@ export function ConstructorNodeProvider({
   nodeId,
   organizationId,
   canReadRecords,
+  tabId = null,
 }: Props) {
   const {t} = useTranslation()
 
-  const screenKey = `${organizationId ?? ''}:${nodeId}`
+  const screenKey = `${organizationId ?? ''}:${nodeId}:${tabId ?? ''}`
   const [storedRows, setStoredRows] = useState<{ key: string; data: AdminPanelReportTable }>({ key: '', data: {} })
   const tableRowsData = storedRows.key === screenKey ? storedRows.data : {}
   const requestSerial = useRef(0)
-  const screenRef = useRef({ organizationId, nodeId })
+  const screenRef = useRef({ organizationId, nodeId, tabId })
   const setTableRowsData = (data: AdminPanelReportTable) => {
     setStoredRows({ key: screenKey, data })
   }
 
   const groupsQuery = useGetAdminPanelGroupsQuery({
-    group: nodeId,
+    ...(tabId != null ? { structure_element: tabId } : { group: nodeId }),
     organizationId: organizationId ?? 0,
   }, {
     skip: !nodeId || organizationId == null || !canReadRecords
@@ -60,12 +62,13 @@ export function ConstructorNodeProvider({
     const serial = requestSerial.current
     const requestedOrganizationId = organizationId
     const requestedNodeId = nodeId
+    const requestedTabId = tabId
     const requestedGroups = groups
     try {
       if (!canReadRecords || !requestedGroups || requestedOrganizationId == null) return
       const body: AdminPanelReportRequest[] = []
       body.push({
-        group: requestedNodeId,
+        ...(requestedTabId != null ? { element: requestedTabId } : { group: requestedNodeId }),
         fields: requestedGroups.map((group) => Number(group.id))
       })
       const response = await generateReport({
@@ -76,23 +79,25 @@ export function ConstructorNodeProvider({
         serial !== requestSerial.current
         || requestedOrganizationId !== screenRef.current.organizationId
         || requestedNodeId !== screenRef.current.nodeId
+        || requestedTabId !== screenRef.current.tabId
       ) return
-      setStoredRows({ key: `${requestedOrganizationId ?? ''}:${requestedNodeId}`, data: response ?? {} })
+      setStoredRows({ key: `${requestedOrganizationId ?? ''}:${requestedNodeId}:${requestedTabId ?? ''}`, data: response ?? {} })
     } catch (error) {
       if (
         serial !== requestSerial.current
         || requestedOrganizationId !== screenRef.current.organizationId
         || requestedNodeId !== screenRef.current.nodeId
+        || requestedTabId !== screenRef.current.tabId
       ) return
-      setStoredRows({ key: `${requestedOrganizationId ?? ''}:${requestedNodeId}`, data: {} })
+      setStoredRows({ key: `${requestedOrganizationId ?? ''}:${requestedNodeId}:${requestedTabId ?? ''}`, data: {} })
       errorsHandler(error, t)
     }
   }
 
   useEffect(() => {
-    screenRef.current = { organizationId, nodeId }
+    screenRef.current = { organizationId, nodeId, tabId }
     requestSerial.current += 1
-  }, [nodeId, organizationId])
+  }, [nodeId, organizationId, tabId])
 
   useEffect(() => {
     if (canReadRecords && groups && groups.length > 0) {

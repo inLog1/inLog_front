@@ -166,6 +166,7 @@ const ConstructorNodeDetails = (props: Props) => {
                         <ConstructorNodeConnections
                             node={currentNode!}
                             nodes={nodes}
+                            groups={groups || []}
                             disabled={!access.schemaUpdate}
                             onChange={handleUpdateNodeConnections}
                         />

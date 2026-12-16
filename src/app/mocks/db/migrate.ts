@@ -79,6 +79,8 @@ import type { SampleCodeCounters } from '../../../entities/sample'
  * Working records, files and templates are not invented.
  * Version 22 adds the personnel course list when it is missing and the system blocks
  * the schedules, admissions and documents read. It does not invent employees, courses or rows.
+ * Version 23 adds an empty reportTemplates list when it is missing.
+ * Existing constructor rows, template ids and permissions are not rewritten.
  */
 export function migrateMockDocument(record: MockState): { state: MockState; changed: boolean } | null {
   if (!Number.isInteger(record.schemaVersion) || record.schemaVersion < 1 || record.schemaVersion > MOCK_SCHEMA_VERSION) {
@@ -156,13 +158,15 @@ export function migrateMockDocument(record: MockState): { state: MockState; chan
   const schemeLayoutsChanged = withSchemeLayouts !== withOrgConfigs
   const withPersonnelRecords = ensurePersonnelRecords(withSchemeLayouts)
   const personnelRecordsChanged = withPersonnelRecords !== withSchemeLayouts
-  if (!rolesChanged && !revisionChanged && !versionChanged && !tasksChanged && !constructorChanged && !auditChanged && !formsChanged && !viewsChanged && !daysChanged && !sectionsChanged && !roleGrantsChanged && !installationChanged && !revisionsChanged && !personnelChanged && !adminStaffChanged && !residentsChanged && !requestsChanged && !requestBodiesChanged && !requestFilesChanged && !samplesChanged && !sampleGrantsChanged && !programRolesChanged && !sampleRolesChanged && !fixturePersonnelChanged && !fixtureOrgChanged && !templatesChanged && !dropdownsChanged && !semanticKeysChanged && !orgConfigsChanged && !schemeLayoutsChanged && !personnelRecordsChanged) {
+  const withReportTemplates = ensureReportTemplates(withPersonnelRecords)
+  const reportTemplatesChanged = withReportTemplates !== withPersonnelRecords
+  if (!rolesChanged && !revisionChanged && !versionChanged && !tasksChanged && !constructorChanged && !auditChanged && !formsChanged && !viewsChanged && !daysChanged && !sectionsChanged && !roleGrantsChanged && !installationChanged && !revisionsChanged && !personnelChanged && !adminStaffChanged && !residentsChanged && !requestsChanged && !requestBodiesChanged && !requestFilesChanged && !samplesChanged && !sampleGrantsChanged && !programRolesChanged && !sampleRolesChanged && !fixturePersonnelChanged && !fixtureOrgChanged && !templatesChanged && !dropdownsChanged && !semanticKeysChanged && !orgConfigsChanged && !schemeLayoutsChanged && !personnelRecordsChanged && !reportTemplatesChanged) {
     return { state: record, changed: false }
   }
   return {
     changed: true,
     state: {
-      ...withPersonnelRecords,
+      ...withReportTemplates,
       schemaVersion: MOCK_SCHEMA_VERSION,
       recordRevision,
       roles: fixtureOrg.roles,
@@ -374,6 +378,11 @@ function ensureRoleAdminGrants(record: MockState): MockState {
 function ensureAccessAudit(record: MockState): MockState {
   if (Array.isArray(record.accessAudit)) return record
   return { ...record, accessAudit: [] }
+}
+
+function ensureReportTemplates(record: MockState): MockState {
+  if (Array.isArray(record.reportTemplates)) return record
+  return { ...record, reportTemplates: [] }
 }
 
 function ensureConstructorTemplates(record: MockState): MockState {

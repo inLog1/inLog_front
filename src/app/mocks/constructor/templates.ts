@@ -11,6 +11,8 @@ import {
   type ConstructorTemplatePayload,
 } from '../../../entities/admin/model/constructor-template'
 import { directorySemanticKey } from '../../../entities/admin/model/constructor-rule-keys'
+import { STEEL_PIPE_TEMPLATE, STEEL_PIPE_TEMPLATE_ID } from '../../../entities/admin/model/constructor-steel-template'
+import { changedTabLinkError, type TabLinkNode, type TabLinkTab } from '../../../entities/admin/model/constructor-tab-links'
 import { directoryFieldId, directoryId } from '../../../entities/personnel/model/template'
 import type { DirectoryDefinition, DirectoryEntry } from '../../../entities/personnel/model/types'
 import { principal, toSnapshot, type FlowResult } from '../auth/flow'
@@ -106,6 +108,7 @@ function withoutOrganizationStructure(state: MockState, organizationId: number):
 const SYSTEM_TEMPLATES = new Map<string, ConstructorTemplateDefinition>([
   [CORE_STORAGE_TEMPLATE_ID, CORE_STORAGE_TEMPLATE],
   [OIL_GAS_CORE_LAB_ID, OIL_GAS_CORE_LAB_TEMPLATE],
+  [STEEL_PIPE_TEMPLATE_ID, STEEL_PIPE_TEMPLATE],
 ])
 
 export type ConstructorTemplateScope = 'system' | 'corporate' | 'local'
@@ -170,9 +173,42 @@ export function listConstructorTemplates(state: MockState, token: string | null,
     hasStructure: structureExists(state, organizationId),
     templates: [
       summary(OIL_GAS_CORE_LAB_TEMPLATE, 'system'),
+      summary(STEEL_PIPE_TEMPLATE, 'system'),
       ...corporate.map((item) => summary(item, 'corporate')),
       ...local.map((item) => summary(item, 'local')),
     ],
+  })
+}
+
+/** Read only the same templates visible in this organization's catalogue. */
+export function previewConstructorTemplate(state: MockState, token: string | null, organizationId: number, templateId: string): FlowResult {
+  const access = gate(state, token, organizationId, 'read')
+  if (!access.ok) return access.result
+  const system = SYSTEM_TEMPLATES.get(templateId)
+  const saved = system ? null : templatesOf(state).find(item => item.id === templateId && (
+    item.visibility === 'corporate' ? sameCorporation(state, item.organizationId) : item.organizationId === organizationId
+  ))
+  const template = system ?? saved
+  if (!template) return done(state, 404, { code: 'not_found' })
+  const payload = template.payload
+  const tabs = payload.nodes.flatMap(node => node.tabs.map(tab => ({ ...tab, owner: node })))
+  const nameOfTab = (key: string) => {
+    const tab = tabs.find(item => item.key === key)
+    return tab ? `${tab.owner.nameRu || tab.owner.nameEn} → ${tab.nameRu || tab.nameEn}` : key
+  }
+  const fields = (node: ConstructorTemplatePayload['nodes'][number], tabKey: string | null) => node.fields
+    .filter(field => field.tabKey === tabKey)
+    .map(field => ({ name: field.nameRu || field.nameEn, type: field.type }))
+  return done(state, 200, {
+    title: template.title, industry: template.industry, description: template.description,
+    nodes: payload.nodes.map(node => ({
+      key: node.key, parentKey: node.parentKey, name: node.nameRu || node.nameEn,
+      relatedKeys: node.relatedKeys,
+      links: node.relatedKeys.map(key => { const target = payload.nodes.find(item => item.key === key); return target ? target.nameRu || target.nameEn : key }),
+      fields: fields(node, null),
+      tabs: node.tabs.map(tab => ({ key: tab.key, name: tab.nameRu || tab.nameEn, links: tab.relatedTabKeys.map(nameOfTab), fields: fields(node, tab.key) })),
+    })),
+    directories: payload.directories.map(directory => ({ title: directory.title, values: allows(state, access.user.id, organizationId, 'directories', 'read') ? directory.values : null })),
   })
 }
 
@@ -192,6 +228,69 @@ export function initializeEmptyConstructor(state: MockState, token: string | nul
   }, 201, { initialized: true, templateId: null })
 }
 
+function templateReferenceError(payload: ConstructorTemplatePayload): 'dangling' | 'outside' | 'cycle' | null {
+  const nodeKeys = new Set(payload.nodes.map((node) => node.key))
+  const tabIds = new Map<string, number>()
+  let nextTabId = 1
+  for (const node of payload.nodes) {
+    const seen = new Set<string>()
+    for (const tab of node.tabs) {
+      if (seen.has(tab.key)) return 'dangling'
+      seen.add(tab.key)
+      tabIds.set(`${node.key}:${tab.key}`, nextTabId++)
+    }
+  }
+  const resolveTabId = (key: string): number | null => {
+    const matches = [...tabIds.entries()].filter(([scoped]) => scoped.endsWith(`:${key}`))
+    return matches.length === 1 ? matches[0][1] : null
+  }
+  for (const node of payload.nodes) {
+    if (node.parentKey && !nodeKeys.has(node.parentKey)) return 'dangling'
+    for (const key of node.relatedKeys) {
+      if (key === node.key || !nodeKeys.has(key)) return 'dangling'
+    }
+    for (const field of node.fields) {
+      if (field.tabKey && !node.tabs.some((tab) => tab.key === field.tabKey)) return 'dangling'
+      if (field.relationNodeKey && !nodeKeys.has(field.relationNodeKey)) return 'dangling'
+      if (field.relationTabKey) {
+        const owner = payload.nodes.find((item) => item.key === field.relationNodeKey)
+        const onOwner = owner?.tabs.some((tab) => tab.key === field.relationTabKey) ?? false
+        if (!onOwner && resolveTabId(field.relationTabKey) == null) return 'dangling'
+      }
+      for (const key of [field.matchSourceFieldKey, field.matchTargetFieldKey, field.requiredWhenFieldKey, field.forbiddenWhenFieldKey, field.uniqueRootFieldKey]) {
+        if (key && !payload.nodes.some((item) => item.fields.some((fieldItem) => fieldItem.key === key))) return 'dangling'
+      }
+    }
+    for (const tab of node.tabs) {
+      for (const key of tab.relatedTabKeys) {
+        const sameNode = node.tabs.some((item) => item.key === key && item !== tab)
+        if (!sameNode && resolveTabId(key) == null) return 'dangling'
+        if (node.tabs.some((item) => item.key === key && item === tab) && resolveTabId(key) === tabIds.get(`${node.key}:${tab.key}`)) return 'dangling'
+      }
+    }
+  }
+  const nodeIndex = new Map(payload.nodes.map((node, index) => [node.key, index + 1]))
+  const nodes: TabLinkNode[] = payload.nodes.map((node) => ({
+    id: nodeIndex.get(node.key) ?? 0,
+    parentId: node.parentKey ? nodeIndex.get(node.parentKey) ?? null : null,
+    relatedIds: node.relatedKeys.flatMap((key) => {
+      const id = nodeIndex.get(key)
+      return id == null ? [] : [id]
+    }),
+    organizationId: 1,
+  }))
+  const tabs: TabLinkTab[] = payload.nodes.flatMap((node) => node.tabs.map((tab) => ({
+    id: tabIds.get(`${node.key}:${tab.key}`) ?? 0,
+    nodeId: nodeIndex.get(node.key) ?? 0,
+    relatedIds: tab.relatedTabKeys.flatMap((key) => {
+      const local = node.tabs.find((item) => item.key === key)
+      const id = local && local !== tab ? tabIds.get(`${node.key}:${key}`) : resolveTabId(key)
+      return id == null ? [] : [id]
+    }),
+  })))
+  return changedTabLinkError(nodes, [], tabs)
+}
+
 function materialize(
   state: MockState,
   organizationId: number,
@@ -199,6 +298,13 @@ function materialize(
   payload: ConstructorTemplatePayload,
   options?: { replace?: boolean },
 ): FlowResult {
+  const referenceError = templateReferenceError(payload)
+  if (referenceError) {
+    const detail = referenceError === 'cycle'
+      ? 'The template tab links form a cycle. Nothing was created.'
+      : 'The template refers to a missing node, tab or field. Nothing was created.'
+    return problem(state, 400, 'invalid_template', detail)
+  }
   const ordered = parentOrder(payload)
   if (!ordered) return problem(state, 400, 'invalid_template', 'The template structure is cyclic. Nothing was created.')
   const source = options?.replace ? withoutOrganizationStructure(state, organizationId) : state
@@ -274,6 +380,8 @@ function materialize(
       nameEn: node.nameEn,
       nameRu: node.nameRu,
       relatedNodeIds: [],
+      templateKey: node.key,
+      behaviorProfile: node.behaviorProfile,
     }]
     for (const item of node.tabs) {
       const tabId = tabCounter
@@ -288,6 +396,7 @@ function materialize(
         nameEn: item.nameEn,
         nameRu: item.nameRu,
         relatedTabIds: [],
+        templateKey: item.key,
         reportTabMode: item.reportTabMode,
       }]
     }
@@ -308,6 +417,8 @@ function materialize(
         relationTargetNodeId: null,
         relationTargetTabId: null,
         systemRelation: field.systemRelation,
+        autoRelation: field.autoRelation === true,
+        templateKey: field.key,
         relationMatchSourceFieldId: null,
         relationMatchTargetFieldId: null,
       }]
@@ -321,6 +432,10 @@ function materialize(
     if (!source) return node
     return {
       ...node,
+      requiredRelationFieldIds: (source.requiredRelationFieldKeys ?? []).flatMap(key => {
+        const id = fieldIds.get(`${source.key}:${key}`)
+        return id == null ? [] : [id]
+      }),
       relatedNodeIds: source.relatedKeys.flatMap((key) => {
         const id = nodeIds.get(key)
         return id == null || id === node.id ? [] : [id]
@@ -451,6 +566,9 @@ export function saveConstructorTemplate(
   const description = typeof body.description === 'string' ? body.description.trim().slice(0, 1000) : ''
   if (!title || !industry) return problem(state, 400, 'invalid_name', 'A template needs a title and an industry. Nothing was saved.')
   const nodes = state.constructorNodes.filter((node) => node.organizationId === organizationId)
+  const nodeKeyOf = (id: number) => nodes.find((node) => node.id === id)?.templateKey || `node-${id}`
+  const tabKeyOf = (id: number) => state.constructorTabs.find((tab) => tab.id === id && tab.organizationId === organizationId)?.templateKey || `tab-${id}`
+  const fieldKeyOf = (id: number) => state.constructorFields.find((field) => field.id === id && field.organizationId === organizationId)?.templateKey || `field-${id}`
   if (nodes.length === 0) return problem(state, 400, 'empty_structure', 'There is no structure to save.')
   const omittedDirectories: string[] = []
   const directories: ConstructorTemplateDirectory[] = []
@@ -485,19 +603,21 @@ export function saveConstructorTemplate(
   const payload: ConstructorTemplatePayload = {
     directories,
       nodes: nodes.map((node) => ({
-      key: `node-${node.id}`,
-      parentKey: node.parentId ? `node-${node.parentId}` : null,
+      key: nodeKeyOf(node.id),
+      parentKey: node.parentId ? nodeKeyOf(node.parentId) : null,
       nameEn: node.nameEn,
       nameRu: node.nameRu,
-      relatedKeys: node.relatedNodeIds.map((id) => `node-${id}`),
+      relatedKeys: node.relatedNodeIds.map((id) => nodeKeyOf(id)),
+      requiredRelationFieldKeys: (node.requiredRelationFieldIds ?? []).map((id) => fieldKeyOf(id)),
       reportMode: node.reportMode,
+      behaviorProfile: node.behaviorProfile ?? ((state.constructorSetups ?? []).some(setup => setup.organizationId === organizationId && setup.templateId === OIL_GAS_CORE_LAB_ID) ? 'oil' : undefined),
       tabs: state.constructorTabs
         .filter((tab) => tab.nodeId === node.id && tab.organizationId === organizationId)
         .map((tab) => ({
-          key: `tab-${tab.id}`,
+          key: tabKeyOf(tab.id),
           nameEn: tab.nameEn,
           nameRu: tab.nameRu,
-          relatedTabKeys: tab.relatedTabIds.map((id) => `tab-${id}`),
+          relatedTabKeys: tab.relatedTabIds.map((id) => tabKeyOf(id)),
           reportTabMode: tab.reportTabMode ?? 'paths',
         })),
       fields: state.constructorFields
@@ -508,26 +628,27 @@ export function saveConstructorTemplate(
             : null
           const copied = directory != null && (directory.sections ?? []).includes('constructor')
           return {
-            key: `field-${field.id}`,
-            tabKey: field.tabId ? `tab-${field.tabId}` : null,
+            key: fieldKeyOf(field.id),
+            tabKey: field.tabId ? tabKeyOf(field.tabId) : null,
             nameEn: field.nameEn,
             nameRu: field.nameRu,
             type: field.type,
             directoryKey: copied && directory ? directory.key : null,
-            relationNodeKey: field.relationTargetNodeId ? `node-${field.relationTargetNodeId}` : null,
-            relationTabKey: field.relationTargetTabId ? `tab-${field.relationTargetTabId}` : null,
+            relationNodeKey: field.relationTargetNodeId ? nodeKeyOf(field.relationTargetNodeId) : null,
+            relationTabKey: field.relationTargetTabId ? tabKeyOf(field.relationTargetTabId) : null,
             systemRelation: field.systemRelation === true,
-            matchSourceFieldKey: field.relationMatchSourceFieldId ? `field-${field.relationMatchSourceFieldId}` : null,
-            matchTargetFieldKey: field.relationMatchTargetFieldId ? `field-${field.relationMatchTargetFieldId}` : null,
-            relationNodeKeys: (field.relationTargetNodeIds ?? []).slice(1).map((id) => `node-${id}`),
-            matchTargetFieldKeys: (field.relationMatchTargetFieldIds ?? []).slice(1).map((id) => `field-${id}`),
+            autoRelation: field.autoRelation === true,
+            matchSourceFieldKey: field.relationMatchSourceFieldId ? fieldKeyOf(field.relationMatchSourceFieldId) : null,
+            matchTargetFieldKey: field.relationMatchTargetFieldId ? fieldKeyOf(field.relationMatchTargetFieldId) : null,
+            relationNodeKeys: (field.relationTargetNodeIds ?? []).slice(1).map((id) => nodeKeyOf(id)),
+            matchTargetFieldKeys: (field.relationMatchTargetFieldIds ?? []).slice(1).map((id) => fieldKeyOf(id)),
             exclusiveGroup: field.exclusiveGroup ?? null,
-            requiredWhenFieldKey: field.requiredWhenFieldId ? `field-${field.requiredWhenFieldId}` : null,
+            requiredWhenFieldKey: field.requiredWhenFieldId ? fieldKeyOf(field.requiredWhenFieldId) : null,
             requiredWhenLabels: field.requiredWhenLabels ?? [],
-            forbiddenWhenFieldKey: field.forbiddenWhenFieldId ? `field-${field.forbiddenWhenFieldId}` : null,
+            forbiddenWhenFieldKey: field.forbiddenWhenFieldId ? fieldKeyOf(field.forbiddenWhenFieldId) : null,
             forbiddenWhenLabels: field.forbiddenWhenLabels ?? [],
             targetLinkMustBeEmpty: field.targetLinkMustBeEmpty === true,
-            uniqueRootFieldKey: field.uniqueRootFieldId ? `field-${field.uniqueRootFieldId}` : null,
+            uniqueRootFieldKey: field.uniqueRootFieldId ? fieldKeyOf(field.uniqueRootFieldId) : null,
             uniqueRootLabels: field.uniqueRootLabels ?? [],
           }
         }),

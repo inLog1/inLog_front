@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changedTabLinkError, linkedNodes, type TabLinkNode, type TabLinkTab } from './constructor-tab-links'
+import { changedTabLinkError, linkedNodes, tabTargetAllowed, type TabLinkNode, type TabLinkTab } from './constructor-tab-links'
 
 function graphNode(
   id: number,
@@ -63,6 +63,31 @@ describe('constructor tab links', () => {
       { ...leftTab, relatedIds: [11] },
       { ...rightTab, relatedIds: [10] },
     ])).toBe('cycle')
+  })
+
+  it('allows another tab of the same node and rejects a self link or a descendant', () => {
+    const heat = graphNode(3, null)
+    const control: TabLinkTab = { id: 1, nodeId: 3, relatedIds: [] }
+    const chemistry: TabLinkTab = { id: 12, nodeId: 3, relatedIds: [] }
+    expect(tabTargetAllowed(heat, heat.id, [heat])).toBe(true)
+    expect(changedTabLinkError([heat], [control, chemistry], [
+      control,
+      { ...chemistry, relatedIds: [1] },
+    ])).toBeNull()
+    expect(changedTabLinkError([heat], [control, chemistry], [
+      { ...control, relatedIds: [1] },
+      chemistry,
+    ])).toBe('outside')
+    expect(changedTabLinkError([heat], [control, chemistry], [
+      { ...control, relatedIds: [12] },
+      { ...chemistry, relatedIds: [1] },
+    ])).toBe('cycle')
+    const child = graphNode(4, 3)
+    const childTab: TabLinkTab = { id: 20, nodeId: 4, relatedIds: [] }
+    expect(changedTabLinkError([heat, child], [control, childTab], [
+      { ...control, relatedIds: [20] },
+      childTab,
+    ])).toBe('outside')
   })
 
   it('keeps an already saved link when the same list is sent again', () => {

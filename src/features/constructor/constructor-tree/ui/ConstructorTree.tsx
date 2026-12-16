@@ -35,6 +35,7 @@ import { constructorNodePath, searchConstructorTree } from '../model/tree-search
 import { useConstructorTreeState } from '../model/use-constructor-tree-state'
 import { ConstructorTreeNode, TreeMatchText } from './ConstructorTreeNode'
 import TreeNodeFormDialog from './TreeNodeFormDialog'
+import { visibleCrossLinkSegments } from '../../../../shared/ui/tree-links/tree-cross-links'
 
 type TreeNodeData = number
 
@@ -77,6 +78,7 @@ const ConstructorTree = ({
     const [currentNodes, setCurrentNodes] = useState<AdminPanelNode[]>(nodes)
     const [forceUpdateKey, setForceUpdateKey] = useState(0)
     const [query, setQuery] = useState('')
+    const [hoveredNodeId, setHoveredNodeId] = useState<number | null>(null)
     const [searchExpanded, setSearchExpanded] = useState<number[] | null>(null)
     const treeState = useConstructorTreeState(userId, organizationId, currentNodes)
     const [scaleViewport, setScaleViewport] = useState<HTMLDivElement | null>(null)
@@ -349,6 +351,12 @@ const ConstructorTree = ({
         else onSelect?.(nodeId)
     }
 
+    const visibleItems = tree.getItems().filter(item => nodesMap.has(item.getItemData())
+        && (!searching || search.visibleNodeIds.includes(item.getItemData())))
+    const crossLinks = visibleCrossLinkSegments(visibleItems.map(item => ({
+        id: item.getItemData(), depth: item.getItemMeta().level,
+    })), currentNodes, 24)
+
     return (
         <>
             <div className={cn("flex h-full min-h-0 w-full min-w-0 flex-col", className)}>
@@ -445,7 +453,7 @@ const ConstructorTree = ({
                             }}
                         >
                         <div {...tree.getContainerProps()} className="flex w-max min-w-full flex-col">
-                            {tree.getItems().map((item: ItemInstance<TreeNodeData>) => {
+                            {visibleItems.map((item: ItemInstance<TreeNodeData>) => {
                                 const nodeId = item.getItemData()
                                 const node = nodesMap.get(nodeId)
                                 const level = item.getItemMeta().level
@@ -459,6 +467,9 @@ const ConstructorTree = ({
                                         item={item}
                                         node={node}
                                         nodes={currentNodes}
+                                        crossLinks={crossLinks.get(node.id) ?? []}
+                                        activeNodeId={hoveredNodeId}
+                                        onActiveNodeChange={setHoveredNodeId}
                                         visibleNodeIds={searching ? search.visibleNodeIds : undefined}
                                         query={query}
                                         onPath={pathIds.has(node.id)}

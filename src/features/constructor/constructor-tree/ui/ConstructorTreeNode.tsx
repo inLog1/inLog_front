@@ -12,6 +12,8 @@ import {
 } from '../../../../shared/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../../shared/ui/tooltip'
 import { splitHighlight } from '../model/tree-search'
+import CrossLinkGuides from '../../../../shared/ui/tree-links/CrossLinkGuides'
+import type { CrossLinkSegment } from '../../../../shared/ui/tree-links/tree-cross-links'
 
 interface Props {
     item: {
@@ -25,6 +27,9 @@ interface Props {
     }
     node: AdminPanelNode
     nodes: AdminPanelNode[]
+    crossLinks: CrossLinkSegment[]
+    activeNodeId: number | null
+    onActiveNodeChange: (id: number | null) => void
     /** When set, sibling rails follow only these nodes. Search hides the rest. */
     visibleNodeIds?: readonly number[]
     query: string
@@ -133,6 +138,9 @@ export const ConstructorTreeNode = ({
     item,
     node,
     nodes,
+    crossLinks,
+    activeNodeId,
+    onActiveNodeChange,
     visibleNodeIds,
     query,
     onPath,
@@ -156,11 +164,14 @@ export const ConstructorTreeNode = ({
     }, [node, nodes, level, visibleNodeIds])
 
     return (
-        <div className="w-max min-w-full select-none">
+        <div className="relative w-max min-w-full select-none" data-tree-node={node.id}
+            onMouseEnter={() => onActiveNodeChange(node.id)} onMouseLeave={() => onActiveNodeChange(null)}
+            onFocusCapture={() => onActiveNodeChange(node.id)} onBlurCapture={() => onActiveNodeChange(null)}>
+            <CrossLinkGuides segments={crossLinks} rowCenter={20} activeNodeId={activeNodeId} overlay />
             <div
                 {...item.getProps()}
                 className={cn(
-                    'relative flex w-max min-w-full cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 transition-colors group',
+                    'relative flex min-h-10 w-max min-w-full cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 transition-colors group',
                     isSelected
                         ? 'bg-primary/15 font-medium text-primary ring-1 ring-inset ring-primary/30'
                         : onPath

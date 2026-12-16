@@ -9,8 +9,10 @@ import { WorkspaceStatus } from "../../../../features/org-project-selector"
 import { useHasOrganizationGrant, useWorkspaceSection } from "../../../../features/org-project-selector/model/useWorkspaceSection"
 import type { AdminPanelGroup, AdminPanelNode, AdminPanelNodeTab } from "../../../../entities/admin/model/types"
 import { ReportDetails } from "../../../../features/report/report-details"
+import ConnectedReport from '../../../../features/report/connected/ConnectedReport'
 import { ReportTree } from "../../../../features/report/report-tree"
 import { useMatchMedia } from "../../../../shared/lib/use-match-media"
+import { getApiMode } from '../../../../shared/config/runtime'
 import { Button } from "../../../../shared/ui/button"
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "../../../../shared/ui/resizable"
 import { SchemaWorkspaceBar } from "../../ui/SchemaWorkspaceBar"
@@ -38,11 +40,13 @@ const SyncedReportTree = ({
     nodes,
     canGenerate,
     createReport,
+    selection,
 }: {
     organizationId: number
     nodes: AdminPanelNode[]
     canGenerate: boolean
     createReport: (data: { nodes: AdminPanelNode[]; tabs: AdminPanelNodeTab[]; columns: AdminPanelGroup[] }) => void
+    selection: { nodes: AdminPanelNode[]; tabs: AdminPanelNodeTab[]; columns: AdminPanelGroup[] }
 }) => {
     const userId = useSelector(selectSession).subjectId
     const treeState = useConstructorTreeState(userId, organizationId, nodes)
@@ -52,6 +56,7 @@ const SyncedReportTree = ({
             expandedIds={treeState.expandedIds}
             onExpandedChange={treeState.setExpandedIds}
             createReport={createReport}
+            selection={selection}
             canGenerate={canGenerate}
         />
     )
@@ -101,12 +106,15 @@ const AdminReportsWorkspace = ({ organizationId, canGenerate }: { organizationId
             nodes={adminPanelNodes || []}
             canGenerate={canGenerate}
             createReport={createReport}
+            selection={reportData}
         />
     )
 
-    const result = (
-        <ReportDetails organizationId={organizationId} canGenerate={canGenerate} selectedEntities={reportData} />
-    )
+    const result = <div className="space-y-3">
+        {getApiMode() === 'mock'
+            ? <ConnectedReport organizationId={organizationId} canGenerate={canGenerate} selectedEntities={reportData} allNodes={adminPanelNodes ?? []} onSelection={setReportData} />
+            : <ReportDetails organizationId={organizationId} canGenerate={canGenerate} selectedEntities={reportData} />}
+    </div>
 
     const workspaceBar = <SchemaWorkspaceBar active="reports" organizationId={organizationId} />
 

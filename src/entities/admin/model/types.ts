@@ -26,6 +26,7 @@ export interface AdminPanelNodeTab {
     name_en: string
     name_ru: string
     related_structure_elements?: number[]
+    demo_parameter_rule?: { studyTabId: number; sampleTabId?: number } | null
     report_tab_mode?: 'paths' | 'columns'
 
     columns?: AdminPanelTableColumn[]
@@ -43,6 +44,12 @@ export interface AdminPanelNode {
     organization: number
     parent: number
     related_groups: number[]
+    demo_behavior_profile?: string
+    behavior_profile?: 'steel' | 'oil' | 'generic'
+    demo_report_tab_mode?: 'paths' | 'columns'
+    demo_implicit_link?: boolean
+    required_relation_field_ids?: number[]
+    sync_relation_fields?: boolean
     report_tab_mode?: 'paths' | 'columns'
     pre_made_structure_elements?: AdminPanelNodeTab[]
 
@@ -60,6 +67,8 @@ export interface AdminPanelNodeRequest {
     organization: number
     parent?: number
     related_groups?: number[]
+    required_relation_field_ids?: number[]
+    sync_relation_fields?: boolean
     report_tab_mode?: 'paths' | 'columns'
     pre_made_structure_elements?: {
         id?: number
@@ -105,6 +114,9 @@ export interface AdminPanelGroup {
     relation_target_id?: number | null
     relation_target_ids?: number[]
     relation_target_tab_id?: number | null
+    demo_relation_target_id?: number | null
+    demo_relation_target_tab_id?: number | null
+    demo_directory_id?: string | null
     system_relation?: boolean
     relation_match_source_field_id?: number | null
     relation_match_target_field_id?: number | null
@@ -112,6 +124,7 @@ export interface AdminPanelGroup {
     parent_node?: number  //добавил для удобства составления отчета
     parent_tab?: number  //добавил для удобства составления отчета
     dropdown_choices?: string[]
+    auto_relation?: boolean
 
 }
 

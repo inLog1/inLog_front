@@ -355,8 +355,8 @@ describe('constructor and report mocks', () => {
       group: fieldId,
       related_structure_elements: [fieldTabId],
     })
-    expect(sameNode.status).toBe(400)
-    expect(sameNode.state.constructorTabs).toHaveLength(1)
+    expect(sameNode.status).toBe(201)
+    expect(sameNode.state.constructorTabs.find((tab) => tab.nameEn === 'Same')?.relatedTabIds).toEqual([fieldTabId])
 
     const pad = createNode(fieldTab.state, admin.token, 101, {
       name_en: 'Pad',
@@ -396,8 +396,8 @@ describe('constructor and report mocks', () => {
       name_ru: 'Куст',
       related_groups: [fieldId, wellId],
     })
-    expect(padWithChild.status).toBe(200)
-    const downward = createTab(padWithChild.state, admin.token, 101, {
+    expect(padWithChild.status).toBe(400)
+    const downward = createTab(wellTab.state, admin.token, 101, {
       name_en: 'Down',
       name_ru: 'Вниз',
       group: padId,
@@ -406,7 +406,7 @@ describe('constructor and report mocks', () => {
     expect(downward.status).toBe(400)
     expect((downward.body as { detail?: string }).detail).toContain('parent node')
 
-    const left = createNode(padWithChild.state, admin.token, 101, { name_en: 'Left', name_ru: 'Левый' })
+    const left = createNode(wellTab.state, admin.token, 101, { name_en: 'Left', name_ru: 'Левый' })
     const leftId = (left.body as { id: number }).id
     const right = createNode(left.state, admin.token, 101, { name_en: 'Right', name_ru: 'Правый', related_groups: [leftId] })
     const rightId = (right.body as { id: number }).id

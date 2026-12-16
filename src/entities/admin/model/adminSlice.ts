@@ -2,6 +2,7 @@ import { createApi } from "@reduxjs/toolkit/query/react"
 import { baseQuery } from '../../../shared/api/clientApi'
 import type { AdminPanelGroup, AdminPanelGroupRequest, AdminPanelNode, AdminPanelNodeRequest, AdminPanelNodeTab, AdminPanelReport, AdminPanelReportRequest, AdminPanelReportTable, AdminPanelRowRequest } from "./types"
 import { errorsHandler } from "../../../shared/lib/errors-handler"
+import type { ConstructorTemplatePreview } from './constructor-template-preview'
 
 type ConstructorRecordTag = { type: 'ConstructorRecords'; id: string }
 
@@ -13,10 +14,43 @@ function constructorRecordsOrgTag(organizationId: number): ConstructorRecordTag 
     return { type: 'ConstructorRecords', id: `org-${organizationId}` }
 }
 
+export type ReportTemplateFilterDto = {
+    columnId: string
+    kind: 'text' | 'number' | 'date' | 'choice' | 'file'
+    presence?: 'filled' | 'empty'
+    text?: string
+    from?: string
+    to?: string
+    values?: string[]
+}
+
+export type ReportTemplateDto = {
+    id: string
+    organizationId: number
+    title: string
+    nodeIds: number[]
+    tabIds: number[]
+    fieldIds: number[]
+    filters: ReportTemplateFilterDto[]
+    pathId: string | null
+    createdAt: string
+    updatedAt: string
+    revision: number
+}
+
+export type ReportTemplateWrite = {
+    title: string
+    nodeIds: number[]
+    tabIds: number[]
+    fieldIds: number[]
+    filters: ReportTemplateFilterDto[]
+    pathId: string | null
+}
+
 export const adminApi = createApi({
     reducerPath: 'adminApi',
     baseQuery,
-    tagTypes: ['Nodes','Node','NodeTabs','NodeGroups','ConstructorTemplates','ConstructorRecords'],
+    tagTypes: ['Nodes','Node','NodeTabs','NodeGroups','ConstructorTemplates','ConstructorRecords','ReportTemplates'],
     endpoints: (builder) => ({
         getAdminPanelNodes: builder.query<AdminPanelNode[], { organizationId: number }>({
             query: ({ organizationId }) => `organizations/${organizationId}/structure-element-group/`,
@@ -54,7 +88,7 @@ export const adminApi = createApi({
                 method: 'PATCH',
                 body,
             }),
-            invalidatesTags: ['Node']
+            invalidatesTags: (_result, _error, arg) => ['Node', 'Nodes', 'NodeGroups', constructorRecordsOrgTag(arg.organizationId)],
         }),
         deleteAdminPanelNode: builder.mutation<void, { organizationId: number, nodeId: number }>({
             query: ({ organizationId, nodeId }) => ({
@@ -240,6 +274,10 @@ export const adminApi = createApi({
             query: ({ organizationId }) => `organizations/${organizationId}/constructor-templates/`,
             providesTags: ['ConstructorTemplates'],
         }),
+        getConstructorTemplatePreview: builder.query<ConstructorTemplatePreview, { organizationId: number; templateId: string }>({
+            query: ({ organizationId, templateId }) => `organizations/${organizationId}/constructor-templates/${encodeURIComponent(templateId)}/`,
+            providesTags: ['ConstructorTemplates'],
+        }),
         saveConstructorTemplate: builder.mutation<{ id: string; omittedDirectories: string[] }, {
             organizationId: number
             title: string
@@ -293,6 +331,33 @@ export const adminApi = createApi({
             }),
             invalidatesTags: ['NodeGroups', 'Node'],
         }),
+        getReportTemplates: builder.query<{ templates: ReportTemplateDto[] }, { organizationId: number }>({
+            query: ({ organizationId }) => `organizations/${organizationId}/report-templates/`,
+            providesTags: (_result, _error, arg) => [{ type: 'ReportTemplates', id: arg.organizationId }],
+        }),
+        saveReportTemplate: builder.mutation<ReportTemplateDto, { organizationId: number; body: ReportTemplateWrite }>({
+            query: ({ organizationId, body }) => ({
+                url: `organizations/${organizationId}/report-templates/`,
+                method: 'POST',
+                body,
+            }),
+            invalidatesTags: (_result, _error, arg) => [{ type: 'ReportTemplates', id: arg.organizationId }],
+        }),
+        updateReportTemplate: builder.mutation<ReportTemplateDto, { organizationId: number; templateId: string; body: ReportTemplateWrite & { revision: number } }>({
+            query: ({ organizationId, templateId, body }) => ({
+                url: `organizations/${organizationId}/report-templates/${encodeURIComponent(templateId)}/`,
+                method: 'PATCH',
+                body,
+            }),
+            invalidatesTags: (_result, _error, arg) => [{ type: 'ReportTemplates', id: arg.organizationId }],
+        }),
+        deleteReportTemplate: builder.mutation<{ id: string }, { organizationId: number; templateId: string }>({
+            query: ({ organizationId, templateId }) => ({
+                url: `organizations/${organizationId}/report-templates/${encodeURIComponent(templateId)}/`,
+                method: 'DELETE',
+            }),
+            invalidatesTags: (_result, _error, arg) => [{ type: 'ReportTemplates', id: arg.organizationId }],
+        }),
     })
 })
 
@@ -315,6 +380,7 @@ export const {
     useDeleteAdminPanelRowMutation,
     useUpdateAdminPanelRowMutation,
     useGetConstructorTemplatesQuery,
+    useGetConstructorTemplatePreviewQuery,
     useLazyGetConstructorTemplatesQuery,
     useSaveConstructorTemplateMutation,
     useApplyConstructorTemplateMutation,
@@ -324,4 +390,8 @@ export const {
     usePreviewConstructorRecordDeletionQuery,
     useLazyPreviewConstructorRecordDeletionQuery,
     useListConstructorRecordOptionsQuery,
+    useGetReportTemplatesQuery,
+    useSaveReportTemplateMutation,
+    useUpdateReportTemplateMutation,
+    useDeleteReportTemplateMutation,
 } = adminApi;

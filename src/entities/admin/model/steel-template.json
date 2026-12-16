@@ -1,0 +1,1910 @@
+{
+  "format": "inlog-db-constructor-schema",
+  "formatVersion": 1,
+  "exportedAt": "2026-12-02T11:29:31.093Z",
+  "organizationId": 101,
+  "contents": {
+    "nodes": [
+      {
+        "id": 1,
+        "name_en": "Завод",
+        "name_ru": "Завод-заказчик",
+        "parent": 0,
+        "related_groups": [],
+        "demo_report_tab_mode": "columns",
+        "tabs": []
+      },
+      {
+        "id": 3,
+        "name_en": "Плавка",
+        "name_ru": "Плавка",
+        "parent": 0,
+        "related_groups": [],
+        "demo_report_tab_mode": "columns",
+        "tabs": [
+          {
+            "id": 1,
+            "name_en": "Контроль плавки",
+            "name_ru": "Контроль плавки",
+            "related_structure_elements": []
+          },
+          {
+            "id": 12,
+            "name_en": "Химия леденцовой пробы",
+            "name_ru": "Химия леденцовой пробы",
+            "related_structure_elements": [
+              1
+            ]
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "name_en": "Заготовка или слиток",
+        "name_ru": "Заготовка или слиток",
+        "parent": 3,
+        "related_groups": [
+          3
+        ],
+        "demo_report_tab_mode": "columns",
+        "tabs": []
+      },
+      {
+        "id": 5,
+        "name_en": "Партия труб",
+        "name_ru": "Партия труб",
+        "parent": 0,
+        "related_groups": [],
+        "demo_report_tab_mode": "columns",
+        "tabs": []
+      },
+      {
+        "id": 6,
+        "name_en": "Изделие / заготовка",
+        "name_ru": "Изделие / заготовка",
+        "parent": 1,
+        "related_groups": [
+          1,
+          3,
+          5
+        ],
+        "demo_report_tab_mode": "columns",
+        "tabs": []
+      },
+      {
+        "id": 7,
+        "name_en": "Проба",
+        "name_ru": "Проба",
+        "parent": 6,
+        "related_groups": [
+          6
+        ],
+        "demo_report_tab_mode": "columns",
+        "tabs": []
+      },
+      {
+        "id": 8,
+        "name_en": "Испытания",
+        "name_ru": "Испытания",
+        "parent": 7,
+        "related_groups": [
+          7
+        ],
+        "demo_report_tab_mode": "columns",
+        "tabs": [
+          {
+            "id": 2,
+            "name_en": "МиП",
+            "name_ru": "МиП",
+            "related_structure_elements": []
+          },
+          {
+            "id": 3,
+            "name_en": "ФХМА",
+            "name_ru": "ФХМА",
+            "related_structure_elements": []
+          }
+        ]
+      },
+      {
+        "id": 9,
+        "name_en": "Результаты испытаний",
+        "name_ru": "Результаты испытаний",
+        "parent": 8,
+        "related_groups": [
+          8
+        ],
+        "demo_report_tab_mode": "columns",
+        "tabs": [
+          {
+            "id": 4,
+            "name_en": "Микроструктура",
+            "name_ru": "Микроструктура",
+            "related_structure_elements": [
+              2
+            ]
+          },
+          {
+            "id": 5,
+            "name_en": "Неметаллические включения",
+            "name_ru": "Неметаллические включения",
+            "related_structure_elements": [
+              2
+            ]
+          },
+          {
+            "id": 6,
+            "name_en": "Макроструктура",
+            "name_ru": "Макроструктура",
+            "related_structure_elements": [
+              2
+            ]
+          },
+          {
+            "id": 7,
+            "name_en": "Растяжение",
+            "name_ru": "Растяжение",
+            "related_structure_elements": [
+              2
+            ]
+          },
+          {
+            "id": 8,
+            "name_en": "Ударный изгиб",
+            "name_ru": "Ударный изгиб",
+            "related_structure_elements": [
+              2
+            ]
+          },
+          {
+            "id": 9,
+            "name_en": "CTOD",
+            "name_ru": "CTOD",
+            "related_structure_elements": [
+              2
+            ]
+          },
+          {
+            "id": 10,
+            "name_en": "Твёрдость",
+            "name_ru": "Твёрдость",
+            "related_structure_elements": [
+              2
+            ]
+          },
+          {
+            "id": 11,
+            "name_en": "Химический состав",
+            "name_ru": "Химический состав",
+            "related_structure_elements": [
+              3
+            ]
+          },
+          {
+            "id": 13,
+            "name_en": "Электронная микроскопия · SEM",
+            "name_ru": "Электронная микроскопия · SEM",
+            "related_structure_elements": [
+              2
+            ]
+          },
+          {
+            "id": 14,
+            "name_en": "Дифрактометрия",
+            "name_ru": "Дифрактометрия",
+            "related_structure_elements": [
+              3
+            ]
+          },
+          {
+            "id": 15,
+            "name_en": "Электронная микроскопия · TEM",
+            "name_ru": "Электронная микроскопия · TEM",
+            "related_structure_elements": [
+              2
+            ]
+          }
+        ]
+      },
+      {
+        "id": 11,
+        "name_en": "Заготовки партии",
+        "name_ru": "Заготовки партии",
+        "parent": 5,
+        "related_groups": [
+          5,
+          4
+        ],
+        "demo_report_tab_mode": "columns",
+        "tabs": []
+      }
+    ],
+    "fields": [
+      {
+        "id": 1,
+        "group": 1,
+        "parent_node": 1,
+        "structure_element": 0,
+        "name_ru": "ID",
+        "name_en": "Identifier",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 4,
+        "group": 3,
+        "parent_node": 3,
+        "structure_element": 0,
+        "name_ru": "ID",
+        "name_en": "Identifier",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 5,
+        "group": 3,
+        "parent_node": 3,
+        "structure_element": 1,
+        "name_ru": "ID",
+        "name_en": "Identifier",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 6,
+        "group": 3,
+        "parent_node": 3,
+        "structure_element": 0,
+        "name_ru": "Сталеплавильный цех",
+        "name_en": "Сталеплавильный цех",
+        "type": "dropdown",
+        "dropdown_choices": [
+          "ЭСПЦ № 1"
+        ],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 7,
+        "group": 4,
+        "parent_node": 4,
+        "structure_element": 0,
+        "name_ru": "ID",
+        "name_en": "Identifier",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 8,
+        "group": 4,
+        "parent_node": 4,
+        "structure_element": 0,
+        "name_ru": "ID Плавка",
+        "name_en": "ID Плавка",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": 3,
+        "demo_directory_id": null
+      },
+      {
+        "id": 9,
+        "group": 5,
+        "parent_node": 5,
+        "structure_element": 0,
+        "name_ru": "ID",
+        "name_en": "Identifier",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 11,
+        "group": 6,
+        "parent_node": 6,
+        "structure_element": 0,
+        "name_ru": "ID",
+        "name_en": "Identifier",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 12,
+        "group": 6,
+        "parent_node": 6,
+        "structure_element": 0,
+        "name_ru": "ID Партия труб",
+        "name_en": "ID Партия труб",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": 5,
+        "demo_directory_id": null
+      },
+      {
+        "id": 13,
+        "group": 7,
+        "parent_node": 7,
+        "structure_element": 0,
+        "name_ru": "ID",
+        "name_en": "Identifier",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 14,
+        "group": 7,
+        "parent_node": 7,
+        "structure_element": 0,
+        "name_ru": "ID изделие",
+        "name_en": "ID Труба",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": 6,
+        "demo_directory_id": null
+      },
+      {
+        "id": 15,
+        "group": 8,
+        "parent_node": 8,
+        "structure_element": 0,
+        "name_ru": "ID",
+        "name_en": "Identifier",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 16,
+        "group": 8,
+        "parent_node": 8,
+        "structure_element": 2,
+        "name_ru": "ID",
+        "name_en": "Identifier",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 17,
+        "group": 8,
+        "parent_node": 8,
+        "structure_element": 3,
+        "name_ru": "ID",
+        "name_en": "Identifier",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 18,
+        "group": 8,
+        "parent_node": 8,
+        "structure_element": 0,
+        "name_ru": "ID Проба",
+        "name_en": "ID Проба",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": 7,
+        "demo_directory_id": null
+      },
+      {
+        "id": 19,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 0,
+        "name_ru": "ID",
+        "name_en": "Identifier",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 20,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 4,
+        "name_ru": "ID",
+        "name_en": "Identifier",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 21,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 5,
+        "name_ru": "ID",
+        "name_en": "Identifier",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 22,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 6,
+        "name_ru": "ID",
+        "name_en": "Identifier",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 23,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 7,
+        "name_ru": "ID",
+        "name_en": "Identifier",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 24,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 8,
+        "name_ru": "ID",
+        "name_en": "Identifier",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 25,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 9,
+        "name_ru": "ID",
+        "name_en": "Identifier",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 26,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 10,
+        "name_ru": "ID",
+        "name_en": "Identifier",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 27,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 11,
+        "name_ru": "ID",
+        "name_en": "Identifier",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 28,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 0,
+        "name_ru": "ID Испытания",
+        "name_en": "ID Испытания",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": 8,
+        "demo_directory_id": null
+      },
+      {
+        "id": 29,
+        "group": 1,
+        "parent_node": 1,
+        "structure_element": 0,
+        "name_ru": "Название",
+        "name_en": "Description",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 31,
+        "group": 3,
+        "parent_node": 3,
+        "structure_element": 0,
+        "name_ru": "Номер",
+        "name_en": "Description",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 32,
+        "group": 4,
+        "parent_node": 4,
+        "structure_element": 0,
+        "name_ru": "Номер",
+        "name_en": "Description",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 33,
+        "group": 5,
+        "parent_node": 5,
+        "structure_element": 0,
+        "name_ru": "Номер",
+        "name_en": "Description",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 34,
+        "group": 6,
+        "parent_node": 6,
+        "structure_element": 0,
+        "name_ru": "Наименование / обозначение",
+        "name_en": "Description",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 35,
+        "group": 7,
+        "parent_node": 7,
+        "structure_element": 0,
+        "name_ru": "Номер",
+        "name_en": "Description",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 36,
+        "group": 3,
+        "parent_node": 3,
+        "structure_element": 0,
+        "name_ru": "Марка стали",
+        "name_en": "Марка стали",
+        "type": "dropdown",
+        "dropdown_choices": [
+          "09Г2С",
+          "20",
+          "17Г1С",
+          "Ст3сп",
+          "Другой"
+        ],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 37,
+        "group": 3,
+        "parent_node": 3,
+        "structure_element": 0,
+        "name_ru": "Дата плавки",
+        "name_en": "Дата плавки",
+        "type": "date",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 38,
+        "group": 3,
+        "parent_node": 3,
+        "structure_element": 0,
+        "name_ru": "Технология плавки",
+        "name_en": "Технология плавки",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 39,
+        "group": 3,
+        "parent_node": 3,
+        "structure_element": 1,
+        "name_ru": "Дата отбора",
+        "name_en": "Дата отбора",
+        "type": "date",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 40,
+        "group": 3,
+        "parent_node": 3,
+        "structure_element": 1,
+        "name_ru": "Этап отбора",
+        "name_en": "Этап отбора",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 43,
+        "group": 3,
+        "parent_node": 3,
+        "structure_element": 1,
+        "name_ru": "Температура расплава, °C",
+        "name_en": "Температура расплава, °C",
+        "type": "decimal",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 44,
+        "group": 4,
+        "parent_node": 4,
+        "structure_element": 0,
+        "name_ru": "Способ разливки",
+        "name_en": "Способ разливки",
+        "type": "dropdown",
+        "dropdown_choices": [
+          "МНЛЗ",
+          "Изложница"
+        ],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 45,
+        "group": 4,
+        "parent_node": 4,
+        "structure_element": 0,
+        "name_ru": "Оборудование",
+        "name_en": "Оборудование",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 46,
+        "group": 4,
+        "parent_node": 4,
+        "structure_element": 0,
+        "name_ru": "Геометрия",
+        "name_en": "Геометрия",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 47,
+        "group": 4,
+        "parent_node": 4,
+        "structure_element": 0,
+        "name_ru": "Длина, мм",
+        "name_en": "Длина, мм",
+        "type": "decimal",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 48,
+        "group": 5,
+        "parent_node": 5,
+        "structure_element": 0,
+        "name_ru": "Дата производства",
+        "name_en": "Дата производства",
+        "type": "date",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 49,
+        "group": 5,
+        "parent_node": 5,
+        "structure_element": 0,
+        "name_ru": "Количество труб",
+        "name_en": "Количество труб",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 50,
+        "group": 6,
+        "parent_node": 6,
+        "structure_element": 0,
+        "name_ru": "Диаметр, мм",
+        "name_en": "Диаметр, мм",
+        "type": "decimal",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 51,
+        "group": 6,
+        "parent_node": 6,
+        "structure_element": 0,
+        "name_ru": "Толщина стенки, мм",
+        "name_en": "Толщина стенки, мм",
+        "type": "decimal",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 52,
+        "group": 7,
+        "parent_node": 7,
+        "structure_element": 0,
+        "name_ru": "Тип пробы",
+        "name_en": "Тип пробы",
+        "type": "dropdown",
+        "dropdown_choices": [
+          "Патрубок",
+          "Фрагмент / темплет",
+          "Планки",
+          "Макрошлиф",
+          "Микрошлиф",
+          "Фольга для ПЭМ",
+          "Растяжение",
+          "Ударный изгиб",
+          "Статическая трещиностойкость",
+          "Твёрдость",
+          "3-точечный изгиб",
+          "Усталость",
+          "4-точечный изгиб",
+          "Одноосное растяжение",
+          "С-образный образец",
+          "Консольная балка",
+          "Двухконсольная балка"
+        ],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 53,
+        "group": 7,
+        "parent_node": 7,
+        "structure_element": 0,
+        "name_ru": "Масса, г",
+        "name_en": "Масса, г",
+        "type": "decimal",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 54,
+        "group": 7,
+        "parent_node": 7,
+        "structure_element": 0,
+        "name_ru": "Плотность, г/см³",
+        "name_en": "Плотность, г/см³",
+        "type": "decimal",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 55,
+        "group": 7,
+        "parent_node": 7,
+        "structure_element": 0,
+        "name_ru": "Размеры, мм",
+        "name_en": "Размеры, мм",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 56,
+        "group": 7,
+        "parent_node": 7,
+        "structure_element": 0,
+        "name_ru": "Место и ориентация отбора",
+        "name_en": "Место и ориентация отбора",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 57,
+        "group": 8,
+        "parent_node": 8,
+        "structure_element": 2,
+        "name_ru": "Дата",
+        "name_en": "Дата",
+        "type": "date",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 58,
+        "group": 8,
+        "parent_node": 8,
+        "structure_element": 2,
+        "name_ru": "Методика",
+        "name_en": "Методика",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 59,
+        "group": 8,
+        "parent_node": 8,
+        "structure_element": 2,
+        "name_ru": "Номер протокола",
+        "name_en": "Номер протокола",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 60,
+        "group": 8,
+        "parent_node": 8,
+        "structure_element": 3,
+        "name_ru": "Дата",
+        "name_en": "Дата",
+        "type": "date",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 61,
+        "group": 8,
+        "parent_node": 8,
+        "structure_element": 3,
+        "name_ru": "Методика",
+        "name_en": "Методика",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 62,
+        "group": 8,
+        "parent_node": 8,
+        "structure_element": 3,
+        "name_ru": "Номер протокола",
+        "name_en": "Номер протокола",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 63,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 4,
+        "name_ru": "Описание микроструктуры",
+        "name_en": "Описание микроструктуры",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 64,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 4,
+        "name_ru": "Увеличение, ×",
+        "name_en": "Увеличение, ×",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 65,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 5,
+        "name_ru": "Размер, мкм",
+        "name_en": "Размер, мкм",
+        "type": "decimal",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 66,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 5,
+        "name_ru": "Форма",
+        "name_en": "Форма",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 67,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 5,
+        "name_ru": "Распределение",
+        "name_en": "Распределение",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 68,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 5,
+        "name_ru": "Тип включений",
+        "name_en": "Тип включений",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 69,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 5,
+        "name_ru": "Оценка по шкале",
+        "name_en": "Оценка по шкале",
+        "type": "decimal",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 70,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 6,
+        "name_ru": "Макродефекты",
+        "name_en": "Макродефекты",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 71,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 6,
+        "name_ru": "Геометрия зон",
+        "name_en": "Геометрия зон",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 72,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 6,
+        "name_ru": "Неоднородность",
+        "name_en": "Неоднородность",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 73,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 6,
+        "name_ru": "Характер излома",
+        "name_en": "Характер излома",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 74,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 7,
+        "name_ru": "Предел текучести, МПа",
+        "name_en": "Предел текучести, МПа",
+        "type": "decimal",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 75,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 7,
+        "name_ru": "Временное сопротивление, МПа",
+        "name_en": "Временное сопротивление, МПа",
+        "type": "decimal",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 76,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 7,
+        "name_ru": "Относительное удлинение, %",
+        "name_en": "Относительное удлинение, %",
+        "type": "decimal",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 77,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 8,
+        "name_ru": "Температура, °C",
+        "name_en": "Температура, °C",
+        "type": "decimal",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 78,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 8,
+        "name_ru": "Работа удара, Дж",
+        "name_en": "Работа удара, Дж",
+        "type": "decimal",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 79,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 8,
+        "name_ru": "Тип надреза",
+        "name_en": "Тип надреза",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 80,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 9,
+        "name_ru": "CTOD, мм",
+        "name_en": "CTOD, мм",
+        "type": "decimal",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 81,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 9,
+        "name_ru": "Температура, °C",
+        "name_en": "Температура, °C",
+        "type": "decimal",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 82,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 10,
+        "name_ru": "Метод и шкала",
+        "name_en": "Метод и шкала",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 83,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 10,
+        "name_ru": "Значение",
+        "name_en": "Значение",
+        "type": "decimal",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 84,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 11,
+        "name_ru": "Элемент",
+        "name_en": "Элемент",
+        "type": "dropdown",
+        "dropdown_choices": [
+          "C · Углерод",
+          "Mn · Марганец",
+          "Si · Кремний",
+          "S · Сера",
+          "P · Фосфор",
+          "Cr · Хром",
+          "Ni · Никель",
+          "Mo · Молибден",
+          "Fe · Железо"
+        ],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 85,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 11,
+        "name_ru": "Массовая доля, %",
+        "name_en": "Массовая доля, %",
+        "type": "decimal",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 86,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 11,
+        "name_ru": "Метод анализа",
+        "name_en": "Метод анализа",
+        "type": "dropdown",
+        "dropdown_choices": [
+          "Оптико-эмиссионный",
+          "Рентгенофлуоресцентный"
+        ],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 90,
+        "group": 11,
+        "parent_node": 11,
+        "structure_element": 0,
+        "name_en": "Identifier",
+        "name_ru": "ID",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 91,
+        "group": 11,
+        "parent_node": 11,
+        "structure_element": 0,
+        "name_en": "ID партия труб",
+        "name_ru": "ID партия труб",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": 5,
+        "demo_directory_id": null
+      },
+      {
+        "id": 92,
+        "group": 11,
+        "parent_node": 11,
+        "structure_element": 0,
+        "name_en": "ID заготовка или слиток",
+        "name_ru": "ID заготовка или слиток",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": 4,
+        "demo_directory_id": null
+      },
+      {
+        "id": 94,
+        "group": 3,
+        "parent_node": 3,
+        "structure_element": 0,
+        "name_en": "Предприятие плавки",
+        "name_ru": "Предприятие плавки",
+        "type": "dropdown",
+        "dropdown_choices": ["ВТЗ", "ТАГМЕТ", "ОМЗ", "СТЗ", "СинТЗ", "ЧТПЗ", "ПНТЗ"],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 95,
+        "group": 6,
+        "parent_node": 6,
+        "structure_element": 0,
+        "name_en": "ID завод-заказчик",
+        "name_ru": "ID завод-заказчик",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": 1,
+        "demo_directory_id": null
+      },
+      {
+        "id": 96,
+        "group": 6,
+        "parent_node": 6,
+        "structure_element": 0,
+        "name_en": "ID плавка",
+        "name_ru": "ID плавка",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": 3,
+        "demo_directory_id": null
+      },
+      {
+        "id": 97,
+        "group": 6,
+        "parent_node": 6,
+        "structure_element": 0,
+        "name_en": "Тип объекта",
+        "name_ru": "Тип объекта",
+        "type": "dropdown",
+        "dropdown_choices": [
+          "Труба",
+          "НЛЗ",
+          "Поковка",
+          "Слиток",
+          "Рельс",
+          "Колесо",
+          "Лист",
+          "Металлопрофиль",
+          "Другое"
+        ],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 98,
+        "group": 6,
+        "parent_node": 6,
+        "structure_element": 0,
+        "name_en": "Марка стали",
+        "name_ru": "Марка стали",
+        "type": "dropdown",
+        "dropdown_choices": [
+          "09Г2С",
+          "20",
+          "17Г1С",
+          "Ст3сп",
+          "Другой"
+        ],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 99,
+        "group": 6,
+        "parent_node": 6,
+        "structure_element": 0,
+        "name_en": "Плавки по связям",
+        "name_ru": "Плавки по связям",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 100,
+        "group": 6,
+        "parent_node": 6,
+        "structure_element": 0,
+        "name_en": "Партия труб по связи",
+        "name_ru": "Партия труб по связи",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 101,
+        "group": 6,
+        "parent_node": 6,
+        "structure_element": 0,
+        "name_en": "№ партии термообработки",
+        "name_ru": "№ партии термообработки",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 102,
+        "group": 6,
+        "parent_node": 6,
+        "structure_element": 0,
+        "name_en": "№ трубы",
+        "name_ru": "№ трубы",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 103,
+        "group": 6,
+        "parent_node": 6,
+        "structure_element": 0,
+        "name_en": "№ пакета",
+        "name_ru": "№ пакета",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 104,
+        "group": 6,
+        "parent_node": 6,
+        "structure_element": 0,
+        "name_en": "Нормативный документ",
+        "name_ru": "Нормативный документ",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 105,
+        "group": 6,
+        "parent_node": 6,
+        "structure_element": 0,
+        "name_en": "Заявленная группа прочности",
+        "name_ru": "Заявленная группа прочности",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 106,
+        "group": 7,
+        "parent_node": 7,
+        "structure_element": 0,
+        "name_en": "ID исходной пробы",
+        "name_ru": "ID исходной пробы",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": 7,
+        "demo_directory_id": null
+      },
+      {
+        "id": 107,
+        "group": 7,
+        "parent_node": 7,
+        "structure_element": 0,
+        "name_en": "Вид пробы",
+        "name_ru": "Вид пробы",
+        "type": "dropdown",
+        "dropdown_choices": [
+          "Первичная",
+          "Подготовленная"
+        ],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 108,
+        "group": 7,
+        "parent_node": 7,
+        "structure_element": 0,
+        "name_en": "Поставщик стали",
+        "name_ru": "Поставщик стали",
+        "type": "dropdown",
+        "dropdown_choices": [
+          "ММК",
+          "ВТЗ",
+          "ТАГМЕТ",
+          "Другое предприятие"
+        ],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 109,
+        "group": 7,
+        "parent_node": 7,
+        "structure_element": 0,
+        "name_en": "Сведения о происхождении",
+        "name_ru": "Сведения о происхождении",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 110,
+        "group": 7,
+        "parent_node": 7,
+        "structure_element": 0,
+        "name_en": "Пробоподготовка",
+        "name_ru": "Пробоподготовка",
+        "type": "dropdown",
+        "dropdown_choices": [
+          "МиП",
+          "ФХМА"
+        ],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 111,
+        "group": 3,
+        "parent_node": 3,
+        "structure_element": 1,
+        "name_en": "Время отбора",
+        "name_ru": "Время отбора",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 112,
+        "group": 3,
+        "parent_node": 3,
+        "structure_element": 12,
+        "name_en": "Identifier",
+        "name_ru": "ID",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 113,
+        "group": 3,
+        "parent_node": 3,
+        "structure_element": 12,
+        "name_en": "ID отбора",
+        "name_ru": "ID отбора",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": 3,
+        "demo_directory_id": null
+      },
+      {
+        "id": 114,
+        "group": 3,
+        "parent_node": 3,
+        "structure_element": 12,
+        "name_en": "Элемент",
+        "name_ru": "Элемент",
+        "type": "dropdown",
+        "dropdown_choices": [
+          "C · Углерод",
+          "Mn · Марганец",
+          "Si · Кремний",
+          "S · Сера",
+          "P · Фосфор",
+          "Cr · Хром",
+          "Ni · Никель",
+          "Mo · Молибден",
+          "Fe · Железо"
+        ],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 115,
+        "group": 3,
+        "parent_node": 3,
+        "structure_element": 12,
+        "name_en": "Массовая доля, %",
+        "name_ru": "Массовая доля, %",
+        "type": "decimal",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 116,
+        "group": 8,
+        "parent_node": 8,
+        "structure_element": 2,
+        "name_en": "Steel source ID",
+        "name_ru": "ID проба",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": 7,
+        "demo_directory_id": null
+      },
+      {
+        "id": 117,
+        "group": 8,
+        "parent_node": 8,
+        "structure_element": 2,
+        "name_en": "Тип протокола",
+        "name_ru": "Тип протокола",
+        "type": "dropdown",
+        "dropdown_choices": [
+          "Аккредитованный",
+          "Неаккредитованный"
+        ],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 118,
+        "group": 8,
+        "parent_node": 8,
+        "structure_element": 3,
+        "name_en": "Steel source ID",
+        "name_ru": "ID проба",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": 7,
+        "demo_directory_id": null
+      },
+      {
+        "id": 119,
+        "group": 8,
+        "parent_node": 8,
+        "structure_element": 3,
+        "name_en": "Тип протокола",
+        "name_ru": "Тип протокола",
+        "type": "dropdown",
+        "dropdown_choices": [
+          "Аккредитованный",
+          "Неаккредитованный"
+        ],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 120,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 13,
+        "name_en": "Identifier",
+        "name_ru": "ID",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 121,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 14,
+        "name_en": "Identifier",
+        "name_ru": "ID",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 122,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 4,
+        "name_en": "Steel source ID",
+        "name_ru": "ID проба",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": 7,
+        "demo_directory_id": null
+      },
+      {
+        "id": 123,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 5,
+        "name_en": "Steel source ID",
+        "name_ru": "ID проба",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": 7,
+        "demo_directory_id": null
+      },
+      {
+        "id": 124,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 6,
+        "name_en": "Steel source ID",
+        "name_ru": "ID проба",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": 7,
+        "demo_directory_id": null
+      },
+      {
+        "id": 125,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 6,
+        "name_en": "Доля вязкой составляющей, %",
+        "name_ru": "Доля вязкой составляющей, %",
+        "type": "decimal",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 126,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 7,
+        "name_en": "Steel source ID",
+        "name_ru": "ID проба",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": 7,
+        "demo_directory_id": null
+      },
+      {
+        "id": 127,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 8,
+        "name_en": "Steel source ID",
+        "name_ru": "ID проба",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": 7,
+        "demo_directory_id": null
+      },
+      {
+        "id": 128,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 8,
+        "name_en": "Доля вязкой составляющей, %",
+        "name_ru": "Доля вязкой составляющей, %",
+        "type": "decimal",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 129,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 9,
+        "name_en": "Steel source ID",
+        "name_ru": "ID проба",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": 7,
+        "demo_directory_id": null
+      },
+      {
+        "id": 130,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 10,
+        "name_en": "Steel source ID",
+        "name_ru": "ID проба",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": 7,
+        "demo_directory_id": null
+      },
+      {
+        "id": 131,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 11,
+        "name_en": "Steel source ID",
+        "name_ru": "ID проба",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": 7,
+        "demo_directory_id": null
+      },
+      {
+        "id": 132,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 13,
+        "name_en": "Steel source ID",
+        "name_ru": "ID проба",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": 7,
+        "demo_directory_id": null
+      },
+      {
+        "id": 133,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 13,
+        "name_en": "Микроструктура",
+        "name_ru": "Микроструктура",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 134,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 13,
+        "name_en": "Увеличение, ×",
+        "name_ru": "Увеличение, ×",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 135,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 14,
+        "name_en": "Steel source ID",
+        "name_ru": "ID проба",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": 7,
+        "demo_directory_id": null
+      },
+      {
+        "id": 136,
+        "group": 9,
+        "parent_node": 9,
+        "structure_element": 14,
+        "name_en": "Номер протокола",
+        "name_ru": "Номер протокола",
+        "type": "string",
+        "dropdown_choices": [],
+        "demo_relation_target_id": null,
+        "demo_directory_id": null
+      },
+      {
+        "id": 137,
+        "group": 3,
+        "parent_node": 3,
+        "structure_element": 1,
+        "name_en": "ID плавка",
+        "name_ru": "ID плавка",
+        "type": "integer",
+        "dropdown_choices": [],
+        "demo_relation_target_id": 3,
+        "demo_directory_id": null
+      },
+      {
+        "id": 138, "group": 9, "parent_node": 9, "structure_element": 13,
+        "name_ru": "Фото SEM", "name_en": "Фото SEM", "type": "file", "dropdown_choices": [], "demo_relation_target_id": null, "demo_directory_id": null
+      },
+      {
+        "id": 139, "group": 9, "parent_node": 9, "structure_element": 13,
+        "name_ru": "Характер излома", "name_en": "Характер излома", "type": "dropdown", "dropdown_choices": ["Хрупкий", "Вязкий", "Интеркристаллитный", "Транскристаллитный"], "demo_relation_target_id": null, "demo_directory_id": null
+      },
+      {
+        "id": 140, "group": 9, "parent_node": 9, "structure_element": 13,
+        "name_ru": "Область анализа ЭДС", "name_en": "Область анализа ЭДС", "type": "dropdown", "dropdown_choices": ["Матрица", "Неметаллические включения", "Покрытие"], "demo_relation_target_id": null, "demo_directory_id": null
+      },
+      {
+        "id": 141, "group": 9, "parent_node": 9, "structure_element": 13,
+        "name_ru": "Химический состав по ЭДС", "name_en": "Химический состав по ЭДС", "type": "string", "dropdown_choices": [], "demo_relation_target_id": null, "demo_directory_id": null
+      },
+      {
+        "id": 142, "group": 9, "parent_node": 9, "structure_element": 13,
+        "name_ru": "Карта EBSD", "name_en": "Карта EBSD", "type": "file", "dropdown_choices": [], "demo_relation_target_id": null, "demo_directory_id": null
+      },
+      {
+        "id": 143, "group": 9, "parent_node": 9, "structure_element": 13,
+        "name_ru": "Тип карты EBSD", "name_en": "Тип карты EBSD", "type": "dropdown", "dropdown_choices": ["Обратно-полюсная фигура", "Размер зерна", "Границы зерен"], "demo_relation_target_id": null, "demo_directory_id": null
+      },
+      {
+        "id": 144, "group": 9, "parent_node": 9, "structure_element": 13,
+        "name_ru": "Размер зерна, мкм", "name_en": "Размер зерна, мкм", "type": "decimal", "dropdown_choices": [], "demo_relation_target_id": null, "demo_directory_id": null
+      },
+      {
+        "id": 145, "group": 9, "parent_node": 9, "structure_element": 13,
+        "name_ru": "Доля малоугловых границ, %", "name_en": "Доля малоугловых границ, %", "type": "decimal", "dropdown_choices": [], "demo_relation_target_id": null, "demo_directory_id": null
+      },
+      {
+        "id": 146, "group": 9, "parent_node": 9, "structure_element": 15,
+        "name_ru": "ID проба", "name_en": "Steel source ID", "type": "integer", "dropdown_choices": [], "demo_relation_target_id": 7, "demo_directory_id": null
+      },
+      {
+        "id": 147, "group": 9, "parent_node": 9, "structure_element": 15,
+        "name_ru": "Микроструктура", "name_en": "Микроструктура", "type": "string", "dropdown_choices": [], "demo_relation_target_id": null, "demo_directory_id": null
+      },
+      {
+        "id": 148, "group": 9, "parent_node": 9, "structure_element": 15,
+        "name_ru": "Увеличение, ×", "name_en": "Увеличение, ×", "type": "integer", "dropdown_choices": [], "demo_relation_target_id": null, "demo_directory_id": null
+      },
+      {
+        "id": 149, "group": 9, "parent_node": 9, "structure_element": 15,
+        "name_ru": "Фото TEM", "name_en": "Фото TEM", "type": "file", "dropdown_choices": [], "demo_relation_target_id": null, "demo_directory_id": null
+      },
+      {
+        "id": 150, "group": 9, "parent_node": 9, "structure_element": 15,
+        "name_ru": "Электронограмма", "name_en": "Электронограмма", "type": "file", "dropdown_choices": [], "demo_relation_target_id": null, "demo_directory_id": null
+      },
+      {
+        "id": 151, "group": 9, "parent_node": 9, "structure_element": 15,
+        "name_ru": "Длина камеры, мм", "name_en": "Длина камеры, мм", "type": "decimal", "dropdown_choices": [], "demo_relation_target_id": null, "demo_directory_id": null
+      },
+      {
+        "id": 152, "group": 9, "parent_node": 9, "structure_element": 15,
+        "name_ru": "Обозначение рефлекса", "name_en": "Обозначение рефлекса", "type": "string", "dropdown_choices": [], "demo_relation_target_id": null, "demo_directory_id": null
+      },
+      {
+        "id": 153, "group": 9, "parent_node": 9, "structure_element": 15,
+        "name_ru": "Семейство плоскостей", "name_en": "Семейство плоскостей", "type": "string", "dropdown_choices": [], "demo_relation_target_id": null, "demo_directory_id": null
+      },
+      {
+        "id": 154, "group": 9, "parent_node": 9, "structure_element": 15,
+        "name_ru": "Фаза", "name_en": "Фаза", "type": "string", "dropdown_choices": [], "demo_relation_target_id": null, "demo_directory_id": null
+      },
+      {
+        "id": 155, "group": 9, "parent_node": 9, "structure_element": 15,
+        "name_ru": "Химический состав фазы по ЭДС", "name_en": "Химический состав фазы по ЭДС", "type": "string", "dropdown_choices": [], "demo_relation_target_id": null, "demo_directory_id": null
+      }
+    ],
+    "directories": []
+  },
+  "excluded": [
+    "constructor records and report results"
+  ]
+}
