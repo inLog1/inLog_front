@@ -82,7 +82,7 @@ const ReportTree = ({
         } else {
             setIsDisabledCreateReport(false)
         }
-    }, [selectedNodes, selectedTabs, selectedColumns])
+    }, [selectedNodes, selectedTabs, selectedColumns, createReport])
 
     const { nodesMap, rootIds } = useMemo(() => {
         const map = new Map<number, AdminPanelNode>()
@@ -229,7 +229,7 @@ const ReportTree = ({
             columns: selectedColumns
         }
         createReport?.(reportData)
-    }, [selectedNodes, selectedTabs, selectedColumns])
+    }, [selectedNodes, selectedTabs, selectedColumns, createReport])
 
     const allNodesCount = currentNodes.length
     const hasFolders = useMemo(() => {

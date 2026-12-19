@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useDispatch } from 'react-redux'
 import type { AppDispatch } from '../../../../app/store/store'
 import { adminApi, useGetAdminPanelNodesQuery, useGetAdminPanelGroupsQuery } from '../../../../entities/admin/model/adminSlice'
@@ -18,7 +18,7 @@ export function ConstructorSampleOrigin({ organizationId, disabled, drafts, onDr
   const nodesQuery = useGetAdminPanelNodesQuery({ organizationId })
   const fieldsQuery = useGetAdminPanelGroupsQuery({ organizationId })
   const [storedRecords, setRecords] = useState<Record<number, RecordOption[]>>({})
-  const [loading, setLoading] = useState(false)
+  const [loadedKey, setLoadedKey] = useState('')
   const [directoryOptions, setDirectoryOptions] = useState<Record<string, Array<{ id: string; label: string }>>>({})
   const [directoryLabels, setDirectoryLabels] = useState<Record<string, string>>({})
   const [error, setError] = useState(false)
@@ -37,7 +37,9 @@ export function ConstructorSampleOrigin({ organizationId, disabled, drafts, onDr
     const row = { id: draft.id, tabId: null, label: 'Новая · ' + (title ? draft.values[String(title.id)] : nodes.find(node => node.id === draft.nodeId)?.name_ru ?? ''), values: draft.values }
     records[draft.nodeId] = [...(records[draft.nodeId] ?? []), row]
   }
-  const currentNode = nodeId || String(nodes.find(node => /^проба$/i.test(node.name_ru))?.id ?? '')
+  const loadKey = organizationId + ':' + retry + ':' + nodes.map(node => node.id).join(',')
+  const loading = loadedKey !== loadKey
+  const currentNode = nodeId || String(nodes.find(node => node.template_key ? node.template_key === 'steel-node-7' : /^проба$/i.test(node.name_ru))?.id ?? '')
 
   useEffect(() => {
     if (!fieldsQuery.data) return
@@ -63,17 +65,15 @@ export function ConstructorSampleOrigin({ organizationId, disabled, drafts, onDr
   useEffect(() => {
     if (!nodesQuery.data) return
     let active = true
-    setLoading(true)
-    setError(false)
     const requests = nodesQuery.data.map(node => dispatch(adminApi.endpoints.listConstructorRecordOptions.initiate({ organizationId, nodeId: node.id }, { forceRefetch: true })))
     void Promise.all(requests.map(async (request, index) => [nodesQuery.data![index].id, await request.unwrap()] as const))
-      .then(entries => { if (active) setRecords(Object.fromEntries(entries)) })
+      .then(entries => { if (active) {setRecords(Object.fromEntries(entries));setError(false)} })
       .catch(() => { if (active) setError(true) })
-      .finally(() => { if (active) setLoading(false) })
+      .finally(() => { if (active) setLoadedKey(loadKey) })
     return () => { active = false; requests.forEach(request => request.unsubscribe()) }
-  }, [dispatch, nodesQuery.data, organizationId, retry])
+  }, [dispatch, nodesQuery.data, organizationId, loadKey])
 
-  const linked = useMemo(() => {
+  const linked = (() => {
     const result = new Map<number, RecordOption>()
     const root = records[Number(currentNode)]?.find(row => row.id === Number(recordId))
     if (!root) return result
@@ -91,10 +91,10 @@ export function ConstructorSampleOrigin({ organizationId, disabled, drafts, onDr
     }
     visit(Number(currentNode), root)
     return result
-  }, [currentNode, fields, recordId, records])
+  })()
 
-  const sampleNode = nodes.find(node => /^проба$/i.test(node.name_ru))
-  const productNode = nodes.find(node => node.name_ru.toLowerCase() === 'изделие / заготовка')
+  const sampleNode = nodes.find(node => node.template_key ? node.template_key === 'steel-node-7' : /^проба$/i.test(node.name_ru))
+  const productNode = nodes.find(node => node.template_key ? node.template_key === 'steel-node-6' : node.name_ru.toLowerCase() === 'изделие / заготовка')
   const creatingSample = Number(currentNode) === productNode?.id
   const typeField = fields.find(field => field.group === sampleNode?.id && !field.structure_element && field.name_ru === 'Тип пробы')
   const modeField = fields.find(field => field.group === sampleNode?.id && !field.structure_element && field.name_ru === 'Вид пробы')

@@ -6,7 +6,8 @@ import { useGetRequestsQuery } from '../../../../entities/request'
 import { labStageLabel, type LabRequest } from '../../../../entities/request/model/lab-request'
 import { Button } from '../../../../shared/ui/button'
 import { Input } from '../../../../shared/ui/input'
-import { LabRequestSettings, labColumnNames } from './LabRequestSettings'
+import { LabRequestSettings } from './LabRequestSettings'
+import { labColumnNames } from '../model/lab-column-names'
 import { LabRequestForm } from './LabRequestForm'
 import { Card } from '../../../../shared/ui/card'
 import { Badge } from '../../../../shared/ui/badge'
@@ -25,12 +26,13 @@ export function LabRequestsPage({organizationId}: {organizationId: number}) {
   const [sort, setSort] = useState({ key: 'updatedAt', descending: true })
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(15)
+  const refetch = query.refetch
   useEffect(() => {
-    const refresh = () => { void query.refetch() }
+    const refresh = () => { void refetch() }
     window.addEventListener('demo-constructor-records-changed', refresh)
     window.addEventListener('focus', refresh)
     return () => { window.removeEventListener('demo-constructor-records-changed', refresh); window.removeEventListener('focus', refresh) }
-  }, [query.refetch])
+  }, [refetch])
   const data = query.currentData
   const changePage = (row?: LabRequest | 'new') => { const next = new URLSearchParams(params); if (row) next.set('labRequest', row === 'new' ? 'new' : row.id); else next.delete('labRequest'); setOpened(row && row !== 'new' ? row : null); setParams(next) }
   if (!data) return <div className="space-y-3 p-6">{query.isError ? <><p role="alert">Не удалось загрузить заявки лаборатория. Проверьте доступ к пробам и конструктору БД.</p><Button variant="outline" onClick={() => void query.refetch()}>Повторить</Button></> : <p role="status">Загрузка заявок…</p>}</div>

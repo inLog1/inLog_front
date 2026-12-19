@@ -6,7 +6,6 @@ import { Input } from '../../../../shared/ui/input'
 import { SampleFieldSourceForm } from './SampleFieldSourceForm'
 import { RegistryColumnSettings } from './RegistryColumnSettings'
 import { useGetSampleRegistryConfigQuery, useSaveSampleRegistryConfigMutation } from '../../../../entities/sample/model/sampleApi'
-import { defaultSampleRegistryConfig } from '../model/registry-config'
 import { toast } from 'sonner'
 import { ConstructorEntrySettings } from './ConstructorEntrySettings'
 import { SampleSchemaSettings } from './SampleSchemaSettings'
@@ -18,19 +17,23 @@ import {
 
 type Props = { organizationId: number; open: boolean; onOpenChange: (open: boolean) => void; initialSection?: 'fields' | 'view' | 'registration' }
 
-export function SampleRegistrySettings({ organizationId, open, onOpenChange, initialSection = 'fields' }: Props) {
-  const query = useGetSampleRegistryConfigQuery(organizationId, {skip: !open})
+export function SampleRegistrySettings(props: Props) {
+  const query = useGetSampleRegistryConfigQuery(props.organizationId, {skip: !props.open, refetchOnMountOrArgChange: true})
+  if (!props.open) return null
+  if (!query.currentData) return <Dialog open={props.open} onOpenChange={props.onOpenChange}><DialogContent><DialogHeader><DialogTitle>Настройка реестра проб</DialogTitle><DialogDescription>{query.isError ? 'Не удалось загрузить настройки' : 'Загрузка настроек…'}</DialogDescription></DialogHeader>{query.isError && <Button onClick={() => void query.refetch()}>Повторить</Button>}</DialogContent></Dialog>
+  // Mount an independent draft on opening; refetches must not overwrite unsaved edits.
+  return <SampleRegistrySettingsEditor key={props.organizationId} {...props} initialConfig={query.currentData}/>
+}
+
+function SampleRegistrySettingsEditor({ organizationId, open, onOpenChange, initialSection = 'fields', initialConfig }: Props & {initialConfig: SampleRegistryConfig}) {
   const [save, saving] = useSaveSampleRegistryConfigMutation()
-  const [config, setConfig] = useState<SampleRegistryConfig>(defaultSampleRegistryConfig)
-  const [section, setSection] = useState<'fields' | 'view' | 'registration'>('fields')
+  const [config, setConfig] = useState<SampleRegistryConfig>(initialConfig)
+  const [section, setSection] = useState<'fields' | 'view' | 'registration'>(initialSection)
   const [newGroup, setNewGroup] = useState('')
   const [editing, setEditing] = useState<SampleRegistryField | undefined>()
   const [fieldFormOpen, setFieldFormOpen] = useState(false)
   const fieldForm = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    if (open) { setConfig(query.currentData ?? defaultSampleRegistryConfig()); setSection(initialSection); setEditing(undefined); setFieldFormOpen(false) }
-  }, [initialSection, open, organizationId, query.currentData])
   useEffect(() => {
     if (fieldFormOpen) fieldForm.current?.scrollIntoView({ block: 'nearest' })
   }, [fieldFormOpen, editing])
@@ -66,7 +69,7 @@ export function SampleRegistrySettings({ organizationId, open, onOpenChange, ini
           </> : <RegistryColumnSettings config={config} onChange={update} />}
         </div>
       </div>
-      <div className="flex justify-end gap-2 border-t p-4"><Button variant="outline" onClick={() => onOpenChange(false)}>Отмена</Button><Button disabled={!query.currentData || saving.isLoading || fieldFormOpen} onClick={() => void persist()}>Сохранить</Button></div>
+      <div className="flex justify-end gap-2 border-t p-4"><Button variant="outline" onClick={() => onOpenChange(false)}>Отмена</Button><Button disabled={saving.isLoading || fieldFormOpen} onClick={() => void persist()}>Сохранить</Button></div>
     </DialogContent>
   </Dialog>
 }

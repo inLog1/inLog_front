@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useSelector } from 'react-redux'
 import { useGetAdminPanelNodesQuery, useGetAdminPanelGroupsQuery } from '../../../../entities/admin/model/adminSlice'
 import type { AdminPanelGroup, AdminPanelNode, AdminPanelNodeTab } from '../../../../entities/admin/model/types'
@@ -19,16 +19,16 @@ export function ConstructorEntrySettings({ organizationId, config, onChange }: {
   const nodes = nodesQuery.data ?? []
   const fields = fieldsQuery.data ?? []
   const tree = useConstructorTreeState(subjectId, organizationId, nodes)
-  const selection = useMemo<Selection>(() => {
+  const selection = ((): Selection => {
     const saved = config.constructorRegistration?.selection
     const ids = saved?.fieldIds ?? config.fields.flatMap(field => field.constructorFieldId ? [field.constructorFieldId] : [])
     const columns = fields.filter(field => ids.includes(field.id))
     const nodeIds = saved?.nodeIds ?? [...new Set(columns.map(field => field.group))]
     const tabIds = saved?.tabIds ?? columns.flatMap(field => field.structure_element ? [field.structure_element] : [])
     return { nodes: nodes.filter(node => nodeIds.includes(node.id)), columns, tabs: nodes.flatMap(node => (node.pre_made_structure_elements ?? []).filter(tab => tab.id != null && tabIds.includes(tab.id)).map(tab => ({ ...tab, parent_node: node.id }))) }
-  }, [config.constructorRegistration, config.fields, nodesQuery.data, fieldsQuery.data])
+  })()
   function apply(selected: Selection) {
-    if (!selected.nodes.some(node => node.name_ru === 'Проба')) { setError('Для регистрации выберите узел «Проба» в связанной структуре.'); return }
+    if (!selected.nodes.some(node => node.template_key ? node.template_key === 'steel-node-7' : node.name_ru === 'Проба')) { setError('Для регистрации выберите узел «Проба» в связанной структуре.'); return }
     setError('')
     const next = constructorEntryConfig(config, nodes, fields, selected.columns.map(field => field.id))
     onChange({ ...next, constructorRegistration: { ...next.constructorRegistration!, selection: { nodeIds: selected.nodes.map(node => node.id), tabIds: selected.tabs.flatMap(tab => tab.id != null ? [tab.id] : []), fieldIds: selected.columns.map(field => field.id) } } })

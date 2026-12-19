@@ -10,7 +10,7 @@ import { labError, researchChoices, type LabSelection, type LabSettings, type La
 import { LabStageDecisions } from './LabStageDecisions'
 import { LabSamplePickerSettings } from './LabSamplePickerSettings'
 
-export const labColumnNames: Record<string, string> = { number: 'Номер', title: 'Название заявки', stage: 'Этап', customer: 'Заказчик', due: 'Срок', objects: 'Объекты', samples: 'Пробы', updatedAt: 'Изменена' }
+import { labColumnNames } from '../model/lab-column-names'
 
 export function LabRequestSettings({ data, onClose }: { data: LabWorkspace; onClose: () => void }) {
   const [draft, setDraft] = useState<LabSettings>(() => structuredClone(data.settings))

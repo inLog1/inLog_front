@@ -1,0 +1,1 @@
+export const labColumnNames: Record<string, string> = { number: 'Номер', title: 'Название заявки', stage: 'Этап', customer: 'Заказчик', due: 'Срок', objects: 'Объекты', samples: 'Пробы', updatedAt: 'Изменена' }
