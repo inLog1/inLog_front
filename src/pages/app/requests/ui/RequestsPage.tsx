@@ -1,3 +1,4 @@
+import { useLabAvailabilityQuery } from '../../../../entities/request/model/lab-request-api'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSelector } from 'react-redux'
@@ -52,6 +53,8 @@ import {
 } from '../model/list-filters'
 import { RequestStatusBadge } from './RequestStatusBadge'
 import { RequestsBoundary } from './RequestsBoundary'
+import { LabRequestsPage } from './LabRequestsPage'
+import { getApiMode } from '../../../../shared/config/runtime'
 
 type StatusFilter = RequestListFilterState['status']
 type PriorityFilter = RequestListFilterState['priority']
@@ -68,6 +71,7 @@ export function RequestsPage() {
 
 function RequestsScreen() {
   const section = useWorkspaceSection('organization', { resource: 'requests', action: 'read' })
+  const availability = useLabAvailabilityQuery(section.kind === 'ready' ? section.organizationId : 0, {skip: section.kind !== 'ready' || getApiMode() !== 'mock', refetchOnMountOrArgChange: true})
   if (section.kind !== 'ready') {
     return (
       <WorkspaceStatus
@@ -77,6 +81,8 @@ function RequestsScreen() {
       />
     )
   }
+  if (getApiMode() === 'mock' && availability.isLoading) return <WorkspaceStatus status="loading" reason={null} />
+  if (availability.currentData?.enabled) return <LabRequestsPage key={section.organizationId} organizationId={section.organizationId} />
   return <RequestsDesk key={section.organizationId} organizationId={section.organizationId} />
 }
 

@@ -1,3 +1,4 @@
+import type { SampleRegistryConfig } from './registry-config'
 import { platformApi } from '../../../shared/api/platformApi'
 import type {
   AddSampleDocumentsInput,
@@ -12,6 +13,7 @@ import type {
   SampleHistoryResponse,
   SampleListResponse,
   SampleResponse,
+  UpdateSampleSchemaInput,
 } from './contracts'
 
 /**
@@ -21,6 +23,18 @@ import type {
  */
 
 type SampleTag = { type: 'Samples'; id: string }
+export type SampleFieldDocumentUpload = { fieldId: string; files: File[] }
+type SchemaUpload<T> = Omit<T, 'documentFields'> & { documentFields?: SampleFieldDocumentUpload[] }
+
+/** Multipart keeps actual bytes out of JSON while retaining the normal sample contract. */
+export function sampleSchemaWriteRequest(input: SchemaUpload<RegisterSampleInput> | SchemaUpload<UpdateSampleSchemaInput>) {
+  const { documentFields, ...payload } = input
+  if (!documentFields?.some(group => group.files.length)) return payload
+  const form = new FormData()
+  form.append('payload', JSON.stringify({ ...payload, documentFieldIds: documentFields.filter(group => group.files.length).map(group => group.fieldId) }))
+  for (const group of documentFields) for (const file of group.files) form.append(`field:${group.fieldId}`, file)
+  return form
+}
 
 function organizationTag(organizationId: number): SampleTag {
   return { type: 'Samples', id: `org-${organizationId}` }
@@ -53,6 +67,8 @@ export function sampleDocumentUploadRequest(input: Omit<AddSampleDocumentsInput,
 
 export const sampleApi = platformApi.injectEndpoints({
   endpoints: (build) => ({
+    getSampleRegistryConfig: build.query<SampleRegistryConfig, number>({ query: organizationId => `sample-registry/${organizationId}/`, providesTags: (_r, _e, id) => [organizationTag(id), 'Directories'] }),
+    saveSampleRegistryConfig: build.mutation<SampleRegistryConfig, { organizationId: number; config: SampleRegistryConfig }>({ query: ({organizationId, config}) => ({ url: `sample-registry/${organizationId}/`, method: 'PUT', body: config }), invalidatesTags: changedTags }),
     getSamples: build.query<SampleListResponse, { organizationId: number; includeDeleted?: boolean }>({
       query: ({ organizationId, includeDeleted }) => {
         const deleted = includeDeleted ? '&includeDeleted=1' : ''
@@ -79,8 +95,8 @@ export const sampleApi = platformApi.injectEndpoints({
       }),
       keepUnusedDataFor: 0,
     }),
-    createSample: build.mutation<SampleResponse, RegisterSampleInput>({
-      query: (body) => ({ url: 'samples/', method: 'POST', body }),
+    createSample: build.mutation<SampleResponse, SchemaUpload<RegisterSampleInput>>({
+      query: (input) => ({ url: 'samples/', method: 'POST', body: sampleSchemaWriteRequest(input) }),
       invalidatesTags: changedTags,
     }),
     createSubsample: build.mutation<SampleResponse, RegisterSubsampleInput>({
@@ -93,6 +109,10 @@ export const sampleApi = platformApi.injectEndpoints({
     }),
     updateSampleStatus: build.mutation<SampleResponse, ChangeSampleStatusInput>({
       query: ({ sampleId, ...body }) => ({ url: `samples/${sampleId}/status/`, method: 'PATCH', body: { ...body, sampleId } }),
+      invalidatesTags: changedTags,
+    }),
+    updateSampleSchema: build.mutation<SampleResponse, SchemaUpload<UpdateSampleSchemaInput>>({
+      query: (input) => ({ url: `samples/${input.sampleId}/schema/`, method: 'PATCH', body: sampleSchemaWriteRequest(input) }),
       invalidatesTags: changedTags,
     }),
     updateSampleInspection: build.mutation<SampleResponse, ChangeSampleInspectionInput>({
@@ -129,6 +149,8 @@ export const sampleApi = platformApi.injectEndpoints({
 })
 
 export const {
+  useGetSampleRegistryConfigQuery,
+  useSaveSampleRegistryConfigMutation,
   useGetSamplesQuery,
   useGetSampleQuery,
   useGetSampleHistoryQuery,
@@ -138,6 +160,7 @@ export const {
   useCreateSubsampleMutation,
   useCreateSampleBatchMutation,
   useUpdateSampleStatusMutation,
+  useUpdateSampleSchemaMutation,
   useUpdateSampleInspectionMutation,
   useUpdateSamplePlaceMutation,
   useAddSampleDocumentsMutation,

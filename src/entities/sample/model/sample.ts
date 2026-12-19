@@ -34,7 +34,7 @@ const NEGATIVE_INSPECTION: readonly SampleInspection[] = ['С ограничен
  * Checks a manual registration before a number is issued.
  * A subsample leaves origin empty: those fields are copied from the parent at save time.
  */
-export function inspectManualSample(input: ManualSampleInput): ManualSampleIssue[] {
+export function inspectManualSample(input: ManualSampleInput, requiredFields?: readonly string[]): ManualSampleIssue[] {
   const issues: ManualSampleIssue[] = []
   const planned = input.stage === 'Запланирован отбор'
   if (!input.parentId) {
@@ -51,7 +51,7 @@ export function inspectManualSample(input: ManualSampleInput): ManualSampleIssue
   if (input.inspection && NEGATIVE_INSPECTION.includes(input.inspection) && !input.inspectionNote?.trim()) {
     issues.push({ field: 'inspectionNote', code: 'note' })
   }
-  return issues
+  return requiredFields ? issues.filter(issue => issue.code !== 'required' || requiredFields.includes(issue.field)) : issues
 }
 
 export function isCurrentSampleStage(value: string): value is (typeof SAMPLE_STAGES)[number] {
@@ -69,10 +69,13 @@ export function findAvailableParent(records: readonly Sample[], parentId: string
   return parent
 }
 
-export function addSample(records: readonly Sample[], item: Sample): Sample[] {
+export function addSample(records: readonly Sample[], item: Sample, requiredFields?: readonly string[]): Sample[] {
   const planned = item.stage === 'Запланирован отбор'
   const hasType = Boolean(item.sampleType) || Boolean(item.material.trim())
-  if (!item.code.trim() || !hasType || !item.field.trim() || !item.well.trim() || (!planned && (!item.receivedAt || !item.location.trim()))) {
+  const missing = requiredFields
+    ? requiredFields.some(key => !String(item[key as keyof Sample] ?? '').trim())
+    : !hasType || !item.field.trim() || !item.well.trim() || (!planned && (!item.receivedAt || !item.location.trim()))
+  if (!item.code.trim() || missing) {
     throw new Error('required')
   }
   if (item.subsampleInterval?.trim() && !item.parentId) throw new Error('subsample-interval')
@@ -91,6 +94,7 @@ export function registerSamples(
   counters: SampleCodeCounters,
   items: readonly Sample[],
   at: string,
+  requiredFields?: readonly string[],
 ): { records: Sample[]; counters: SampleCodeCounters } {
   const year = registrationYear(at)
   let last = rootSequenceFloor(records, counters, year)
@@ -115,7 +119,7 @@ export function registerSamples(
     next = addSample(next, {
       ...prepared,
       events: parent ? [...item.events, { at, actor, text: `Родительская проба: ${parent.code}` }] : item.events,
-    })
+    }, requiredFields)
     if (parent) {
       next = next.map((record) => record.id === parent.id
         ? { ...record, events: [...record.events, { at, actor, text: `Создана подпроба ${code}` }] }

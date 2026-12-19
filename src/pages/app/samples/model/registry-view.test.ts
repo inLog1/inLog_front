@@ -9,6 +9,16 @@ import {
 const blank = emptyRegistryFilters()
 
 describe('sample registry page', () => {
+  it('restores a later page and clamps it when fewer records remain', () => {
+    const records = Array.from({ length: 60 }, (_, index) => makeSample({ id: `p${index}`, code: `PRB-2026-${index + 1}` }))
+    const restored = registryPage(records, blank, 3, 25, new Set(), new Set())
+    expect(restored.page).toBe(3)
+    expect(restored.rows).toHaveLength(10)
+    const reduced = registryPage(records.slice(0, 30), blank, 3, 25, new Set(), new Set())
+    expect(reduced.page).toBe(2)
+    expect(reduced.rows).toHaveLength(5)
+  })
+
   it('keeps a matching subsample under its parent and does not count that parent as a match', () => {
     const parent = makeSample({
       id: 'parent',

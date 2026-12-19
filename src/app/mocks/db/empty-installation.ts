@@ -75,6 +75,9 @@ export function createEmptyInstallation(namespace: string): MockState {
     requestEvents: [],
     samples: [],
     sampleAttachments: [],
+    sampleRegistrySettings: {},
+    labRequestSettings: {},
+    labRequests: [],
     sampleCodeCounters: {},
     fault: null,
   }

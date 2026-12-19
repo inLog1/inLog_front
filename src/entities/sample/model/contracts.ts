@@ -5,6 +5,7 @@ import type { Sample, SampleEvent } from './types'
 export type SampleOrganizationKind = 'laboratory' | 'customer'
 
 export type SampleDocumentView = {
+  fieldId?: string
   id: string
   organizationId: number
   sampleIds: string[]
@@ -24,6 +25,7 @@ export type SampleListResponse = {
 }
 
 export type SampleResponse = {
+  constructorRecordIds?: Record<string, number>
   sample: Sample
 }
 
@@ -39,7 +41,15 @@ export type SampleBatchResponse = {
   samples: Sample[]
 }
 
+export type ConstructorDraftRecord = { id: number; nodeId: number; tabId?: number; values: Record<string, string> }
+
 export type RegisterSampleInput = {
+  customValues?: Record<string, string>
+  photo?: string
+  constructorOrigin?: { nodeId: number; recordId: number; values: Record<string, string>; draftRecords?: ConstructorDraftRecord[]; fromSchema?: boolean }
+  documentFields?: SampleFieldDocumentsInput[]
+  /** Demo form schema; omitted for legacy registration and imports. */
+  requiredFields?: string[]
   organizationId: number
   sampleType: string
   field: string
@@ -59,6 +69,19 @@ export type RegisterSampleInput = {
   document?: string
   conditions?: string
   externalCode?: string
+}
+
+export type UpdateSampleSchemaInput = {
+  customValues?: Record<string, string>
+  photo?: string
+  /** Legacy local photo, used only before the first persisted photo update. */
+  previousPhoto?: string
+  documentFields?: SampleFieldDocumentsInput[]
+  removeDocumentIds?: string[]
+  organizationId: number
+  sampleId: string
+  values: Record<string, string>
+  requiredFields: string[]
 }
 
 export type RegisterSubsampleInput = {
@@ -117,6 +140,8 @@ export type SampleFileInput = {
   mimeType: string
   bytes: Uint8Array
 }
+
+export type SampleFieldDocumentsInput = { fieldId: string; files: SampleFileInput[] }
 
 export type AddSampleDocumentsInput = {
   organizationId: number

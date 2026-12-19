@@ -1,3 +1,4 @@
+import { readRegistryConfig, saveRegistryConfig } from './registry-settings'
 import { http, HttpResponse, type HttpHandler } from 'msw'
 import type {
   ChangeSampleInspectionInput,
@@ -6,6 +7,7 @@ import type {
   RegisterSampleBatchInput,
   RegisterSampleInput,
   RegisterSubsampleInput,
+  SampleFieldDocumentsInput,
 } from '../../../entities/sample'
 import { bearer, commit, json, load, MOCK_PREFIX, positiveId, readJson, reply } from '../http'
 import {
@@ -24,6 +26,7 @@ import {
   registerSampleBatch,
   registerSubsample,
   unlinkSampleDocument,
+  updateSampleSchema,
 } from './service'
 
 function organizationQuery(request: Request): number | null {
@@ -54,6 +57,26 @@ function requiredString(body: Record<string, unknown>, key: string): string | nu
   return typeof body[key] === 'string' ? body[key] : null
 }
 
+async function readSchemaBody(request: Request): Promise<Record<string, unknown> | null> {
+  if (!request.headers.get('content-type')?.includes('multipart/form-data')) {
+    const body = bodyRecord(await readJson(request))
+    return body?.documentFields !== undefined ? null : body
+  }
+  try {
+    const form = await request.formData()
+    const payload = form.get('payload')
+    const body = typeof payload === 'string' ? bodyRecord(JSON.parse(payload)) : null
+    if (!body || !Array.isArray(body.documentFieldIds) || body.documentFieldIds.some(id => typeof id !== 'string' || !/^[\w:-]{1,200}$/.test(id)) || new Set(body.documentFieldIds).size !== body.documentFieldIds.length) return null
+    const documentFields: SampleFieldDocumentsInput[] = []
+    for (const fieldId of body.documentFieldIds as string[]) {
+      const files = form.getAll(`field:${fieldId}`)
+      if (!files.length || files.some(file => !(file instanceof File))) return null
+      documentFields.push({ fieldId, files: await Promise.all((files as File[]).map(async file => ({ filename: file.name, mimeType: file.type, bytes: new Uint8Array(await file.arrayBuffer()) }))) })
+    }
+    return { ...body, documentFields }
+  } catch { return null }
+}
+
 function readRegisterSample(body: Record<string, unknown>): RegisterSampleInput | null {
   const organizationId = organizationIdOf(body.organizationId)
   const sampleType = requiredString(body, 'sampleType')
@@ -62,10 +85,18 @@ function readRegisterSample(body: Record<string, unknown>): RegisterSampleInput 
   if (organizationId == null || sampleType == null || field == null || well == null) return null
   const optional = optionalFields(body, [
     'formation', 'interval', 'collectedAt', 'receivedAt', 'location', 'stage', 'inspection',
-    'inspectionNote', 'material', 'container', 'quantity', 'supplier', 'document', 'conditions', 'externalCode',
+    'inspectionNote', 'material', 'container', 'quantity', 'supplier', 'document', 'conditions', 'externalCode', 'photo',
   ])
   if (!optional) return null
-  return { organizationId, sampleType, field, well, ...optional }
+  if (body.requiredFields !== undefined && (!Array.isArray(body.requiredFields) || body.requiredFields.some(value => typeof value !== 'string'))) return null
+  if (body.constructorOrigin !== undefined) {
+    const origin = bodyRecord(body.constructorOrigin), values = bodyRecord(origin?.values)
+    if (!origin || !Number.isSafeInteger(origin.nodeId) || !Number.isSafeInteger(origin.recordId) || !values || Object.values(values).some(v => typeof v !== 'string')) return null
+    if (origin.draftRecords !== undefined && (!Array.isArray(origin.draftRecords) || origin.draftRecords.length > 50 || origin.draftRecords.some(draft => !draft || !Number.isSafeInteger(draft.id) || !Number.isSafeInteger(draft.nodeId) || !bodyRecord(draft.values) || Object.values(draft.values).some(v => typeof v !== 'string')))) return null
+  }
+  const customValues = bodyRecord(body.customValues)
+  if (body.customValues !== undefined && (!customValues || Object.values(customValues).some(v => typeof v !== 'string'))) return null
+  return { organizationId, sampleType, field, well, customValues: customValues as Record<string, string> | undefined, ...optional, ...(body.constructorOrigin ? { constructorOrigin: body.constructorOrigin as RegisterSampleInput['constructorOrigin'] } : {}), ...(Array.isArray(body.requiredFields) ? { requiredFields: body.requiredFields as string[] } : {}), ...(Array.isArray(body.documentFields) ? { documentFields: body.documentFields as SampleFieldDocumentsInput[] } : {}) }
 }
 
 function readRegisterSubsample(body: Record<string, unknown>): RegisterSubsampleInput | null {
@@ -131,6 +162,27 @@ function readBatch(body: Record<string, unknown>): RegisterSampleBatchInput | nu
 }
 
 export const sampleHandlers: HttpHandler[] = [
+  http.get(`${MOCK_PREFIX}/sample-registry/:organizationId/`, async ({ request, params }) => {
+    const state = await load(); if (state instanceof Response) return state
+    return reply(readRegistryConfig(state, bearer(request), Number(params.organizationId)))
+  }),
+  http.put(`${MOCK_PREFIX}/sample-registry/:organizationId/`, async ({request, params}) => {
+    const body = await readJson(request)
+    return commit(state => saveRegistryConfig(state, bearer(request), Number(params.organizationId), body))
+  }),
+  http.patch(`${MOCK_PREFIX}/samples/:sampleId/schema/`, async ({ request, params }) => {
+    const body = await readSchemaBody(request)
+    const sampleId = pathId(params.sampleId)
+    const organizationId = body ? organizationIdOf(body.organizationId) : null
+    const values = bodyRecord(body?.values)
+    if (!sampleId || organizationId == null || !values || Object.values(values).some(value => typeof value !== 'string') || !Array.isArray(body?.requiredFields) || body.requiredFields.some(value => typeof value !== 'string')) return json({ code: 'invalid_body' }, 400)
+    if (body.removeDocumentIds !== undefined && (!Array.isArray(body.removeDocumentIds) || body.removeDocumentIds.some(id => typeof id !== 'string'))) return json({ code: 'invalid_body' }, 400)
+    const customValues = bodyRecord(body.customValues)
+    if (body.customValues !== undefined && (!customValues || Object.values(customValues).some(v => typeof v !== 'string'))) return json({code: 'invalid_body'}, 400)
+    const photoFields = optionalFields(body, ['photo', 'previousPhoto'])
+    if (!photoFields) return json({ code: 'invalid_body' }, 400)
+    return commit(state => updateSampleSchema(state, bearer(request), { organizationId, sampleId, ...photoFields, customValues: customValues as Record<string,string> | undefined, values: values as Record<string, string>, requiredFields: body.requiredFields as string[], documentFields: body.documentFields as SampleFieldDocumentsInput[] | undefined, removeDocumentIds: body.removeDocumentIds as string[] | undefined }))
+  }),
   http.get(`${MOCK_PREFIX}/samples/`, async ({ request }) => {
     const ready = await load('samples/')
     if (ready instanceof Response) return ready
@@ -140,7 +192,7 @@ export const sampleHandlers: HttpHandler[] = [
     return reply(listSamples(ready, bearer(request), organizationId, { includeDeleted }))
   }),
   http.post(`${MOCK_PREFIX}/samples/`, async ({ request }) => {
-    const body = bodyRecord(await readJson(request))
+    const body = await readSchemaBody(request)
     const input = body && readRegisterSample(body)
     if (!input) return json({ code: 'invalid_body' }, 400)
     return commit((state) => registerSample(state, bearer(request), input))

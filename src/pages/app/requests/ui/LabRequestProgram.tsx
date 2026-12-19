@@ -1,0 +1,21 @@
+import { useState } from 'react'
+import { Plus, Pencil, Trash2 } from 'lucide-react'
+import { assignmentObjectIds, type LabAssignment, type LabObject, type LabSample, type LabWorkspace } from '../../../../entities/request/model/lab-request'
+import { Button } from '../../../../shared/ui/button'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../../../shared/ui/table'
+
+export function LabRequestProgram({ data, objects, lines, samplesByObject, label, writable, canAdd, onAdd, onEdit, onRemove }: {
+  data: LabWorkspace; objects: LabObject[]; lines: LabAssignment[]; samplesByObject: Map<number, LabSample[]>; label: (object: LabObject) => string; writable: boolean; canAdd: boolean
+  onAdd: () => void; onEdit: (line: LabAssignment) => void; onRemove: (lineId: string, objectId: number) => void
+}) {
+  const [filter, setFilter] = useState('all')
+  const rows = lines.flatMap(line => assignmentObjectIds(line, objects, data).map(objectId => ({ line, objectId, object: objects.find(object => object.recordId === objectId) }))).filter(row => filter === 'all' || String(row.objectId) === filter)
+  return <section className="min-w-0 rounded-xl border border-border bg-card p-4"><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Программа испытаний</h2>{writable && <Button size="sm" variant="outline" disabled={!canAdd} onClick={onAdd}><Plus className="mr-1 h-4 w-4" />Назначить исследование</Button>}</div><p className="mb-3 text-xs text-muted-foreground">Объект → назначенное испытание → его пробы. Одно испытание можно назначить нескольким объектам и выбрать пробы для каждого.</p>
+    {!!objects.length && <select className="mb-3 h-9 max-w-full rounded-md border border-input bg-background px-2 text-sm" aria-label="Объект в программе испытаний" value={filter} onChange={event => setFilter(event.target.value)}><option value="all">Все объекты</option>{objects.map(object => <option key={object.recordId} value={object.recordId}>{label(object)}</option>)}</select>}
+    <div className="max-h-[32rem] overflow-y-auto"><Table className="min-w-[700px]"><TableHeader><TableRow><TableHead className="px-3">Объект исследования</TableHead><TableHead className="px-3">Испытание</TableHead><TableHead className="px-3">Пробы объекта</TableHead><TableHead className="px-3">Параметры</TableHead><TableHead><span className="sr-only">Действия</span></TableHead></TableRow></TableHeader><TableBody>{rows.map(({ line, objectId, object }) => {
+      const tab = data.nodes.flatMap(node => node.pre_made_structure_elements ?? []).find(tab => tab.id === line.tabId)
+      const samples = (samplesByObject.get(objectId) ?? []).filter(sample => line.sampleIds.includes(sample.id))
+      return <TableRow key={`${line.id}:${objectId}`}><TableCell className="max-w-56 px-3 align-top"><p className="text-sm font-medium">{object ? label(object) : 'Объект недоступен'}</p><p className="text-xs text-muted-foreground">{data.nodes.find(node => node.id === object?.nodeId)?.name_ru}</p></TableCell><TableCell className="px-3 align-top">{tab?.name_ru ?? 'Испытание недоступно'}{line.note && <p className="text-xs text-muted-foreground">{line.note}</p>}</TableCell><TableCell className="px-3 align-top">{samples.map(sample => <p key={sample.id} className="whitespace-nowrap text-sm">{sample.code}</p>)}{!samples.length && <span className="text-xs text-muted-foreground">Нет доступных проб</span>}</TableCell><TableCell className="max-w-72 px-3 align-top">{line.fieldIds.map(id => data.fields.find(field => field.id === id)?.name_ru ?? 'Поле недоступно').join(', ')}</TableCell><TableCell className="align-top">{writable && <div className="flex"><Button size="icon" variant="ghost" aria-label={`Изменить назначение ${tab?.name_ru} для ${object ? label(object) : objectId}`} onClick={() => onEdit(line)}><Pencil className="h-4 w-4" /></Button><Button size="icon" variant="ghost" aria-label={`Убрать назначение ${tab?.name_ru} для ${object ? label(object) : objectId}`} onClick={() => onRemove(line.id, objectId)}><Trash2 className="h-4 w-4" /></Button></div>}</TableCell></TableRow>
+    })}</TableBody></Table>{!rows.length && <p className="py-4 text-sm text-muted-foreground">Назначений нет. Выберите объект с зарегистрированными пробами и назначьте ему испытание.</p>}</div>
+  </section>
+}

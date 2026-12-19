@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { indexedDB } from 'fake-indexeddb'
 import {
   MAX_ATTACHMENT_BYTES,
@@ -12,7 +12,7 @@ import {
 import { loginWithPassword } from '../auth/flow'
 import { PUBLIC_FIXTURE_PASSWORD, MOCK_SCHEMA_VERSION } from '../db/constants'
 import { migrateMockDocument } from '../db/migrate'
-import { readMockState, resetMockNamespace, setMockWriterId, updateMockState } from '../db/repository'
+import { readMockState, resetMockNamespace, setMockLockSource, setMockWriterId, updateMockState } from '../db/repository'
 import { createSeed } from '../db/seed'
 import type { MockState } from '../db/types'
 import { withOrganizationAdministrator } from '../organizations/organization-admin-role'
@@ -80,6 +80,10 @@ function line(overrides: Record<string, string> = {}) {
 function csv(...lines: string[]) {
   return sampleBatchTemplateCsv() + lines.join('\r\n')
 }
+
+// IndexedDB scenarios use the same explicit writer-lock test seam as repository tests.
+beforeEach(() => setMockLockSource(() => ({ request: ((name: string, _options: unknown, callback: (lock: Lock) => unknown) => callback({ name, mode: 'exclusive' } as Lock)) as LockManager['request'] })))
+afterEach(() => setMockLockSource(null))
 
 describe('sample mock storage', () => {
   beforeEach(() => {

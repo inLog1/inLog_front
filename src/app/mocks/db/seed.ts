@@ -222,6 +222,9 @@ export function createSeed(): MockState {
     requests: DEMO_REQUESTS,
     samples: [],
     sampleAttachments: [],
+    sampleRegistrySettings: {},
+    labRequestSettings: {},
+    labRequests: [],
     sampleCodeCounters: {},
     fault: null,
   }

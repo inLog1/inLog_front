@@ -77,6 +77,7 @@ export type RegistryPage = {
   pages: number
   page: number
   rows: VisibleSampleTreeRow[]
+  allRows: VisibleSampleTreeRow[]
 }
 
 /**
@@ -90,9 +91,11 @@ export function registryPage(
   pageSize: number,
   expanded: ReadonlySet<string>,
   collapsed: ReadonlySet<string>,
+  compare?: (left: Sample, right: Sample) => number,
 ): RegistryPage {
   const { filtered, counts } = filterSamples(records, filters)
   const ordered = filterSamples(records, emptyRegistryFilters()).filtered
+  if (compare) ordered.sort(compare)
   const roots = buildSampleTree(ordered, filtered)
   const pages = sampleRootPageCount(roots.length, pageSize)
   const safePage = Math.min(Math.max(page, 1), pages)
@@ -104,5 +107,6 @@ export function registryPage(
     pages,
     page: safePage,
     rows,
+    allRows: flattenSampleTree(roots, expanded, collapsed, true),
   }
 }

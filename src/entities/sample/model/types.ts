@@ -22,11 +22,14 @@ export type SampleEvent = {
 }
 
 export type Sample = {
+  customValues?: Record<string, string>
+  photo?: string
   /** Stable internal id. Registration number is `code`. */
   id: string
   organizationId: number
   /** System registration number. Existing values are not rewritten. */
   code: string
+  constructorBinding?: { nodeId: number; recordId: number; numericId: number }
   /** Original marking supplied by the sender. Optional. */
   externalCode?: string
   /** Internal id of the immediate parent. */
@@ -61,6 +64,8 @@ export type Sample = {
   inspectionNote: string
   stage?: SampleStage
   events: SampleEvent[]
+  /** Names of persisted files, keyed by stable schema field id. Content lives in attachments. */
+  documentFieldValues?: Record<string, string>
   /** Logical deletion. The registration number stays occupied. */
   deletedAt?: string
 }

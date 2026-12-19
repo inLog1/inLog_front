@@ -45,6 +45,7 @@ export function attachmentMime(filename: string, mimeType: string): string | nul
 }
 
 export type SampleAttachment = {
+  fieldId?: string
   id: string
   organizationId: number
   sampleIds: string[]
@@ -162,6 +163,7 @@ export function registerSamplesWithDocuments(
   actor: AttachmentActor,
   items: readonly Sample[],
   documents?: RegistrationDocuments,
+  requiredFields?: readonly string[],
 ): { records: Sample[]; counters: SampleCodeCounters; attachments: SampleAttachment[] } {
   if (items.some((item) => item.organizationId !== actor.organizationId)) throw new Error('organization-mismatch')
   const normalized = items.map((item) => {
@@ -176,7 +178,7 @@ export function registerSamplesWithDocuments(
     const file = state.attachments.find((item) => item.id === documents.existingId && item.organizationId === actor.organizationId)
     if (!file) throw new Error('missing-file')
   }
-  const registered = registerSamples(state.samples, counters, items, actor.at)
+  const registered = registerSamples(state.samples, counters, items, actor.at, requiredFields)
   let next: SampleAttachmentState = { samples: registered.records, attachments: [...state.attachments] }
   if (documents?.existingId) {
     const file = next.attachments.find((item) => item.id === documents.existingId && item.organizationId === actor.organizationId)

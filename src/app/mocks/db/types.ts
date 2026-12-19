@@ -527,6 +527,9 @@ export type MockState = {
   samples?: Sample[]
   /** File bytes and the samples they belong to. One file may list several samples of one organization. */
   sampleAttachments?: SampleAttachment[]
+  sampleRegistrySettings?: Record<number, import('../../../entities/sample/model/registry-config').SampleRegistryConfig>
+  labRequestSettings?: Record<number, import('../../../entities/request/model/lab-request').LabSettings>
+  labRequests?: import('../../../entities/request/model/lab-request').LabRequest[]
   /**
    * Highest issued root sequence per calendar year.
    * The rows themselves remain the source of occupied numbers. This map is updated in the same write.

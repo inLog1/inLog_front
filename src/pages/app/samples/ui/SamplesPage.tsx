@@ -1,7 +1,10 @@
-import { useId, useMemo, useState } from 'react'
+import { useSelector } from 'react-redux'
+import { selectSession } from '../../../../entities/session'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronLeft, ChevronRight, Plus, Search, X } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Download, Filter, Pin, Plus, Search, Settings2, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import { toast } from 'sonner'
 import {
   ALL_SAMPLE_INSPECTIONS,
   ALL_SAMPLE_STAGES,
@@ -16,6 +19,7 @@ import { useWorkspaceHref } from '../../../../features/org-project-selector/mode
 import { useHasOrganizationGrant, useWorkspaceSection } from '../../../../features/org-project-selector/model/useWorkspaceSection'
 import { routes } from '../../../../shared/lib/routes'
 import { Button } from '../../../../shared/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuRadioGroup, DropdownMenuRadioItem } from '../../../../shared/ui/dropdown-menu'
 import { Card } from '../../../../shared/ui/card'
 import { Input } from '../../../../shared/ui/input'
 import { Label } from '../../../../shared/ui/label'
@@ -35,7 +39,16 @@ import {
 } from '../model/registry-view'
 import { SAMPLE_INSPECTION_MESSAGE_KEY, SAMPLE_STAGE_MESSAGE_KEY, sampleTypeMessageKey } from '../model/labels'
 import { SamplesBoundary } from './SamplesBoundary'
-import { SampleTable } from './SampleTable'
+import { SampleTable, type RegistrySort } from './SampleTable'
+import { SampleRegistrySettings } from './SampleRegistrySettings'
+import { registryComparator, registryExportRows, registryCsv, registryXlsx, downloadRegistryFile } from '../model/registry-export'
+import { RegistryFieldFilterInput } from './RegistryFieldFilter'
+import { fieldFilterActive, matchesRegistryFieldFilter, type RegistryFieldFilter, type RegistryFieldFilters } from '../model/registry-field-filters'
+import { orderedRegistryFields, pinFirstRegistryColumns } from '../model/registry-columns'
+import { useSampleDirectoryLabels } from '../model/useSampleDirectoryLabels'
+import { useSampleSchema } from '../model/useSampleSchema'
+import { useSaveSampleRegistryConfigMutation } from '../../../../entities/sample/model/sampleApi'
+import { readRegistryPreferences, writeRegistryPreferences } from '../model/registry-preferences'
 
 export function SamplesPage() {
   return (
@@ -58,19 +71,46 @@ function SamplesDesk({ organizationId }: { organizationId: number }) {
   const navigate = useNavigate()
   const href = useWorkspaceHref()
   const canCreate = useHasOrganizationGrant('samples', 'create', organizationId)
-  const query = useGetSamplesQuery({ organizationId })
-  const [filters, setFilters] = useState<RegistryFilters>(emptyRegistryFilters)
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState<SampleRootPageSize>(SAMPLE_ROOT_PAGE_SIZES[0])
+  const query = useGetSamplesQuery({ organizationId }, {refetchOnMountOrArgChange:true, pollingInterval:5000})
+  const userId = useSelector(selectSession).subjectId ?? 0
+  const [savedPreferences] = useState(() => readRegistryPreferences(organizationId, userId))
+  const [filters, setFilters] = useState<RegistryFilters>(savedPreferences.filters)
+  const [page, setPage] = useState(savedPreferences.page)
+  const [pageSize, setPageSize] = useState<SampleRootPageSize>(savedPreferences.pageSize)
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [sort, setSort] = useState<RegistrySort | null>(savedPreferences.sort)
+  const [exporting, setExporting] = useState(false)
+  const [customFilters, setCustomFilters] = useState<RegistryFieldFilters>(savedPreferences.customFilters)
+  useEffect(() => {
+    writeRegistryPreferences(organizationId, { filters, customFilters, sort, page, pageSize }, userId)
+  }, [organizationId, userId, filters, customFilters, sort, page, pageSize])
+  const config = useSampleSchema(organizationId)
+  const canConfigure = useHasOrganizationGrant('constructor.schema', 'update', organizationId)
+  const [saveConfig] = useSaveSampleRegistryConfigMutation()
+  const registryFields = useMemo(() => orderedRegistryFields(config.fields, config.columnOrder), [config])
   const data = query.currentData
-  const samples = useMemo(() => (data?.samples ?? []).filter((item) => !item.deletedAt), [data])
-  const view = useMemo(
-    () => registryPage(samples, filters, page, pageSize, expanded, collapsed),
-    [collapsed, expanded, filters, page, pageSize, samples],
+  const directoryRevision = useSampleDirectoryLabels(organizationId, registryFields)
+  const samples = useMemo(() => (data?.samples ?? []).filter((item) => !item.deletedAt), [data, directoryRevision])
+  const filterableFields = useMemo(() => registryFields.filter(field => field.filterable && !['sampleType', 'stage', 'inspection'].includes(field.id)), [registryFields])
+  const filteredSamples = useMemo(
+    () => samples.filter(sample => filterableFields.every(field => matchesRegistryFieldFilter(sample, field, customFilters[field.id]))),
+    [customFilters, filterableFields, samples],
   )
-  const active = registryFiltersActive(filters)
+  const effectiveFilters = useMemo(() => ({ ...filters,
+    sampleType: registryFields.some(field => field.id === 'sampleType' && field.filterable) ? filters.sampleType : ALL_SAMPLE_TYPES,
+    stage: registryFields.some(field => field.id === 'stage' && field.filterable) ? filters.stage : ALL_SAMPLE_STAGES,
+    inspection: registryFields.some(field => field.id === 'inspection' && field.filterable) ? filters.inspection : ALL_SAMPLE_INSPECTIONS,
+  }), [filters, registryFields])
+  const view = useMemo(
+    () => registryPage(filteredSamples, effectiveFilters, page, pageSize, expanded, collapsed, registryComparator(registryFields, sort, t)),
+    [collapsed, expanded, filteredSamples, effectiveFilters, page, pageSize, registryFields, sort, t],
+  )
+  const customFiltersActive = filterableFields.some(field => fieldFilterActive(customFilters[field.id]))
+  const active = registryFiltersActive(effectiveFilters) || customFiltersActive
+  const activeFilterCount = Number(effectiveFilters.sampleType !== ALL_SAMPLE_TYPES) + Number(effectiveFilters.stage !== ALL_SAMPLE_STAGES) + Number(effectiveFilters.inspection !== ALL_SAMPLE_INSPECTIONS) + filterableFields.filter(field => fieldFilterActive(customFilters[field.id])).length
   const openSample = (sampleId: string) => navigate(href(routes.samples.detail(sampleId), 'organization'))
   const hrefFor = (sampleId: string) => href(routes.samples.detail(sampleId), 'organization')
 
@@ -83,9 +123,24 @@ function SamplesDesk({ organizationId }: { organizationId: number }) {
 
   function resetFilters() {
     setFilters(emptyRegistryFilters())
+    setCustomFilters({})
     setPage(1)
     setExpanded(new Set())
     setCollapsed(new Set())
+  }
+
+  function updateCustomFilter(fieldId: string, value: RegistryFieldFilter) {
+    setCustomFilters(current => ({ ...current, [fieldId]: value }))
+    setPage(1)
+    setExpanded(new Set())
+    setCollapsed(new Set())
+  }
+
+  function updateSort(fieldId: string) {
+    setPage(1)
+    setSort((current) => current?.fieldId === fieldId
+      ? { fieldId, direction: current.direction === 'asc' ? 'desc' : 'asc' }
+      : { fieldId, direction: 'asc' })
   }
 
   function toggleTree(sampleId: string, isOpen: boolean) {
@@ -146,42 +201,69 @@ function SamplesDesk({ organizationId }: { organizationId: number }) {
     label: option.value === ALL_SAMPLE_INSPECTIONS ? t('samples.filter.all') : messageLabel(t, SAMPLE_INSPECTION_MESSAGE_KEY[option.value], option.value),
   }))
 
+  async function exportRegistry(format: 'csv' | 'xlsx') {
+    setExporting(true)
+    try {
+      const rows = registryExportRows(view.allRows.map(row => row.sample), registryFields, t)
+      const blob = format === 'xlsx' ? await registryXlsx(rows) : new Blob([registryCsv(rows)], { type: 'text/csv;charset=utf-8' })
+      downloadRegistryFile(blob, format)
+    } catch {
+      toast.error('Не удалось выгрузить реестр. Попробуйте ещё раз.')
+    } finally {
+      setExporting(false)
+    }
+  }
+
   return (
     <WorkPage>
       <h1 className="sr-only">{t('samples.page-title')}</h1>
-      {canCreate ? (
-        <div className="flex justify-end">
+      <div className="flex flex-wrap justify-end gap-2">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button type="button" variant="outline" disabled={!canConfigure} title="Оставить первые колонки на месте при горизонтальной прокрутке"><Pin aria-hidden />Закрепить колонки<ChevronDown aria-hidden className="h-4 w-4" /></Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end"><DropdownMenuRadioGroup value={String(registryFields.filter(field => field.visible && field.pinned).length)} onValueChange={value => void saveConfig({organizationId, config: pinFirstRegistryColumns(config, Number(value))}).unwrap().catch(() => toast.error('Не удалось сохранить настройки'))}>
+            {[0, 1, 2, 3, 4].map(count => <DropdownMenuRadioItem key={count} value={String(count)} disabled={count > registryFields.filter(field => field.visible).length}>{count === 0 ? 'Не закреплять' : count === 1 ? 'Первую колонку' : `Первые ${count} колонки`}</DropdownMenuRadioItem>)}
+          </DropdownMenuRadioGroup></DropdownMenuContent>
+        </DropdownMenu>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="outline" disabled={exporting || !registryFields.some(field => field.visible)} title="Все строки таблицы со всех страниц с текущими фильтрами и сортировкой">
+              <Download aria-hidden />
+              {exporting ? 'Выгрузка…' : 'Выгрузить'}
+              <ChevronDown aria-hidden className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => void exportRegistry('csv')}>CSV</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void exportRegistry('xlsx')}>Excel (XLSX)</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <Button type="button" variant="outline" disabled={!canConfigure} onClick={() => setSettingsOpen(true)}>
+          <Settings2 aria-hidden />
+          Настроить реестр
+        </Button>
+        {canCreate ? (
           <Button type="button" onClick={() => navigate(href(routes.samples.register(), 'organization'))}>
             <Plus aria-hidden />
             {t('samples.register')}
           </Button>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
       <Card className="min-w-0 overflow-hidden shadow-sm">
-        <div className="border-b border-border p-4">
-          <div className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <div className="relative min-w-0">
+        <div className="space-y-4 border-b border-border p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-48 flex-1">
               <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" aria-hidden />
-              <Input
-                className="bg-card pl-9"
-                aria-label={t('samples.search-label')}
-                placeholder={t('samples.search')}
-                value={filters.search}
-                onChange={(event) => updateFilters({ search: event.target.value })}
-              />
+              <Input className="bg-card pl-9" aria-label={t('samples.search-label')} placeholder={t('samples.search')} value={filters.search} onChange={event => updateFilters({ search: event.target.value })} />
             </div>
-            <CountedFilter label={t('samples.filter.type')} value={filters.sampleType} options={typeOptions} onChange={(value) => updateFilters({ sampleType: value })} />
-            <CountedFilter label={t('samples.filter.stage')} value={filters.stage} options={stageOptions} onChange={(value) => updateFilters({ stage: value })} />
-            <CountedFilter label={t('samples.filter.inspection')} value={filters.inspection} options={inspectionOptions} onChange={(value) => updateFilters({ inspection: value })} />
+            <Button type="button" variant={filtersOpen ? 'secondary' : 'outline'} aria-expanded={filtersOpen} aria-controls="sample-registry-filters" onClick={() => setFiltersOpen(open => !open)}><Filter aria-hidden />Фильтры{activeFilterCount ? <span className="rounded bg-primary/10 px-1.5 text-xs tabular-nums">{activeFilterCount}</span> : null}<ChevronDown aria-hidden className={filtersOpen ? 'h-4 w-4 rotate-180' : 'h-4 w-4'} /></Button>
+            {active ? <Button type="button" variant="ghost" size="sm" onClick={resetFilters}><X aria-hidden />{t('samples.reset')}</Button> : null}
           </div>
-          {active ? (
-            <div className="mt-2 flex justify-end">
-              <Button type="button" variant="ghost" size="sm" onClick={resetFilters}>
-                <X aria-hidden />
-                {t('samples.reset')}
-              </Button>
-            </div>
-          ) : null}
+          {filtersOpen ? <section id="sample-registry-filters" aria-label="Фильтры реестра проб" className="grid items-start gap-4 rounded-lg border border-border bg-muted/10 p-4 sm:grid-cols-2 xl:grid-cols-3">
+            {registryFields.some(field => field.id === 'sampleType' && field.filterable) ? <CountedFilter label={t('samples.filter.type')} value={filters.sampleType} options={typeOptions} onChange={value => updateFilters({ sampleType: value })} /> : null}
+            {registryFields.some(field => field.id === 'stage' && field.filterable) ? <CountedFilter label={t('samples.filter.stage')} value={filters.stage} options={stageOptions} onChange={value => updateFilters({ stage: value })} /> : null}
+            {registryFields.some(field => field.id === 'inspection' && field.filterable) ? <CountedFilter label={t('samples.filter.inspection')} value={filters.inspection} options={inspectionOptions} onChange={value => updateFilters({ inspection: value })} /> : null}
+            {filterableFields.map(field => <RegistryFieldFilterInput key={field.id} field={field} value={customFilters[field.id]} organizationId={organizationId} samples={samples} onChange={value => updateCustomFilter(field.id, value)} />)}
+          </section> : null}
         </div>
         {view.filteredCount === 0 ? (
           <div className="p-4">
@@ -193,7 +275,7 @@ function SamplesDesk({ organizationId }: { organizationId: number }) {
             />
           </div>
         ) : (
-          <SampleTable rows={view.rows} samples={samples} hrefFor={hrefFor} onOpen={openSample} onToggle={toggleTree} />
+          <SampleTable rows={view.rows} samples={samples} registryFields={registryFields} sort={sort} onSortChange={updateSort} hrefFor={hrefFor} onOpen={openSample} onToggle={toggleTree} />
         )}
         {view.rootCount > 0 ? (
           <div className="flex flex-col gap-3 border-t border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
@@ -228,6 +310,7 @@ function SamplesDesk({ organizationId }: { organizationId: number }) {
           </div>
         ) : null}
       </Card>
+      <SampleRegistrySettings organizationId={organizationId} open={settingsOpen} onOpenChange={setSettingsOpen} initialSection="view" />
     </WorkPage>
   )
 }
