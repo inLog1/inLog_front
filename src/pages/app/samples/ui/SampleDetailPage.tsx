@@ -1,11 +1,9 @@
-import type { ReactNode } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Plus } from 'lucide-react'
+import { Plus, Settings2 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import {
-  displaySampleInterval,
   displaySampleStage,
-  displayWell,
   sampleTypeOf,
   useGetSampleDocumentsQuery,
   useGetSampleHistoryQuery,
@@ -20,14 +18,15 @@ import { routes } from '../../../../shared/lib/routes'
 import { Button } from '../../../../shared/ui/button'
 import { Card } from '../../../../shared/ui/card'
 import { PageHeader, PageState, WorkPage } from '../../../../shared/ui/page'
-import { sampleDay, sampleQueryStatus } from '../model/display'
+import { sampleQueryStatus } from '../model/display'
 import { sampleTypeMessageKey } from '../model/labels'
 import { registrationParentHref } from '../model/registration'
-import { SampleInspectionBadge, SampleStatusBadge } from './SampleBadges'
+import { SampleStatusBadge } from './SampleBadges'
 import { SampleDocuments } from './SampleDocuments'
-import { SampleEditForm } from './SampleEditForm'
 import { SampleHistory } from './SampleHistory'
 import { SamplesBoundary } from './SamplesBoundary'
+import { SampleRegistrySettings } from './SampleRegistrySettings'
+import { SampleSchemaCard } from './SampleSchemaCard'
 
 export function SampleDetailPage() {
   return (
@@ -48,15 +47,18 @@ function SampleScreen() {
 }
 
 function SampleDesk({ organizationId, sampleId }: { organizationId: number; sampleId: string }) {
+  const [photoTarget, setPhotoTarget] = useState<HTMLDivElement | null>(null)
   const { t } = useTranslation()
   const href = useWorkspaceHref()
   const canUpdate = useHasOrganizationGrant('samples', 'update', organizationId)
   const canCreate = useHasOrganizationGrant('samples', 'create', organizationId)
-  const sampleQuery = useGetSampleQuery({ organizationId, sampleId })
+  const sampleQuery = useGetSampleQuery({ organizationId, sampleId }, {refetchOnMountOrArgChange:true, pollingInterval:5000})
   const sample = sampleQuery.currentData?.sample
   const readable = Boolean(sample && !sample.deletedAt)
   const historyQuery = useGetSampleHistoryQuery({ organizationId, sampleId }, { skip: !sampleQuery.isSuccess })
   const documentsQuery = useGetSampleDocumentsQuery({ organizationId, sampleId }, { skip: !readable })
+  const canConfigure = useHasOrganizationGrant('constructor.schema', 'update', organizationId)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const listQuery = useGetSamplesQuery({ organizationId }, { skip: !readable })
   const listHref = href(routes.samples.list(), 'organization')
   const hrefFor = (id: string) => href(routes.samples.detail(id), 'organization')
@@ -102,7 +104,6 @@ function SampleDesk({ organizationId, sampleId }: { organizationId: number; samp
   const samples = (listQuery.currentData?.samples ?? []).filter((item) => !item.deletedAt)
   const parent = sample.parentId ? samples.find((item) => item.id === sample.parentId) : undefined
   const children = samples.filter((item) => item.parentId === sample.id).sort((left, right) => left.code.localeCompare(right.code, 'ru', { numeric: true }))
-  const interval = displaySampleInterval(sample)
 
   return (
     <WorkPage>
@@ -110,22 +111,11 @@ function SampleDesk({ organizationId, sampleId }: { organizationId: number; samp
         breadcrumbs={[{ label: t('samples.page-title'), to: listHref }, { label: sample.code }]}
         title={t('samples.card-title', { code: sample.code })}
         description={t('samples.card-lead')}
+        actions={canConfigure ? <Button type="button" variant="outline" size="sm" onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden />Настроить поля</Button> : undefined}
       />
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)]">
         <div className="order-2 min-w-0 space-y-4 lg:order-1">
-          <Card className="min-w-0 overflow-hidden p-4 shadow-sm sm:p-5">
-            <h2 className="text-base font-semibold">{t('samples.form.title')}</h2>
-            <p className="mt-1 mb-4 text-sm text-muted-foreground">{t('samples.form.lead')}</p>
-            <SampleEditForm sample={sample} organizationId={organizationId} canUpdate={canUpdate} />
-          </Card>
-          <FactCard title={t('samples.receipt.title')}>
-            <Facts rows={[
-              [t('samples.receipt.supplier'), sample.supplier],
-              [t('samples.receipt.document'), sample.document],
-              [t('samples.receipt.conditions'), sample.conditions],
-              [t('samples.columns.received'), sampleDay(sample.receivedAt, t('samples.dash'))],
-            ]} />
-          </FactCard>
+          <SampleSchemaCard sample={sample} organizationId={organizationId} editable={canUpdate} photoTarget={photoTarget} />
           <Card className="min-w-0 overflow-hidden shadow-sm">
             <section aria-labelledby="sample-relations-title">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
@@ -182,37 +172,11 @@ function SampleDesk({ organizationId, sampleId }: { organizationId: number; samp
             />
           </Card>
         </div>
-        <div className="order-1 min-w-0 space-y-4 lg:order-2">
-          <FactCard title={t('samples.summary.title')}>
-            <div className="mb-3 flex flex-wrap gap-2">
-              <SampleStatusBadge value={displaySampleStage(sample.stage)} />
-              <SampleInspectionBadge value={sample.inspection} />
-            </div>
-            <Facts rows={factList([
-              fact(t('samples.columns.type'), typeLabel(t, sample)),
-              sample.externalCode && sample.externalCode.trim() ? fact(t('samples.summary.external'), sample.externalCode) : false,
-              sample.material.trim() ? fact(t('samples.summary.material'), sample.material) : false,
-            ])} />
-          </FactCard>
-          <FactCard title={t('samples.origin.title')}>
-            <Facts rows={factList([
-              fact(t('samples.columns.field'), sample.field),
-              fact(t('samples.columns.well'), displayWell(sample.well)),
-              fact(t('samples.columns.formation'), sample.formation),
-              fact(sample.parentId ? t('samples.origin.parent-interval') : t('samples.columns.interval'), sample.interval),
-              sample.parentId && sample.subsampleInterval?.trim() ? fact(t('samples.origin.own-interval'), sample.subsampleInterval) : false,
-              fact(t('samples.columns.collected'), sampleDay(sample.collectedAt, t('samples.dash'))),
-            ])} />
-            {interval.inherited ? <p className="mt-3 text-xs text-muted-foreground">{t('samples.interval.inherited-note')}</p> : null}
-          </FactCard>
-          <FactCard title={t('samples.container.title')}>
-            <Facts rows={[
-              [t('samples.container.kind'), sample.container],
-              [t('samples.container.quantity'), sample.quantity],
-            ]} />
-          </FactCard>
+        <div className="order-2 min-w-0 space-y-3 lg:sticky lg:top-4">
+          <div ref={setPhotoTarget} />
           <Card className="shadow-sm">
             <SampleHistory
+              compact
               events={historyQuery.currentData?.events ?? []}
               loading={!historyQuery.currentData && !historyQuery.isError}
               failed={historyQuery.isError && !historyQuery.currentData}
@@ -220,41 +184,8 @@ function SampleDesk({ organizationId, sampleId }: { organizationId: number; samp
           </Card>
         </div>
       </div>
+      <SampleRegistrySettings organizationId={organizationId} open={settingsOpen} onOpenChange={setSettingsOpen} />
     </WorkPage>
-  )
-}
-
-function FactCard({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <Card className="shadow-sm">
-      <div className="border-b border-border px-4 py-4 md:px-6">
-        <h2 className="text-base font-semibold text-foreground">{title}</h2>
-      </div>
-      <div className="px-4 py-4 text-sm md:px-6">{children}</div>
-    </Card>
-  )
-}
-
-function fact(label: string, value: string): readonly [string, string] {
-  return [label, value]
-}
-
-function factList(rows: ReadonlyArray<readonly [string, string] | false>): ReadonlyArray<readonly [string, string]> {
-  return rows.filter((row): row is readonly [string, string] => row !== false)
-}
-
-function Facts({ rows }: { rows: ReadonlyArray<readonly [string, string]> }) {
-  const { t } = useTranslation()
-  const dash = t('samples.dash')
-  return (
-    <dl className="space-y-2.5">
-      {rows.map(([label, value]) => (
-        <div key={label} className="flex items-baseline justify-between gap-4">
-          <dt className="min-w-0 text-muted-foreground">{label}</dt>
-          <dd className="max-w-[60%] min-w-0 break-words text-right">{value.trim() ? value : dash}</dd>
-        </div>
-      ))}
-    </dl>
   )
 }
 

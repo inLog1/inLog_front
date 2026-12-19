@@ -1,3 +1,4 @@
+import { useLabAvailabilityQuery } from '../../../../entities/request/model/lab-request-api'
 import { Loader2 } from "lucide-react"
 import { useCallback, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -16,6 +17,8 @@ import { getApiMode } from '../../../../shared/config/runtime'
 import { Button } from "../../../../shared/ui/button"
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "../../../../shared/ui/resizable"
 import { SchemaWorkspaceBar } from "../../ui/SchemaWorkspaceBar"
+import { useSearchParams } from 'react-router-dom'
+import { LabAssignmentReport } from '../../../../features/report/connected/LabAssignmentReport'
 
 const AdminReportsPage = () => {
     const section = useWorkspaceSection('organization', { resource: 'reports', action: 'read' })
@@ -63,6 +66,7 @@ const SyncedReportTree = ({
 }
 
 const AdminReportsWorkspace = ({ organizationId, canGenerate }: { organizationId: number; canGenerate: boolean }) => {
+    const [params, setParams] = useSearchParams()
     const { t } = useTranslation()
     const narrow = useMatchMedia('(max-width: 1023px)')
     const [treeOpen, setTreeOpen] = useState(false)
@@ -76,6 +80,7 @@ const AdminReportsWorkspace = ({ organizationId, canGenerate }: { organizationId
         columns: []
     })
 
+    const availability = useLabAvailabilityQuery(organizationId, {skip: getApiMode() !== 'mock', refetchOnMountOrArgChange: true})
     const { data: adminPanelNodes, isLoading: isLoadingAdminPanelNodes, isError: nodesError, refetch: refetchNodes } = useGetAdminPanelNodesQuery(
         { organizationId }
     )
@@ -116,7 +121,10 @@ const AdminReportsWorkspace = ({ organizationId, canGenerate }: { organizationId
             : <ReportDetails organizationId={organizationId} canGenerate={canGenerate} selectedEntities={reportData} />}
     </div>
 
-    const workspaceBar = <SchemaWorkspaceBar active="reports" organizationId={organizationId} />
+    const assignmentMode = availability.currentData?.enabled
+    const workspaceBar = <><SchemaWorkspaceBar active="reports" organizationId={organizationId} />{assignmentMode && <div className="flex flex-wrap gap-1 border-b border-border px-3 pb-2" role="group" aria-label="Вид отчёта">{[['data', 'Данные БД'], ['assignments', 'Заявки и испытания']].map(([value, label]) => <Button key={value} size="sm" variant={(params.get('view') ?? 'data') === value ? 'secondary' : 'ghost'} onClick={() => { const next = new URLSearchParams(params); next.set('view', value); setParams(next) }}>{label}</Button>)}</div>}</>
+
+    if (assignmentMode && params.get('view') === 'assignments') return <div className="flex h-full min-h-0 min-w-0 flex-col gap-3">{workspaceBar}<div className="min-h-0 flex-1 overflow-auto"><LabAssignmentReport organizationId={organizationId} canGenerate={canGenerate} /></div></div>
 
     if (narrow) {
         return (

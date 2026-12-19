@@ -1,6 +1,12 @@
+import { sampleProjection } from './projection'
+import { validateSampleSchema } from '../../../entities/sample/model/sample-schema'
+import { registryConfig } from './registry-settings'
+import { registerConstructorSample } from './constructor-bridge'
 import { effectiveGrants, grantAllows } from '../../../entities/access/model/grants'
 import {
   ATTACHMENT_TYPES,
+  MAX_ATTACHMENT_FILES,
+  MAX_ATTACHMENT_TOTAL_BYTES,
   addSampleAttachments,
   batchSamples,
   changeControl,
@@ -32,9 +38,11 @@ import {
   type SampleBatchResult,
   type SampleDocumentLinkInput,
   type SampleDocumentView,
+  type SampleFieldDocumentsInput,
   type SampleInspection,
   type SampleOrganizationKind,
   type SampleStage,
+  type UpdateSampleSchemaInput,
 } from '../../../entities/sample'
 import { principal, toSnapshot, type FlowResult } from '../auth/flow'
 import type { MockOrganization, MockState, MockUser } from '../db/types'
@@ -165,6 +173,7 @@ function optionalDate(value: string | undefined): 'ok' | 'invalid' {
 
 function documentView(file: SampleAttachment): SampleDocumentView {
   return {
+    ...(file.fieldId ? { fieldId: file.fieldId } : {}),
     id: file.id,
     organizationId: file.organizationId,
     sampleIds: [...file.sampleIds],
@@ -177,6 +186,31 @@ function documentView(file: SampleAttachment): SampleDocumentView {
     uploadedAt: file.uploadedAt,
     uploadedBy: file.uploadedBy,
   }
+}
+
+/** Work on a candidate state; a failed upload/removal cannot partially save the sample. */
+function applySchemaDocuments(state: MockState, organizationId: number, sampleId: string, actor: string, at: string, groups: SampleFieldDocumentsInput[] = [], removed: string[] = []): MockState {
+  const files = groups.flatMap(group => group.files)
+  if (files.length > MAX_ATTACHMENT_FILES) throw new Error('file-count')
+  if (files.reduce((sum, file) => sum + file.bytes.byteLength, 0) > MAX_ATTACHMENT_TOTAL_BYTES) throw new Error('total-size')
+  let next = { samples: samplesOf(state), attachments: attachmentsOf(state) }
+  const changedFields = new Set<string>()
+  for (const id of new Set(removed)) {
+    const file = next.attachments.find(file => file.id === id && file.organizationId === organizationId && file.sampleIds.includes(sampleId))
+    if (!file?.fieldId) throw new Error('missing-file')
+    changedFields.add(file.fieldId)
+    next = unlinkSampleAttachment(next, { organizationId, actor, at }, sampleId, id)
+  }
+  for (const group of groups) {
+    if (!registryConfig(state, organizationId).fields.some(f => f.id === group.fieldId && f.type === 'document' && f.id !== 'photo') || !/^[\w:-]{1,200}$/.test(group.fieldId)) throw new Error('invalid-body')
+    if (!group.files.length) continue
+    const known = new Set(next.attachments.map(file => file.id))
+    next = addSampleAttachments(next, { organizationId, actor, at }, [sampleId], 'Сопроводительный документ', '', '', group.files)
+    next.attachments = next.attachments.map(file => known.has(file.id) ? file : { ...file, fieldId: group.fieldId })
+    changedFields.add(group.fieldId)
+  }
+  if (changedFields.size) next.samples = next.samples.map(sample => sample.id !== sampleId ? sample : { ...sample, documentFieldValues: { ...sample.documentFieldValues, ...Object.fromEntries([...changedFields].map(fieldId => [fieldId, next.attachments.filter(file => file.organizationId === organizationId && file.fieldId === fieldId && file.sampleIds.includes(sampleId)).map(file => file.filename).join('; ')])) } })
+  return { ...state, samples: next.samples, sampleAttachments: next.attachments }
 }
 
 function documentsFor(state: MockState, organizationId: number, sampleId: string): SampleDocumentView[] {
@@ -282,13 +316,15 @@ function blankSample(
   }
 }
 
-function saveItems(state: MockState, organizationId: number, actor: string, at: string, items: Sample[]): FlowResult {
+function saveItems(state: MockState, organizationId: number, actor: string, at: string, items: Sample[], requiredFields?: string[]): FlowResult {
   try {
     const saved = registerSamplesWithDocuments(
       { samples: samplesOf(state), attachments: attachmentsOf(state) },
       state.sampleCodeCounters ?? {},
       { organizationId, actor, at },
       items,
+      undefined,
+      requiredFields,
     )
     const created = new Set(items.map((item) => item.id))
     const next = withSaved(state, saved)
@@ -307,7 +343,7 @@ export function listSamples(
   const access = guard(state, token, organizationId, 'read')
   if (!access.ok) return access.result
   return done(state, 200, {
-    samples: samplesOf(state).filter((item) => item.organizationId === organizationId && (options?.includeDeleted || !item.deletedAt)),
+    samples: sampleProjection(state, token, organizationId, samplesOf(state).filter((item) => item.organizationId === organizationId && (options?.includeDeleted || !item.deletedAt))),
     organizationKind: access.organization.kind satisfies SampleOrganizationKind,
   })
 }
@@ -317,7 +353,7 @@ export function readSample(state: MockState, token: string | null, organizationI
   if (!access.ok) return access.result
   const sample = ownedSample(state, organizationId, sampleId)
   if (!sample) return problem(state, 404, 'not_found')
-  return done(state, 200, { sample })
+  return done(state, 200, { sample: sampleProjection(state, token, organizationId, [sample])[0] })
 }
 
 export function readSampleHistory(state: MockState, token: string | null, organizationId: number, sampleId: string): FlowResult {
@@ -347,15 +383,17 @@ export function registerSample(state: MockState, token: string | null, input: Re
     inspection,
     inspectionNote: input.inspectionNote,
   }
-  const issues = inspectManualSample({ ...manual, sampleType: input.sampleType.trim(), field: input.field.trim(), well: input.well.trim() })
+  const config = registryConfig(state, input.organizationId)
+  const required = config.fields.filter(f => f.system && (f.requiredOverride ?? f.required) && f.type !== 'document' && !(stage === 'Запланирован отбор' && ['receivedAt','location'].includes(f.id))).map(f => f.id)
+  const issues = inspectManualSample({ ...manual, sampleType: input.sampleType.trim(), field: input.field.trim(), well: input.well.trim() }, required)
   if (issues.length) return problem(state, 400, ISSUE_CODES[issues[0].code] ?? 'invalid_sample', { field: issues[0].field })
   const sampleType = input.sampleType.trim()
-  if (!isSampleType(sampleType)) return problem(state, 400, 'invalid_type')
+  if (sampleType && !isSampleType(sampleType)) return problem(state, 400, 'invalid_type')
   const at = new Date().toISOString()
   const actor = personName(access.user)
   const planned = stage === 'Запланирован отбор'
   const item = blankSample(input.organizationId, at, actor, stage, inspection, {
-    sampleType,
+    sampleType: isSampleType(sampleType) ? sampleType : undefined,
     field: input.field.trim(),
     well: input.well.trim(),
     formation: input.formation?.trim() ?? '',
@@ -371,11 +409,32 @@ export function registerSample(state: MockState, token: string | null, input: Re
     conditions: input.conditions?.trim() ?? '',
     externalCode: input.externalCode,
   })
+  item.customValues = cleanCustomValues(config, input.customValues)
   item.inspectionNote = input.inspectionNote?.trim() ?? ''
-  const saved = saveItems(state, input.organizationId, actor, at, [item])
+  if (input.photo !== undefined) {
+    if (!validSamplePhoto(input.photo)) return problem(state, 400, 'invalid_sample', { field: 'photo' })
+    item.photo = input.photo
+    if (input.photo) item.events.push({ at, actor, text: 'Добавлено фото пробы' })
+  }
+  let registrationState = state
+  if (input.constructorOrigin) {
+    const node = state.constructorNodes.find(node => node.organizationId === input.organizationId && node.templateKey === 'steel-node-7')
+    const identifier = state.constructorFields.find(field => field.nodeId === node?.id && field.nameEn === 'Identifier')
+    const floor = Math.max(0, ...state.constructorRecords.filter(record => record.nodeId === node?.id && record.organizationId === input.organizationId).map(record => Number(record.values.find(value => value.fieldId === identifier?.id)?.value) || 0))
+    const year = String(new Date(at).getFullYear())
+    registrationState = { ...state, sampleCodeCounters: { ...state.sampleCodeCounters, [year]: Math.max(state.sampleCodeCounters?.[year] ?? 0, floor) } }
+  }
+  const saved = saveItems(registrationState, input.organizationId, actor, at, [item], required)
   if (saved.status !== 201) return saved
   const sample = (saved.body as { samples: Sample[] }).samples[0]
-  return done(saved.state, 201, { sample })
+  try {
+    const linked = registerConstructorSample(saved.state, token, sample, input.constructorOrigin)
+    if (linked.status !== 200) return { ...linked, state }
+    const next = applySchemaDocuments(linked.state, input.organizationId, sample.id, actor, at, input.documentFields)
+    const invalid = validateExtraFields(next, token, input.organizationId, sample.id)
+    if (invalid) return problem(state, 400, 'invalid_sample', {field:invalid})
+    return done(next, 201, { sample: sampleProjection(next, token, input.organizationId, [activeSample(next, input.organizationId, sample.id)!])[0], constructorRecordIds: (linked.body as { constructorRecordIds?: Record<string, number> }).constructorRecordIds })
+  } catch (error) { return domainProblem(state, error) }
 }
 
 export function registerSubsample(state: MockState, token: string | null, input: RegisterSubsampleInput): FlowResult {
@@ -490,6 +549,64 @@ function applyControl(
   } catch (error) {
     return domainProblem(state, error)
   }
+}
+
+function validateExtraFields(state: MockState, token: string | null, org: number, sampleId: string) {
+  const sample = activeSample(state, org, sampleId)!
+  const projected = sampleProjection(state, token, org, [sample])[0]
+  const config = registryConfig(state, org)
+  const values = {...projected.customValues, ...projected.documentFieldValues, stage: projected.stage ?? '', inspection:projected.inspection}
+  const fields = config.fields.filter(f => !f.system || f.id === 'sampleDocuments')
+  return Object.keys(validateSampleSchema({...config,fields}, values))[0]
+}
+function cleanCustomValues(config: ReturnType<typeof registryConfig>, input?: Record<string,string>) {
+  return Object.fromEntries(config.fields.filter(f => !f.system && f.type !== 'document' && f.source !== 'constructor' && typeof input?.[f.id] === 'string').map(f => [f.id, input![f.id].slice(0,5000)]))
+}
+
+function validSamplePhoto(value: unknown): value is string {
+  return typeof value === 'string' && (value === '' || value.length <= 14 * 1024 * 1024 && /^data:image\/(?:png|jpeg|gif|webp);base64,[a-z0-9+/=\r\n]+$/i.test(value))
+}
+
+export function updateSampleSchema(state: MockState, token: string | null, input: UpdateSampleSchemaInput): FlowResult {
+  const access = guard(state, token, input.organizationId, 'update')
+  if (!access.ok) return access.result
+  const current = activeSample(state, input.organizationId, input.sampleId)
+  if (!current) return problem(state, 404, 'not_found')
+  if (input.photo !== undefined && !validSamplePhoto(input.photo) || input.previousPhoto !== undefined && !validSamplePhoto(input.previousPhoto)) return problem(state, 400, 'invalid_sample', { field: 'photo' })
+  const previousPhoto = current.photo ?? ''
+  const photoChanged = input.photo !== undefined && input.photo !== previousPhoto
+  const photoWrite = input.photo !== undefined && input.photo !== (current.photo ?? '')
+  const allowed = ['sampleType', 'material', 'field', 'well', 'formation', 'interval', 'collectedAt', 'receivedAt', 'stage', 'inspection', 'inspectionNote', 'location', 'supplier', 'container', 'quantity', 'externalCode', 'conditions', 'document', 'subsampleInterval']
+  if (Object.keys(input.values).some(key => !allowed.includes(key))) return problem(state, 400, 'invalid_body')
+  const patch = Object.fromEntries(Object.entries(input.values).map(([key, value]) => [key, value.trim()]))
+  const config = registryConfig(state, input.organizationId)
+  const customValues = {...current.customValues, ...cleanCustomValues(config, input.customValues)}
+  const customChanged = JSON.stringify(customValues) !== JSON.stringify(current.customValues ?? {})
+  const merged = { ...current, ...patch, customValues, ...(input.photo !== undefined ? { photo: input.photo } : {}) }
+  if (merged.sampleType && !isSampleType(merged.sampleType)) return problem(state, 400, 'invalid_type')
+  if (merged.stage !== current.stage && !isCurrentSampleStage(merged.stage ?? '')) return problem(state, 400, 'invalid_stage')
+  if (!isSampleInspection(merged.inspection)) return problem(state, 400, 'invalid_inspection')
+  if (optionalDate(merged.receivedAt) === 'invalid' || optionalDate(merged.collectedAt) === 'invalid') return problem(state, 400, 'invalid_date')
+  for (const key of config.fields.filter(f => f.system && (f.requiredOverride ?? f.required) && f.type !== 'document' && !(merged.stage === 'Запланирован отбор' && ['receivedAt','location'].includes(f.id))).map(f => f.id)) {
+    if (allowed.includes(key) && !String(merged[key as keyof Sample] ?? '').trim()) return problem(state, 400, 'invalid_sample', { field: key })
+  }
+  if (['С ограничениями', 'Не соответствует'].includes(merged.inspection) && !merged.inspectionNote.trim()) return problem(state, 400, 'note_required', { field: 'inspectionNote' })
+  if (current.constructorBinding && Object.keys(patch).some(key => ['sampleType','field','well','formation','interval','collectedAt','material'].includes(key) && patch[key] !== current[key as keyof Sample])) return problem(state, 400, 'inherited_mismatch')
+  if (current.parentId) {
+    const parent = activeSample(state, input.organizationId, current.parentId)
+    if (parent && inheritedConflict(parent, { organizationId: input.organizationId, parentId: parent.id, ...patch })) return problem(state, 400, 'inherited_mismatch')
+  }
+  const changed = Object.keys(patch).filter(key => String(current[key as keyof Sample] ?? '') !== String(merged[key as keyof Sample] ?? ''))
+  if (!changed.length && !photoChanged && !photoWrite && !customChanged && !input.documentFields?.some(group => group.files.length) && !input.removeDocumentIds?.length) return done(state, 200, { sample: current })
+  const at = new Date().toISOString()
+  const labels: Record<string, string> = { sampleType: 'Тип пробы', material: 'Материал', field: 'Место отбора', well: 'Объект отбора', formation: 'Материал / марка', interval: 'Интервал / размер', collectedAt: 'Дата отбора', receivedAt: 'Дата поступления', stage: 'Статус пробы', inspection: 'Входной контроль', inspectionNote: 'Замечание', location: 'Местонахождение', supplier: 'Передающая сторона', container: 'Тара и её номер', quantity: 'Количество / объём', externalCode: 'Исходная маркировка', conditions: 'Условия отбора', document: 'Примечание', subsampleInterval: 'Интервал подпробы' }
+  const sample = { ...merged, ...(merged.sampleType ? { kind: kindForSampleType(merged.sampleType) } : {}), events: [...current.events, ...(customChanged ? [{at, actor: personName(access.user), text: 'Изменены дополнительные поля'}] : []), ...(photoChanged ? [{ at, actor: personName(access.user), text: input.photo ? previousPhoto ? 'Заменено фото пробы' : 'Добавлено фото пробы' : 'Удалено фото пробы' }] : []), ...changed.map(key => ({ at, actor: personName(access.user), text: `${labels[key]}: ${current[key as keyof Sample] || 'не указано'} → ${merged[key as keyof Sample] || 'не указано'}` }))] }
+  try {
+    const next = applySchemaDocuments({ ...state, samples: samplesOf(state).map(item => item.id === sample.id ? sample : item) }, input.organizationId, sample.id, personName(access.user), at, input.documentFields, input.removeDocumentIds)
+    const invalid = validateExtraFields(next, token, input.organizationId, sample.id)
+    if (invalid) return problem(state, 400, 'invalid_sample', {field:invalid})
+    return done(next, 200, { sample: sampleProjection(next, token, input.organizationId, [activeSample(next, input.organizationId, sample.id)!])[0] })
+  } catch (error) { return domainProblem(state, error) }
 }
 
 export function changeSampleStatus(state: MockState, token: string | null, input: ChangeSampleStatusInput): FlowResult {

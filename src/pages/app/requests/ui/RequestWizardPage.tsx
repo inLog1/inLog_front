@@ -1,6 +1,7 @@
+import { useLabAvailabilityQuery } from '../../../../entities/request/model/lab-request-api'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useGetOrganizationsQuery } from '../../../../entities/organization/model/organizationSlice'
 import {
@@ -40,6 +41,7 @@ import { useLeaveGuard } from '../../forms/model/use-leave-guard'
 import { requestFailureCode } from '../model/display'
 import { RequestDraftForm, type DraftFormHandle, type WizardValues } from './draft/RequestDraftForm'
 import { RequestsBoundary } from './RequestsBoundary'
+import { getApiMode } from '../../../../shared/config/runtime'
 
 export function RequestWizardPage({ mode }: { mode: 'create' | 'edit' }) {
   return (
@@ -69,6 +71,7 @@ function WizardGate({ mode }: { mode: 'create' | 'edit' }) {
   if (switched && !dirty && mode === 'create') setLockedOrg(urlOrg)
   const leave = useLeaveGuard(dirty)
   useUnsavedSource(mode === 'create' ? 'request-wizard:new' : `request-wizard:${requestId}`, dirty)
+  const availability = useLabAvailabilityQuery(lockedOrg ?? 0, {skip: !lockedOrg || mode !== 'create' || getApiMode() !== 'mock'})
   const listHref = href(routes.requests.list(), 'organization')
   const saveRef = useRef<(() => Promise<boolean>) | null>(null)
 
@@ -86,6 +89,9 @@ function WizardGate({ mode }: { mode: 'create' | 'edit' }) {
       />
     )
   }
+
+  if (mode === 'create' && availability.isLoading) return <WorkspaceStatus status="loading" reason={null} />
+  if (mode === 'create' && availability.currentData?.enabled) return <Navigate to={`/requests?org=${lockedOrg}&labRequest=new`} replace />
 
   const restore = () => {
     setSearch((prev) => {

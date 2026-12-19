@@ -117,6 +117,7 @@ export const DIRECTORY_CATALOG_SECTIONS = [
   'personnel',
   'measurements',
   'constructor',
+  'samples',
   'other',
 ] as const
 export type DirectoryCatalogSection = (typeof DIRECTORY_CATALOG_SECTIONS)[number]

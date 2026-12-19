@@ -2111,6 +2111,7 @@
         "sections": {
             "all": "All directories",
             "equipment": "Equipment",
+            "samples": "Sample registry",
             "test-requests": "Test requests",
             "org-structure": "Org. structure",
             "personnel": "Personnel",

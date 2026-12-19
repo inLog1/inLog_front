@@ -215,7 +215,7 @@ export function buildGraphReport(scopes: Scope[], selectedColumns: AdminPanelGro
     if (studies.includes(scope) && !selectedStudyIds.has(scope.node.id)) return []
     return [{ rows: nextPath, leafId: row.id }]
   }
-  const paths = roots.flatMap(scope => (rows.get(scope.node.id) ?? []).flatMap(row => traverse(scope, row, new Map(), new Set())))
+  let paths = roots.flatMap(scope => (rows.get(scope.node.id) ?? []).flatMap(row => traverse(scope, row, new Map(), new Set())))
   const targetFor = (scope: Scope, field: AdminPanelGroup): Scope | undefined => {
     if (field.demo_relation_target_id != null) return scopeMap.get(field.demo_relation_target_id)
     if (!legacyIndustryNode(scope.node)) return undefined
@@ -250,6 +250,47 @@ export function buildGraphReport(scopes: Scope[], selectedColumns: AdminPanelGro
     const tab = field.structure_element ? ` / Вкладка ${field.structure_element}` : ''
     return [{ key: `${field.group}:${field.structure_element || 0}:${field.id}`, label: `${scope.node.name_ru || scope.node.name_en}${tab} · ${field.name_ru || field.name_en}`, filterKind: reportFilterKind(field) }]
   })
+  // A junction entity (for example a batch composition) connects records in
+  // both directions. Expand each matching junction separately, never choose an
+  // arbitrary billet when a batch contains several of them.
+  const junctions = scopes.filter(scope => {
+    const own = scope.fields.filter(field => !field.structure_element)
+    return new Set(own.flatMap(field => field.demo_relation_target_id == null ? [] : [field.demo_relation_target_id])).size >= 2
+      && own.every(field => field.demo_relation_target_id != null || field.name_en?.toLowerCase() === 'identifier')
+  })
+  const enrich = (path: Path): Path[] => {
+    const resolved = new Map(path.rows)
+    for (let pass = 0; pass < scopes.length; pass++) {
+      let added = false
+      for (const target of scopes) {
+        if (resolved.has(target.node.id)) continue
+        const references = [...resolved].flatMap(([nodeId, row]) =>
+          (scopeMap.get(nodeId)?.fields ?? []).filter(field => !field.structure_element && field.demo_relation_target_id === target.node.id)
+            .map(field => linkedId(val(row, field))).filter((id): id is number => id != null))
+        const unique = [...new Set(references)]
+        if (unique.length !== 1) continue
+        const record = (rows.get(target.node.id) ?? []).find(row => row.id === unique[0])
+        if (record) { resolved.set(target.node.id, record); added = true }
+      }
+      if (!added) break
+    }
+    for (const junction of junctions) {
+      if (resolved.has(junction.node.id)) continue
+      const links = junction.fields.filter(field => field.demo_relation_target_id != null)
+      const known = links.filter(field => resolved.has(field.demo_relation_target_id!))
+      if (!known.length) continue
+      const matches = (rows.get(junction.node.id) ?? []).filter(record => known.every(field =>
+        resolveRow(scopeMap.get(field.demo_relation_target_id!)!, val(record, field))?.id === resolved.get(field.demo_relation_target_id!)?.id))
+      if (matches.length) return matches.flatMap(record => enrich({ ...path, rows: new Map(resolved).set(junction.node.id, record) }))
+    }
+    for (const [nodeId, record] of resolved) seen.get(nodeId)?.add(record.id)
+    return [{ ...path, rows: resolved }]
+  }
+  const expanded = paths.flatMap(enrich)
+  paths = expanded.filter((path, index) => !expanded.some((other, otherIndex) =>
+    otherIndex !== index && other.rows.size >= path.rows.size
+      && (other.rows.size > path.rows.size || otherIndex < index)
+      && [...path.rows].every(([nodeId, record]) => other.rows.get(nodeId)?.id === record.id)))
   const steelSample = scopes.find(scope => legacyIndustryNode(scope.node) && scope.node.name_en === 'Проба')
   const steelResult = scopes.find(scope => legacyIndustryNode(scope.node) && scope.node.name_en === 'Результаты испытаний')
   const groupBySteelSample = steelSample && steelResult && selectedColumns.some(field => field.group === steelResult.node.id)
@@ -348,4 +389,3 @@ export function buildGraphReport(scopes: Scope[], selectedColumns: AdminPanelGro
   })
   return { rows: connectedRows, columns, unlinked }
 }
-

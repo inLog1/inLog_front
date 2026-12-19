@@ -19,7 +19,6 @@ export const REGISTRATION_STAGES = ['Поступила', 'Запланиров�
 export type RegistrationStage = (typeof REGISTRATION_STAGES)[number]
 
 export const REGISTRATION_SECTIONS = [
-  { id: 'sample-identification' },
   { id: 'sample-origin' },
   { id: 'sample-receipt' },
   { id: 'sample-documents' },

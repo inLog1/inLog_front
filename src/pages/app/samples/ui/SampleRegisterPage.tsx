@@ -37,7 +37,7 @@ function RegisterGate() {
   const readyOrg = section.kind === 'ready' ? section.organizationId : null
   const [lockedOrg, setLockedOrg] = useState<number | null>(null)
   const [dirty, setDirty] = useState(false)
-  const [step, setStep] = useState<'choose' | 'manual'>(() => search.get('parent') ? 'manual' : 'choose')
+  const [step, setStep] = useState<'choose' | 'manual'>('choose')
   const [localLeave, setLocalLeave] = useState<'choose' | 'list' | null>(null)
   const ignoreDirty = useRef(false)
   if (readyOrg != null && lockedOrg == null) setLockedOrg(readyOrg)
@@ -65,7 +65,6 @@ function RegisterGate() {
   }
 
   const listHref = `${routes.samples.list()}?org=${lockedOrg}`
-  const parentId = search.get('parent') ?? ''
 
   function restoreOrg() {
     setSearch((prev) => {
@@ -114,7 +113,6 @@ function RegisterGate() {
         <RegistrationForm
           key={lockedOrg}
           organizationId={lockedOrg}
-          initialParentId={parentId}
           suspended={switched && dirty}
           onDirty={reportDirty}
           onBack={() => ask('choose')}

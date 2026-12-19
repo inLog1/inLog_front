@@ -157,6 +157,7 @@ function reportBehaviorProfile(state: MockState, node: MockConstructorNode): 'st
 function fieldDto(field: MockConstructorField) {
   return {
     id: field.id,
+    template_key: field.templateKey,
     group: field.nodeId,
     name_en: field.nameEn,
     name_ru: field.nameRu,
@@ -187,6 +188,7 @@ function fieldDto(field: MockConstructorField) {
 function tabDto(state: MockState, tab: MockConstructorTab) {
   return {
     id: tab.id,
+    template_key: tab.templateKey,
     group: tab.nodeId,
     name_en: tab.nameEn,
     name_ru: tab.nameRu,
@@ -201,6 +203,7 @@ function tabDto(state: MockState, tab: MockConstructorTab) {
 function nodeDto(state: MockState, node: MockConstructorNode) {
   return {
     id: node.id,
+    template_key: node.templateKey,
     name_en: node.nameEn,
     name_ru: node.nameRu,
     organization: node.organizationId,

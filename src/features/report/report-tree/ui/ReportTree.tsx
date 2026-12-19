@@ -30,6 +30,7 @@ interface Props {
     onExpandedChange: (ids: number[]) => void
     createReport: (data: { nodes: AdminPanelNode[], tabs: AdminPanelNodeTab[], columns: AdminPanelGroup[] }) => void
     selection?: { nodes: AdminPanelNode[]; tabs: AdminPanelNodeTab[]; columns: AdminPanelGroup[] }
+    actionLabel?: string
     canGenerate?: boolean
 }
 
@@ -39,6 +40,7 @@ const ReportTree = ({
     onExpandedChange,
     createReport,
     selection,
+    actionLabel,
     canGenerate = true,
     className = '',
 }: Props) => {
@@ -334,7 +336,7 @@ const ReportTree = ({
                         disabled={!canGenerate || isDisabledCreateReport}
                         title={canGenerate ? undefined : t('admin-page.no-report-generate')}
                     >
-                        {t('buttons.create-report')}
+                        {actionLabel ?? t('buttons.create-report')}
                     </Button>
                 </div>
             )}

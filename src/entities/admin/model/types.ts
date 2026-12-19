@@ -21,6 +21,7 @@ export interface AdminPanelField {
 }
 
 export interface AdminPanelNodeTab {
+    template_key?: string
     id?: number
     group: number
     name_en: string
@@ -38,6 +39,7 @@ export interface AdminPanelNodeTab {
 }
 
 export interface AdminPanelNode {
+    template_key?: string
     id: number
     name_en: string
     name_ru: string
@@ -89,6 +91,7 @@ export interface AdminPanelColumn {
 }
 
 export interface AdminPanelGroup {
+    template_key?: string
     // id: number
     // name_en: string
     // name_ru: string
