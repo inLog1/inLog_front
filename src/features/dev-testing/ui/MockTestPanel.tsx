@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDispatch, useSelector } from 'react-redux'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { useGetSessionAccessQuery } from '../../../entities/access'
 import { selectSession, sessionActions } from '../../../entities/session'
 import { requestLogout } from '../../../shared/api/session-events'
 import { readAccessToken } from '../../../shared/api/session-storage'
@@ -20,16 +21,20 @@ import {
   useUpdateDevSettingsMutation,
 } from '../model/devApi'
 import { beginDevSwitch, isCurrentDevSwitch } from '../model/dev-switch'
+import { mockTestPanelVisible } from '../model/panel-access'
 import { MOCK_TEST_PANEL_LAUNCHER, MOCK_TEST_PANEL_OPEN } from '../model/panel-position'
 
 export function MockTestPanel() {
   const { t } = useTranslation()
   const dispatch = useDispatch()
-  const writeLocked = useSelector(selectSession).mockWriteLocked
-  const writesUnavailable = useSelector(selectSession).mockWritesUnavailable
+  const session = useSelector(selectSession)
+  const writeLocked = session.mockWriteLocked
+  const writesUnavailable = session.mockWritesUnavailable
+  const access = useGetSessionAccessQuery(undefined, { skip: session.phase !== 'authenticated' })
+  const visible = mockTestPanelVisible(session.phase, access.data)
   const navigate = useNavigate()
   const location = useLocation()
-  const accounts = useGetDevAccountsQuery()
+  const accounts = useGetDevAccountsQuery(undefined, { skip: !visible })
   const [switchUser] = useSwitchDevUserMutation()
   const [updateSettings] = useUpdateDevSettingsMutation()
   const [resetFixtures] = useResetDevFixturesMutation()
@@ -159,6 +164,8 @@ export function MockTestPanel() {
     await updateSettings({ ensureFormsSwitchAuthor: true }).unwrap()
     setMessage(t('dev-panel.switch-author-ready'))
   }
+
+  if (!visible) return null
 
   if (!open) {
     return (

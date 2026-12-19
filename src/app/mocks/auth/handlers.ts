@@ -15,6 +15,7 @@ import {
   capabilitiesOf,
   completeMockSso,
   currentUser,
+  denyDevToolsForRegularSession,
   describeAccounts,
   listOrganizations,
   listProjects,
@@ -240,9 +241,11 @@ export const authHandlers: HttpHandler[] = [
     return commit((state) => mutateAssignment(state, bearer(request), assignmentId, roleId))
   }),
 
-  http.get(`${MOCK_PREFIX}/auth/dev/accounts/`, async () => {
+  http.get(`${MOCK_PREFIX}/auth/dev/accounts/`, async ({ request }) => {
     const ready = await load()
     if (ready instanceof Response) return ready
+    const denied = denyDevToolsForRegularSession(ready, bearer(request))
+    if (denied) return reply(denied)
     return json(describeAccounts(ready))
   }),
 
@@ -251,53 +254,59 @@ export const authHandlers: HttpHandler[] = [
     if (ready instanceof Response) return ready
     const body = await readJson(request)
     const userId = typeof body.userId === 'number' ? body.userId : Number(body.userId)
-    return commit((state) => switchUser(state, userId))
+    return commit((state) => denyDevToolsForRegularSession(state, bearer(request)) ?? switchUser(state, userId))
   }),
 
   http.post(`${MOCK_PREFIX}/auth/dev/settings/`, async ({ request }) => {
-    const namespace = documentMockNamespace()
     const ready = await load()
     if (ready instanceof Response) return ready
+    const denied = denyDevToolsForRegularSession(ready, bearer(request))
+    if (denied) return reply(denied)
     const body = await readJson(request)
-    try {
-      const next = await updateMockState((state) => {
-        const authMode = body.authMode
-        const installationPhase = body.installationPhase
-        const fault = body.fault
-        const blockedUserId = body.blockedUserId
-        const clearBlockedUserId = body.clearBlockedUserId
-        const withAuthor = body.ensureFormsSwitchAuthor === true ? ensureFormsSwitchAuthor(state) : state
-        return {
-          ...withAuthor,
-          authMode: authMode === 'local' || authMode === 'sso' || authMode === 'mixed' ? authMode as AuthMode : state.authMode,
-          installationPhase: installationPhase === 'uninitialized' || installationPhase === 'ready'
-            ? installationPhase as InstallationPhase
-            : state.installationPhase,
-          fault: fault === null
-            ? null
-            : fault && typeof fault === 'object'
-              ? fault as MockFault
-              : state.fault,
-          users: withAuthor.users.map((user) => {
-            if (typeof blockedUserId === 'number' && user.id === blockedUserId) return { ...user, status: 'blocked' }
-            if (typeof clearBlockedUserId === 'number' && user.id === clearBlockedUserId) return { ...user, status: 'active' }
-            return user
-          }),
-        }
-      }, namespace)
-      return json({
-        authMode: next.authMode,
-        installationPhase: next.installationPhase,
-        fault: next.fault,
-      })
-    } catch (error) {
-      const failure = persistenceFailure(error)
-      if (failure) return failure
-      throw error
-    }
+    return commit((state) => {
+      const refused = denyDevToolsForRegularSession(state, bearer(request))
+      if (refused) return refused
+      const authMode = body.authMode
+      const installationPhase = body.installationPhase
+      const fault = body.fault
+      const blockedUserId = body.blockedUserId
+      const clearBlockedUserId = body.clearBlockedUserId
+      const withAuthor = body.ensureFormsSwitchAuthor === true ? ensureFormsSwitchAuthor(state) : state
+      const next = {
+        ...withAuthor,
+        authMode: authMode === 'local' || authMode === 'sso' || authMode === 'mixed' ? authMode as AuthMode : state.authMode,
+        installationPhase: installationPhase === 'uninitialized' || installationPhase === 'ready'
+          ? installationPhase as InstallationPhase
+          : state.installationPhase,
+        fault: fault === null
+          ? null
+          : fault && typeof fault === 'object'
+            ? fault as MockFault
+            : state.fault,
+        users: withAuthor.users.map((user) => {
+          if (typeof blockedUserId === 'number' && user.id === blockedUserId) return { ...user, status: 'blocked' as const }
+          if (typeof clearBlockedUserId === 'number' && user.id === clearBlockedUserId) return { ...user, status: 'active' as const }
+          return user
+        }),
+      }
+      return {
+        state: next,
+        status: 200,
+        body: {
+          authMode: next.authMode,
+          installationPhase: next.installationPhase,
+          fault: next.fault,
+        },
+      }
+    })
   }),
 
-  http.post(`${MOCK_PREFIX}/auth/dev/reset/`, async () => {
+  http.post(`${MOCK_PREFIX}/auth/dev/reset/`, async ({ request }) => {
+    const ready = await load()
+    if (!(ready instanceof Response)) {
+      const denied = denyDevToolsForRegularSession(ready, bearer(request))
+      if (denied) return reply(denied)
+    }
     const namespace = documentMockNamespace()
     try {
       const next = await resetMockNamespace(namespace)
@@ -309,7 +318,12 @@ export const authHandlers: HttpHandler[] = [
     }
   }),
 
-  http.post(`${MOCK_PREFIX}/auth/dev/personal/reset/`, async () => {
+  http.post(`${MOCK_PREFIX}/auth/dev/personal/reset/`, async ({ request }) => {
+    const ready = await load()
+    if (!(ready instanceof Response)) {
+      const denied = denyDevToolsForRegularSession(ready, bearer(request))
+      if (denied) return reply(denied)
+    }
     try {
       const next = await resetMockNamespace(PERSONAL_MOCK_NAMESPACE)
       return json({ namespace: next.namespace, schemaVersion: next.schemaVersion })
@@ -320,7 +334,12 @@ export const authHandlers: HttpHandler[] = [
     }
   }),
 
-  http.post(`${MOCK_PREFIX}/auth/dev/release-writer/`, async () => {
+  http.post(`${MOCK_PREFIX}/auth/dev/release-writer/`, async ({ request }) => {
+    const ready = await load()
+    if (!(ready instanceof Response)) {
+      const denied = denyDevToolsForRegularSession(ready, bearer(request))
+      if (denied) return reply(denied)
+    }
     const namespace = documentMockNamespace()
     releaseMockWriter(namespace)
     return json({ released: true, namespace })
@@ -443,9 +462,11 @@ export const authHandlers: HttpHandler[] = [
     })
   }),
 
-  http.get(`${MOCK_PREFIX}/auth/dev/directory/`, async () => {
+  http.get(`${MOCK_PREFIX}/auth/dev/directory/`, async ({ request }) => {
     const ready = await load()
     if (ready instanceof Response) return ready
+    const denied = denyDevToolsForRegularSession(ready, bearer(request))
+    if (denied) return reply(denied)
     return json({
       providerId: 'mock-corporate',
       employees: (ready.directoryEmployees ?? []).map((item) => ({
@@ -467,8 +488,12 @@ export const authHandlers: HttpHandler[] = [
   http.post(`${MOCK_PREFIX}/auth/dev/directory/employees/`, async ({ request }) => {
     const ready = await load()
     if (ready instanceof Response) return ready
+    const denied = denyDevToolsForRegularSession(ready, bearer(request))
+    if (denied) return reply(denied)
     const body = await readJson(request)
     return commit((state) => {
+      const refused = denyDevToolsForRegularSession(state, bearer(request))
+      if (refused) return refused
       const saved = saveDirectoryEmployee(state, {
         id: text(body.id),
         givenName: text(body.givenName),
@@ -484,10 +509,14 @@ export const authHandlers: HttpHandler[] = [
     })
   }),
 
-  http.post(`${MOCK_PREFIX}/auth/dev/directory/sync/`, async () => {
+  http.post(`${MOCK_PREFIX}/auth/dev/directory/sync/`, async ({ request }) => {
     const ready = await load()
     if (ready instanceof Response) return ready
+    const denied = denyDevToolsForRegularSession(ready, bearer(request))
+    if (denied) return reply(denied)
     return commit((state) => {
+      const refused = denyDevToolsForRegularSession(state, bearer(request))
+      if (refused) return refused
       const synced = syncDirectory(state)
       return { state: synced.state, status: 200, body: synced.report }
     })

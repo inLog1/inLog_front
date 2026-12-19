@@ -444,6 +444,26 @@ export function reviseRoleGrants(
   return { state: next, status: 200, body: { role: nextRole } }
 }
 
+/**
+ * Mock testing tools stay available without a session so the login screen can
+ * still switch fixtures. A signed-in person without installation authority or
+ * assignments.update is refused. The role display name is not consulted.
+ */
+export function canUseDevTools(state: MockState, userId: number): boolean {
+  const snapshot = toSnapshot(state)
+  if (hasCorporateSuperadmin(snapshot, userId)) return true
+  return effectiveGrants(snapshot, userId).some(
+    (grant) => grant.resource === 'assignments' && grant.action === 'update',
+  )
+}
+
+export function denyDevToolsForRegularSession(state: MockState, token: string | null): FlowResult | null {
+  const user = sessionUser(state, token)
+  if (!user) return null
+  if (canUseDevTools(state, user.id)) return null
+  return fail(state, 403, 'forbidden')
+}
+
 export function switchUser(state: MockState, userId: number): FlowResult {
   const user = userById(state, userId)
   if (!user) return fail(state, 404, 'not_found')
