@@ -24,3 +24,11 @@ dist-ssr
 *.sw?
 
 .env
+
+# Local tooling output
+/.agent-tmp/
+/coverage/
+/test-results/
+/playwright-report/
+/.eslintcache
+*.tsbuildinfo

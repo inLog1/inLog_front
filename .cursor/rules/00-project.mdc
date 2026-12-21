@@ -1,0 +1,6 @@
+---
+description: "inLog: общие правила проекта"
+alwaysApply: true
+---
+
+Следуй AGENTS.md. База и порядок PR — docs/WORKFLOW.md. Для интерфейса — docs/UI.md. Карта документов — docs/README.md.
