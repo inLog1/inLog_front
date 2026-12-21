@@ -426,7 +426,7 @@ describe('mock first-run scenarios', () => {
   it('does not give an ordinary administrator organization creation', () => {
     const seed = createSeed()
     const snapshot = toSnapshot(seed)
-    expect(seed.roles.every((role) => !role.grantIds.includes('g-organizations-create'))).toBe(true)
+    expect(seed.roles.filter((role) => role.id !== 'role-skoltech-lab').every((role) => !role.grantIds.includes('g-organizations-create'))).toBe(true)
     expect(seed.grants.some((grant) => grant.id === 'g-organizations-create')).toBe(true)
     expect(can(snapshot, 2, 'organizations', 'create', corporationScope)).toBe(false)
     expect(can(snapshot, 2, 'organizations', 'create', {
@@ -434,7 +434,7 @@ describe('mock first-run scenarios', () => {
       organizationId: 101,
       corporationId: 1,
     })).toBe(false)
-    expect(seed.roles.every((role) => !role.grantIds.includes('g-projects-create'))).toBe(true)
+    expect(seed.roles.filter((role) => role.id !== 'role-skoltech-lab').every((role) => !role.grantIds.includes('g-projects-create'))).toBe(true)
     expect(createProject(seed, 2, { organizationId: 101, name: 'Чужой', reservoir: 'Нет' })).toEqual({ error: 'forbidden' })
     const created = createOrganization(seed, 2, {
       fullName: 'Новая',
@@ -460,8 +460,8 @@ describe('mock first-run scenarios', () => {
     expect(migrated?.state.schemaVersion).toBe(MOCK_SCHEMA_VERSION)
     expect(migrated?.state.grants.some((grant) => grant.id === 'g-organizations-create')).toBe(true)
     expect(migrated?.state.grants.some((grant) => grant.id === 'g-projects-create')).toBe(true)
-    expect(migrated?.state.roles.every((role) => !role.grantIds.includes('g-organizations-create'))).toBe(true)
-    expect(migrated?.state.roles.every((role) => !role.grantIds.includes('g-projects-create'))).toBe(true)
+    expect(migrated?.state.roles.filter((role) => role.id !== 'role-skoltech-lab').every((role) => !role.grantIds.includes('g-organizations-create'))).toBe(true)
+    expect(migrated?.state.roles.filter((role) => role.id !== 'role-skoltech-lab').every((role) => !role.grantIds.includes('g-projects-create'))).toBe(true)
     expect(migrated?.state.users.every((user) => user.fixturePassword === true)).toBe(true)
     expect(migrated?.state.users).toHaveLength(seed.users.length)
   })

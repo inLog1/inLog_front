@@ -445,9 +445,10 @@ export function reviseRoleGrants(
 }
 
 /**
- * Mock testing tools stay available without a session so the login screen can
- * still switch fixtures. A signed-in person without installation authority or
- * assignments.update is refused. The role display name is not consulted.
+ * Mock testing tools stay available without a session because a panel switch
+ * completes the previous session before the next one is issued. A signed-in
+ * person without installation authority or assignments.update is refused.
+ * The role display name is not consulted.
  */
 export function canUseDevTools(state: MockState, userId: number): boolean {
   const snapshot = toSnapshot(state)

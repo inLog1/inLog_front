@@ -218,7 +218,7 @@ describe('constructor directory integration', () => {
         ? { ...item, values: { [directory.fields[0].id]: 'Открытый' } }
         : item),
     }
-    expect(renamed.constructorRecords[0]?.values[0]?.value).toBe(directoryRef(entry.id))
+    expect(renamed.constructorRecords.find((item) => item.id === (saved.body as { id: number }).id)?.values[0]?.value).toBe(directoryRef(entry.id))
     const blocked = deleteDirectoryRecord(renamed, admin.token, 101, directory.id, entry.id, 1)
     expect(codeOf(blocked)).toBe('in_use')
     const blockedDirectory = deleteDirectoryDefinition(renamed, admin.token, 101, directory.id, 1)
@@ -247,9 +247,9 @@ describe('constructor directory integration', () => {
     const directories = again.directoryDefinitions.filter((item) => item.key === `constructor-field-${fieldId}`)
     expect(directories).toHaveLength(1)
     expect(again.directoryEntries.filter((item) => item.directoryId === directories[0]?.id)).toHaveLength(1)
-    expect(again.constructorRecords[0]?.values[0]?.value.startsWith('@directory:')).toBe(true)
+    expect(again.constructorRecords.find((item) => item.id === (row.body as { id: number }).id)?.values[0]?.value.startsWith('@directory:')).toBe(true)
     expect(again.constructorFields.find((item) => item.id === fieldId)?.id).toBe(fieldId)
-    expect(again.constructorRecords[0]?.id).toBe(row.state.constructorRecords[0]?.id)
+    expect(again.constructorRecords.find((item) => item.id === (row.body as { id: number }).id)?.id).toBe((row.body as { id: number }).id)
   })
 
   it('rejects a decimal that is not a number and keeps an integer boundary', () => {
@@ -274,7 +274,7 @@ describe('constructor directory integration', () => {
       data: { Depth: { type: 'decimal', value: '10.50' } },
     })
     expect(good.status).toBe(201)
-    expect(good.state.constructorRecords[0]?.values[0]?.value).toBe('10.50')
+    expect(good.state.constructorRecords.find((item) => item.id === (good.body as { id: number }).id)?.values[0]?.value).toBe('10.50')
   })
 
   it('blocks a source change while saved directory values exist', () => {
@@ -447,7 +447,7 @@ describe('constructor relations, templates and access', () => {
       structure_element: fieldName?.tabId,
       data: { [fieldName?.nameEn ?? 'Name']: { type: 'string', value: 'Приобское' } },
     })
-    const fieldRecordId = fieldRow.state.constructorRecords[0]?.id ?? 0
+    const fieldRecordId = (fieldRow.body as { id: number }).id
     const padRow = createRecord(fieldRow.state, admin.token, 101, {
       group: padNode?.id,
       structure_element: padName?.tabId,

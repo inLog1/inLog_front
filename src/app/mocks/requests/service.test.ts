@@ -250,13 +250,14 @@ describe('request mock service', () => {
     expect(body.laboratories).toEqual([
       { id: 101, shortName: 'Лаб. А' },
       { id: 102, shortName: 'Лаб. Б' },
+      { id: 401, shortName: 'Сколтех' },
     ])
     expect(JSON.stringify(body)).not.toContain('address')
     expect(JSON.stringify(body)).not.toContain('inn')
     const laboratory = session('admin.a@example.test')
     const own = listExecutorLaboratories(laboratory.state, laboratory.token, 101)
     const ownBody = own.body as { laboratories: { id: number }[]; customers: { id: number }[] }
-    expect(ownBody.laboratories.map((item) => item.id)).toEqual([101, 102])
+    expect(ownBody.laboratories.map((item) => item.id)).toEqual([101, 102, 401])
     expect(ownBody.customers.map((item) => item.id)).toEqual([101, 201])
     const employee = session('employee.a@example.test')
     expect(listExecutorLaboratories(employee.state, employee.token, 101).status).toBe(403)

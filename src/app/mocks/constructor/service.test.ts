@@ -83,7 +83,7 @@ describe('constructor and report mocks', () => {
     })
     expect(renamed.status).toBe(200)
     expect(renamed.state.constructorFields.find((item) => item.id === fieldId)?.nameEn).toBe('Weight')
-    expect(renamed.state.constructorRecords[0]?.values).toEqual([{ fieldId, value: '12' }])
+    expect(renamed.state.constructorRecords.find((item) => item.id === (row.body as { id: number }).id)?.values).toEqual([{ fieldId, value: '12' }])
     const blocked = updateField(renamed.state, admin.token, 101, fieldId, {
       name_en: 'Weight',
       name_ru: 'Вес',
@@ -93,7 +93,7 @@ describe('constructor and report mocks', () => {
     expect(blocked.status).toBe(409)
     expect(codeOf(blocked)).toBe('type_change_blocked')
     expect(blocked.state.constructorFields.find((item) => item.id === fieldId)?.type).toBe('string')
-    expect(blocked.state.constructorRecords[0]?.values[0]?.value).toBe('12')
+    expect(blocked.state.constructorRecords.find((item) => item.id === (row.body as { id: number }).id)?.values[0]?.value).toBe('12')
 
     const report = combinedConstructorData(renamed.state, admin.token, 101, [{ element: tabId, group: nodeId, fields: [fieldId] }])
     expect(report.status).toBe(200)
@@ -174,7 +174,7 @@ describe('constructor and report mocks', () => {
       ],
     })
     expect(failed.status).toBe(400)
-    expect(failed.state.constructorTabs.map((tab) => tab.nameEn)).toEqual(['One', 'Two'])
+    expect(failed.state.constructorTabs.filter((tab) => tab.organizationId === 101).map((tab) => tab.nameEn)).toEqual(['One', 'Two'])
     const saved = updateTabs(second.state, admin.token, 101, {
       id: firstId,
       group: nodeId,
@@ -184,7 +184,7 @@ describe('constructor and report mocks', () => {
       ],
     })
     expect(saved.status).toBe(200)
-    expect(saved.state.constructorTabs.map((tab) => tab.nameEn).sort()).toEqual(['Also', 'Changed'])
+    expect(saved.state.constructorTabs.filter((tab) => tab.organizationId === 101).map((tab) => tab.nameEn).sort()).toEqual(['Also', 'Changed'])
   })
 
   it('refuses to delete a node, tab, or field that still has user data', () => {
@@ -195,8 +195,8 @@ describe('constructor and report mocks', () => {
     const tabId = (tab.body as { id: number }).id
     const blockedNode = deleteNode(tab.state, admin.token, 101, nodeId)
     expect(blockedNode.status).toBe(409)
-    expect(blockedNode.state.constructorNodes).toHaveLength(1)
-    expect(blockedNode.state.constructorTabs).toHaveLength(1)
+    expect(blockedNode.state.constructorNodes.filter((item) => item.organizationId === 101)).toHaveLength(1)
+    expect(blockedNode.state.constructorTabs.filter((item) => item.organizationId === 101)).toHaveLength(1)
     const field = createField(tab.state, admin.token, 101, { name_en: 'Mass', name_ru: 'Масса', type: 'integer', structure_element: tabId })
     const fieldId = (field.body as { id: number }).id
     const row = createRecord(field.state, admin.token, 101, {
@@ -204,17 +204,17 @@ describe('constructor and report mocks', () => {
       structure_element: tabId,
       data: { Mass: { type: 'integer', value: 0 } },
     })
-    expect(row.state.constructorRecords[0]?.values[0]?.value).toBe('0')
+    expect(row.state.constructorRecords.find((item) => item.id === (row.body as { id: number }).id)?.values[0]?.value).toBe('0')
     const blockedField = deleteField(row.state, admin.token, 101, fieldId)
     expect(blockedField.status).toBe(409)
-    expect(blockedField.state.constructorRecords[0]?.values[0]?.value).toBe('0')
+    expect(blockedField.state.constructorRecords.find((item) => item.id === (row.body as { id: number }).id)?.values[0]?.value).toBe('0')
     const blockedTab = deleteTab(row.state, admin.token, 101, tabId)
     expect(blockedTab.status).toBe(409)
     const empty = createField(row.state, admin.token, 101, { name_en: 'Empty', name_ru: 'Пусто', type: 'string', group: nodeId })
     const removed = deleteField(empty.state, admin.token, 101, (empty.body as { id: number }).id)
     expect(removed.status).toBe(204)
-    expect(removed.state.constructorFields.map((item) => item.nameEn)).toEqual(['Mass'])
-    expect(removed.state.constructorRecords).toHaveLength(1)
+    expect(removed.state.constructorFields.filter((item) => item.organizationId === 101).map((item) => item.nameEn)).toEqual(['Mass'])
+    expect(removed.state.constructorRecords.filter((item) => item.organizationId === 101)).toHaveLength(1)
   })
 
   it('migrates a version-3 snapshot without new permissions or lost tasks', () => {
@@ -242,7 +242,7 @@ describe('constructor and report mocks', () => {
     expect(migrated?.state.sections).toEqual([])
     expect(migrated?.state.sectionDrafts).toEqual([])
     expect(migrated?.state.sectionVersions).toEqual([])
-    expect(migrated?.state.roles.every((role) => role.grantIds.every((id) => !id.startsWith('g-forms') && !id.startsWith('g-form-records') && !id.startsWith('g-sections')))).toBe(true)
+    expect(migrated?.state.roles.filter((role) => role.id !== 'role-skoltech-lab').every((role) => role.grantIds.every((id) => !id.startsWith('g-forms') && !id.startsWith('g-form-records') && !id.startsWith('g-sections')))).toBe(true)
     expect(migrated?.state.tasks.find((task) => task.projectId === 1001 && task.slug === 'shared-sample')?.name).toBe('Сохранено')
     expect(migrated?.state.assignments.find((item) => item.id === 'asg-employee-a')?.roleId).toBe('role-lab-admin')
     expect(migrated?.state.roles.find((role) => role.id === 'role-owner')?.grantIds).toEqual(['g-projects'])
@@ -278,7 +278,7 @@ describe('constructor and report mocks', () => {
     const opened = await ensureMockState(namespace)
     expect(opened.ok).toBe(true)
     if (!opened.ok) return
-    expect(opened.state.constructorNodes.map((node) => node.nameRu)).toEqual(['Сохранено'])
+    expect(opened.state.constructorNodes.filter((node) => node.organizationId === 101).map((node) => node.nameRu)).toEqual(['Сохранено'])
     expect(opened.state.tasks.some((task) => task.slug === 'shared-sample')).toBe(true)
 
     const held = persistenceFailure(new MockWriterHeldError())
@@ -332,7 +332,7 @@ describe('constructor and report mocks', () => {
       data: { Mass: { type: 'string', value: '5' } },
     })
     expect(edited.status).toBe(200)
-    const values = edited.state.constructorRecords[0]?.values
+    const values = edited.state.constructorRecords.find((item) => item.id === rowId)?.values
     expect(values?.find((value) => value.fieldId === (first.body as { id: number }).id)?.value).toBe('5')
     expect(values?.find((value) => value.fieldId === (second.body as { id: number }).id)?.value).toBe('2026-10-27')
     const wrong = createRecord(edited.state, admin.token, 101, {
@@ -340,7 +340,7 @@ describe('constructor and report mocks', () => {
       data: { Note: { type: 'date', value: 'blob:http://local/1' } },
     })
     expect(wrong.status).toBe(400)
-    expect(wrong.state.constructorRecords).toHaveLength(1)
+    expect(wrong.state.constructorRecords.filter((item) => item.organizationId === 101)).toHaveLength(1)
   })
 
   it('stores a tab link to the parent and rejects a descendant, an unrelated tab, and a cycle', () => {

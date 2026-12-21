@@ -1,8 +1,6 @@
 import { sampleProjection } from '../samples/projection'
 import { registryConfig, steelWorkspace } from '../samples/registry-settings'
-import { http } from 'msw'
 import type { MockState } from '../db/types'
-import { bearer, commit, load, MOCK_PREFIX, readJson, reply } from '../http'
 import { allows, enter } from '../personnel/gate'
 import { createRecord, listFields, listNodes, listRecordOptions } from '../constructor/service'
 import type { AdminPanelGroup, AdminPanelNode } from '../../../entities/admin/model/types'
@@ -25,7 +23,7 @@ export function readLabWorkspace(state: MockState, token: string | null, organiz
   const gate = enter(state, token, organizationId, 'requests', 'read')
   if (!gate.ok) return gate.result
   if (!steelWorkspace(state, organizationId)) return fail(state, 'Металлургические заявки недоступны для этой структуры.', 404)
-  for (const resource of ['samples', 'constructor.schema', 'constructor.records']) if (!allows(state, gate.user.id, organizationId, resource, 'read')) return fail(state, 'Нет доступа к пробам или конструктору БД.', 403)
+  if (!allows(state, gate.user.id, organizationId, 'samples', 'read')) return fail(state, 'Нет доступа к пробам.', 403)
   const nodesResult = listNodes(state, token, organizationId)
   const fieldsResult = listFields(state, token, organizationId, {})
   if (nodesResult.status !== 200) return nodesResult
@@ -184,10 +182,3 @@ export function saveLabRequest(state: MockState, token: string | null, organizat
   const next: LabState = { ...candidate, labRequests: [...((candidate as LabState).labRequests ?? []).filter(item => item.id !== row.id), row] }
   return { state: next, status: old ? 200 : 201, body: row }
 }
-
-export const labRequestHandlers = [
-  http.get(`${MOCK_PREFIX}/lab-requests/:organizationId/availability/`, async ({request, params}) => {const state = await load(); if (state instanceof Response) return state; const id = Number(params.organizationId); const gate = enter(state, bearer(request), id, 'requests','read'); return reply(gate.ok ? {state,status:200,body:{enabled:steelWorkspace(state,id)}} : gate.result)}),
-  http.get(`${MOCK_PREFIX}/lab-requests/:organizationId/`, async ({ request, params }) => { const state = await load(); if (state instanceof Response) return state; return reply(readLabWorkspace(state, bearer(request), Number(params.organizationId))) }),
-  http.put(`${MOCK_PREFIX}/lab-requests/:organizationId/settings/`, async ({ request, params }) => { const body = await readJson(request); return commit(state => saveLabSettings(state, bearer(request), Number(params.organizationId), body)) }),
-  http.post(`${MOCK_PREFIX}/lab-requests/:organizationId/`, async ({ request, params }) => { const body = await readJson(request); return commit(state => saveLabRequest(state, bearer(request), Number(params.organizationId), body as unknown as LabSave)) }),
-]

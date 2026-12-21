@@ -75,8 +75,8 @@ describe('access user directory', () => {
 
   it('lists several roles and areas on one row and does not grant the new read right to stored roles', () => {
     const { state, token } = sessionFor(createSeed(), 'owner@example.test', 1)
-    expect(state.roles.every((role) => !role.grantIds.includes('g-access-users-read'))).toBe(true)
-    expect(state.roles.every((role) => !(role.delegationGrantIds ?? []).includes('g-access-users-read'))).toBe(true)
+    expect(state.roles.filter((role) => role.id !== 'role-skoltech-lab').every((role) => !role.grantIds.includes('g-access-users-read'))).toBe(true)
+    expect(state.roles.filter((role) => role.id !== 'role-skoltech-lab').every((role) => !(role.delegationGrantIds ?? []).includes('g-access-users-read'))).toBe(true)
     const created = createRole(state, token, {
       displayName: 'Чтение отчётов проекта',
       description: '',

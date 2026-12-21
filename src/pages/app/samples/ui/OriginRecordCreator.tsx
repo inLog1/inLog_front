@@ -5,6 +5,8 @@ import { Button } from '../../../../shared/ui/button'
 import { Input } from '../../../../shared/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../../../shared/ui/dialog'
 import { batchBilletJunction, editableOriginFields, relationTarget, removeOriginDraft, parseOriginRecordRef, type OriginDraftRecord } from '../model/origin-record'
+import { SampleDateField } from './SampleDateField'
+import { SampleSelect } from './SampleSelect'
 
 export type OriginRecordOption = { id: number; label: string; tabId: number | null; values: Record<string, string> }
 type Frame = { nodeId: number; values: Record<string, string>; billetId: string; returnField?: string; editingId?: number }
@@ -83,7 +85,6 @@ export function OriginRecordCreator({ organizationId, disabled, nodes, fields, r
     setFrames([{ nodeId: draft.nodeId, values: { ...draft.values }, billetId: composition && batch ? String(parseOriginRecordRef(composition.values[String(batch.billetLink.id)] ?? '') ?? '') : '', editingId: draft.id }])
     setError('')
   }
-  const selectClass = 'h-9 w-full rounded-md border border-input bg-card px-2 text-sm'
   return <>
     <div className="space-y-2 rounded-md border border-dashed border-border p-3">
       <p className="text-sm font-medium">Нет нужной записи? Создайте здесь</p>
@@ -104,13 +105,14 @@ export function OriginRecordCreator({ organizationId, disabled, nodes, fields, r
             const label = `Новая запись: ${field.name_ru}`
             const setValue = (value: string) => change({ values: { ...frame!.values, [field.id]: value } })
             return <div key={field.id} className="space-y-1"><label htmlFor={`origin-create-${field.id}`} className="text-sm">{field.name_ru}{node?.required_relation_field_ids?.includes(field.id) ? ' *' : ''}</label>
-              {targetId ? <div className="flex items-start gap-1"><select id={`origin-create-${field.id}`} aria-label={label} className={selectClass} value={value} disabled={busy} onChange={event => setValue(event.target.value)}><option value="">Выберите запись</option>{(records[targetId] ?? []).filter(row => row.tabId == null).map(row => <option key={row.id} value={`@record:${row.id}`}>{row.label}</option>)}</select>{target && !frames.some(item => item.nodeId === target.id) && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => push(target.id, String(field.id))} aria-label={`Создать связанную запись: ${target.name_ru}`}>Создать</Button>}</div>
-                : directoryId || field.type === 'dropdown' ? <select id={`origin-create-${field.id}`} aria-label={label} className={selectClass} value={value} disabled={busy} onChange={event => setValue(event.target.value)}><option value="">Выберите значение</option>{directoryId ? (directories[directoryId] ?? []).map(row => <option key={row.id} value={`@directory:${row.id}`}>{row.label}</option>) : field.dropdown_choices?.map(value => <option key={value}>{value}</option>)}</select>
+              {targetId ? <div className="flex items-start gap-1"><SampleSelect id={`origin-create-${field.id}`} aria-label={label} value={value} disabled={busy} emptyLabel="Выберите запись" options={(records[targetId] ?? []).filter(row => row.tabId == null).map(row => ({ value: `@record:${row.id}`, label: row.label }))} onChange={setValue} />{target && !frames.some(item => item.nodeId === target.id) && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => push(target.id, String(field.id))} aria-label={`Создать связанную запись: ${target.name_ru}`}>Создать</Button>}</div>
+                : directoryId || field.type === 'dropdown' ? <SampleSelect id={`origin-create-${field.id}`} aria-label={label} value={value} disabled={busy} emptyLabel="Выберите значение" options={directoryId ? (directories[directoryId] ?? []).map(row => ({ value: `@directory:${row.id}`, label: row.label })) : (field.dropdown_choices ?? []).map(choice => ({ value: choice, label: choice }))} onChange={setValue} />
                   : field.type === 'file' ? <p className="text-xs text-muted-foreground">Документ пробы добавляется на этапе «Документы».</p>
-                    : <Input id={`origin-create-${field.id}`} aria-label={label} type={field.type === 'date' ? 'date' : field.type === 'integer' || field.type === 'decimal' ? 'number' : 'text'} step={field.type === 'decimal' ? 'any' : undefined} value={value} disabled={busy} onChange={event => setValue(event.target.value)} />}
+                    : field.type === 'date' ? <SampleDateField id={`origin-create-${field.id}`} aria-label={label} value={value} disabled={busy} onChange={setValue} />
+                      : <Input id={`origin-create-${field.id}`} aria-label={label} type={field.type === 'integer' || field.type === 'decimal' ? 'number' : 'text'} step={field.type === 'decimal' ? 'any' : undefined} value={value} disabled={busy} onChange={event => setValue(event.target.value)} />}
             </div>
           })}
-          {junction && <div className="space-y-1 sm:col-span-2"><label htmlFor="origin-billet" className="text-sm">Заготовка партии</label><div className="flex gap-1"><select id="origin-billet" aria-label="Заготовка партии" className={selectClass} value={frame?.billetId} disabled={busy} onChange={event => change({ billetId: event.target.value })}><option value="">Добавить позже</option>{(records[junction.billet.id] ?? []).filter(row => row.tabId == null).map(row => <option key={row.id} value={row.id}>{row.label}</option>)}</select><Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => push(junction.billet.id, 'billet')}>Создать заготовку</Button></div><p className="text-xs text-muted-foreground">Связь сохранится в составе партии и будет доступна в отчёте.</p></div>}
+          {junction && <div className="space-y-1 sm:col-span-2"><label htmlFor="origin-billet" className="text-sm">Заготовка партии</label><div className="flex gap-1"><SampleSelect id="origin-billet" aria-label="Заготовка партии" value={frame?.billetId ?? ''} disabled={busy} emptyLabel="Добавить позже" options={(records[junction.billet.id] ?? []).filter(row => row.tabId == null).map(row => ({ value: String(row.id), label: row.label }))} onChange={billetId => change({ billetId })} /><Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => push(junction.billet.id, 'billet')}>Создать заготовку</Button></div><p className="text-xs text-muted-foreground">Связь сохранится в составе партии и будет доступна в отчёте.</p></div>}
         </div>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => { setFrames(current => current.slice(0, -1)); setError('') }}>{frames.length > 1 ? 'Назад' : 'Отмена'}</Button><Button type="button" disabled={busy} onClick={() => void create()}>{busy ? 'Сохранение…' : frame?.editingId ? 'Сохранить черновик' : 'Добавить в регистрацию'}</Button></div>

@@ -27,6 +27,7 @@ import {
   type SampleLocationChoice,
 } from '../model/edit-plan'
 import { SAMPLE_INSPECTION_MESSAGE_KEY, SAMPLE_ROOM_MESSAGE_KEY, SAMPLE_STAGE_MESSAGE_KEY } from '../model/labels'
+import { SampleDateField } from './SampleDateField'
 
 type Notice =
   | { kind: 'unchanged' }
@@ -248,14 +249,11 @@ export function SampleEditForm({
             {!planned ? (
               <div data-field="receivedAt">
                 <SampleField id="sample-received-at" label={t('samples.form.received')} required>
-                  <Input
+                  <SampleDateField
                     id="sample-received-at"
-                    className="bg-card"
-                    type="date"
-                    required
                     value={draft.receivedAt}
                     aria-invalid={fieldIssue === 'receivedAt' || undefined}
-                    onChange={(event) => edit({ receivedAt: event.target.value })}
+                    onChange={(receivedAt) => edit({ receivedAt })}
                   />
                 </SampleField>
                 {fieldIssue === 'receivedAt' ? <p className="mt-2 text-sm text-destructive">{t('samples.errors.received_at_required')}</p> : null}

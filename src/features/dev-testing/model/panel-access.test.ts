@@ -23,9 +23,11 @@ function access(partial: Partial<SessionAccess>): SessionAccess {
 }
 
 describe('mock test panel access', () => {
-  it('keeps the launcher on an anonymous mock session', () => {
-    expect(mockTestPanelVisible('anonymous', undefined)).toBe(true)
+  it('hides the launcher before a signed-in administrative session is ready', () => {
+    expect(mockTestPanelVisible('anonymous', undefined)).toBe(false)
     expect(mockTestPanelVisible('loading', undefined)).toBe(false)
+    expect(mockTestPanelVisible('unknown', undefined)).toBe(false)
+    expect(mockTestPanelVisible('error', undefined)).toBe(false)
     expect(mockTestPanelVisible('authenticated', undefined)).toBe(false)
   })
 

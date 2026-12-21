@@ -11,6 +11,7 @@ import { REQUEST_AUTHOR_GRANT_IDS, REQUEST_GRANT_DEFINITIONS, REQUEST_GRANT_IDS 
 import { SAMPLE_GRANT_DEFINITIONS, SAMPLE_GRANT_IDS } from './sample-grants'
 import { DEMO_REQUESTS } from '../requests/fixtures'
 import { ensureOrganizationWorkspaces } from '../personnel/workspace'
+import { withSkoltechDemo } from './skoltech-seed'
 import type { MockState } from './types'
 
 const corporation = { type: 'corporation' as const, corporationId: 1 }
@@ -232,5 +233,5 @@ export function createSeed(): MockState {
     ...state,
     users: state.users.map((user) => ({ ...user, fixturePassword: true })),
   }
-  return ensureOrganizationWorkspaces(withPasswords)
+  return withSkoltechDemo(ensureOrganizationWorkspaces(withPasswords))
 }

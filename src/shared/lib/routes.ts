@@ -12,6 +12,7 @@ export const routes = {
     changeEmail: () => '/change-email',
     emailConfirmation: () => '/email-confirmation',
     mockProvider: () => '/auth/mock-provider',
+    demoUsers: () => '/demousers',
     verifyGoogle: () => '/verify-google-account',
     verifySlack: () => '/verify-slack-account',
     verifyYandex: () => '/verify-yandex-account',

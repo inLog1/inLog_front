@@ -31,6 +31,44 @@ function problem(state: MockState, status: number, code: string, detail?: string
   return done(state, status, detail ? { code, detail } : { code })
 }
 
+const WORKING_SCHEMA_READERS = [
+  ['samples', 'read'],
+  ['requests', 'read'],
+  ['reports', 'read'],
+] as const
+
+function organizationScope(organization: { id: number; corporationId: number }) {
+  return {
+    type: 'organization' as const,
+    organizationId: organization.id,
+    corporationId: organization.corporationId,
+  }
+}
+
+/** Working sections may read the schema. Opening the constructor still needs constructor.schema.read. */
+function canReadSchemaForWork(
+  state: MockState,
+  userId: number,
+  organization: { id: number; corporationId: number },
+): boolean {
+  const snapshot = toSnapshot(state)
+  const scope = organizationScope(organization)
+  if (can(snapshot, userId, 'constructor.schema', 'read', scope)) return true
+  return WORKING_SCHEMA_READERS.some(([resource, action]) => can(snapshot, userId, resource, action, scope))
+}
+
+function canReadRecordsForWork(
+  state: MockState,
+  userId: number,
+  organization: { id: number; corporationId: number },
+): boolean {
+  const snapshot = toSnapshot(state)
+  const scope = organizationScope(organization)
+  if (can(snapshot, userId, 'constructor.records', 'read', scope)) return true
+  if (can(snapshot, userId, 'reports', 'generate', scope)) return true
+  return WORKING_SCHEMA_READERS.some(([resource, action]) => can(snapshot, userId, resource, action, scope))
+}
+
 function gate(
   state: MockState,
   token: string | null,
@@ -44,11 +82,11 @@ function gate(
   if (!organization || organization.corporationId !== state.corporation.id) {
     return { ok: false as const, result: done(state, 404, { code: 'not_found' }) }
   }
-  const allowed = can(toSnapshot(state), who.user.id, resource, action, {
-    type: 'organization',
-    organizationId: organization.id,
-    corporationId: organization.corporationId,
-  })
+  const allowed = action === 'read'
+    ? (resource === 'constructor.schema'
+      ? canReadSchemaForWork(state, who.user.id, organization)
+      : canReadRecordsForWork(state, who.user.id, organization))
+    : can(toSnapshot(state), who.user.id, resource, action, organizationScope(organization))
   if (!allowed) return { ok: false as const, result: done(state, 403, { code: 'forbidden' }) }
   return { ok: true as const, user: who.user }
 }

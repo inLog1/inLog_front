@@ -4121,8 +4121,43 @@
         "export-ready": "Database structure downloaded",
         "export-partial": "Structure downloaded without directory values: they are not readable",
         "export-failed": "The structure could not be downloaded"
+    },
+    "demo-users": {
+        "title": "Demo users",
+        "description": "Fictional mock accounts with status, role, login and password. These are not real users and not a product role list.",
+        "back": "Back",
+        "unavailable-title": "The demo user list is unavailable",
+        "unavailable-body": "Test logins and passwords are shown only in mock mode.",
+        "tab-demo": "Demonstration installation",
+        "tab-personal": "Personal installation",
+        "demo-hint": "Initial ready seed. These accounts share one public test password for local mock sign-in. After the mock database is saved, status and assignments may differ.",
+        "personal-hint": "These people appear only beside a manually registered owner. The shared test password does not work for them.",
+        "note-roles": "A role name does not grant permissions by itself. Corporate superadmin is a separate system capability.",
+        "col-name": "Name",
+        "col-status": "Status",
+        "col-role": "Role",
+        "col-login": "Login",
+        "col-password": "Password",
+        "status-active": "Active",
+        "status-blocked": "Blocked",
+        "password-none": "no shared test password",
+        "copy-login": "Copy login",
+        "copy-password": "Copy password",
+        "copied": "Copied",
+        "copy-failed": "Could not copy",
+        "roles": {
+            "owner": "System capability corporate_superadmin; Coordinator role in the corporation",
+            "admin-a": "Laboratory administrator in Laboratory A",
+            "employee-a": "Employee in Laboratory A",
+            "employee-b": "Employee in Laboratory B",
+            "customer": "Customer in the customer organization",
+            "pending": "No assignments",
+            "project-only": "Employee in project A-1",
+            "constructor-reader": "Constructor reader in Laboratory A",
+            "forms-switch": "No assignments; membership in laboratories A and B",
+            "skoltech-admin": "Skoltech laboratory staff in Skoltech, without the database constructor",
+            "skoltech-lab": "Skoltech laboratory staff in Skoltech, without the database constructor",
+            "none": "No assignments"
+        }
     }
-
-
-    
 }

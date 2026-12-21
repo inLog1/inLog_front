@@ -4,6 +4,7 @@ import { Button } from '../../../../shared/ui/button'
 import { Input } from '../../../../shared/ui/input'
 import { sampleSchemaGroups, AUTO_FIELDS } from '../model/sample-schema'
 import type { SampleRegistryConfig, SampleRegistryField } from '../model/registry-config'
+import { SampleSelect } from './SampleSelect'
 
 export function SampleSchemaSettings({ config, onChange, onEditSource }: { config: SampleRegistryConfig; onChange: (next: SampleRegistryConfig) => void; onEditSource: (field: SampleRegistryField) => void }) {
   const groups = sampleSchemaGroups(config)
@@ -29,7 +30,7 @@ export function SampleSchemaSettings({ config, onChange, onEditSource }: { confi
       {group.fields.map((field, index) => matches(field) ? <div key={field.id} className="space-y-1 rounded-lg border border-border bg-card p-2.5">
         <div className="flex flex-wrap items-start gap-2">
           <div className="min-w-0 basis-full space-y-1 lg:min-w-40 lg:basis-0 lg:flex-1"><Input className="h-9" aria-label={`Название поля ${field.label}`} value={field.label} onChange={event => update(field.id, { label: event.target.value, customLabel: true })} onBlur={() => { if (!field.label.trim()) update(field.id, { label: field.sourceName || field.id }) }} /><p className="break-words text-xs text-muted-foreground">{field.sourceLabel || (field.system ? 'Системное поле' : 'Поле карточки')}</p></div>
-          <select aria-label={`Группа поля ${field.label}`} className="h-9 min-w-0 max-w-full flex-1 rounded-md border border-input bg-card px-2 text-sm lg:w-44 lg:flex-none" value={field.section} onChange={event => update(field.id, { section: event.target.value })}>{groups.map(group => <option key={group.id} value={group.id}>{group.label}</option>)}</select>
+          <SampleSelect aria-label={`Группа поля ${field.label}`} className="min-w-0 max-w-full flex-1 lg:w-44 lg:flex-none" value={field.section} options={groups.map(group => ({ value: group.id, label: group.label }))} onChange={section => update(field.id, { section })} />
           <label className="flex h-9 items-center gap-2 text-sm"><input type="checkbox" aria-label={`Обязательное поле ${field.label}`} disabled={AUTO_FIELDS.includes(field.id)} checked={!AUTO_FIELDS.includes(field.id) && (field.requiredOverride ?? Boolean(field.required))} onChange={event => update(field.id, { requiredOverride: event.target.checked })} />Обязательно</label>
           <div className="flex gap-1">{([-1, 1] as const).map(direction => <Button key={direction} type="button" variant="ghost" size="icon" disabled={!group.fields[index + direction]} aria-label={`Поле ${field.label} ${direction === -1 ? 'вверх' : 'вниз'}`} onClick={() => move(field, direction)}>{direction === -1 ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}</Button>)}{!field.system ? <Button type="button" variant="ghost" size="icon" aria-label={`Удалить поле ${field.label}`} onClick={() => onChange({ ...config, fields: config.fields.filter(item => item.id !== field.id) })}><Trash2 className="h-4 w-4 text-destructive" /></Button> : null}</div>
         </div>

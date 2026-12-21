@@ -206,17 +206,20 @@ describe('sample mock storage', () => {
     await updateMockState((state) => registerSample(state, admin.token, root()).state, target)
     await updateMockState((state) => ({ ...state, accessVersion: 4 }), kept)
     const before = await readMockState(target)
-    expect(before.ok && before.state.samples).toHaveLength(1)
+    expect(before.ok && before.state.samples?.filter((item) => item.organizationId === 101)).toHaveLength(1)
     const reset = await resetMockNamespace(target)
     const other = await readMockState(kept)
     expect(reset.schemaVersion).toBe(MOCK_SCHEMA_VERSION)
-    expect(reset.samples).toEqual([])
+    const seeded = createSeed()
+    expect(reset.samples?.map((item) => ({ code: item.code, organizationId: item.organizationId, location: item.location }))).toEqual(
+      seeded.samples?.map((item) => ({ code: item.code, organizationId: item.organizationId, location: item.location })),
+    )
     expect(reset.sampleAttachments).toEqual([])
-    expect(reset.sampleCodeCounters).toEqual({})
-    expect(reset.requests).toEqual(createSeed().requests)
-    expect(reset.users.map((user) => user.id)).toEqual(createSeed().users.map((user) => user.id))
+    expect(reset.sampleCodeCounters).toEqual(seeded.sampleCodeCounters)
+    expect(reset.requests).toEqual(seeded.requests)
+    expect(reset.users.map((user) => user.id)).toEqual(seeded.users.map((user) => user.id))
     expect(other.ok && other.state.accessVersion).toBe(4)
-    expect(other.ok && other.state.samples).toEqual([])
+    expect(other.ok && other.state.samples?.map((item) => item.code)).toEqual(seeded.samples?.map((item) => item.code))
   })
 })
 
@@ -233,7 +236,7 @@ describe('sample mock service', () => {
     expect(created.status).toBe(201)
     const sample = sampleOf(created)
     const year = registrationYear(sample.events[0].at)
-    expect(sample.code).toBe(`PRB-${year}-000001`)
+    expect(sample.code).toBe(`PRB-${year}-000003`)
     expect(sample.id).not.toBe(sample.code)
     expect(sample.organizationId).toBe(101)
     expect(sample.events[0].actor).toBe('Лебедев Борис Ильич')
@@ -242,7 +245,7 @@ describe('sample mock service', () => {
     expect(removed.status).toBe(200)
     expect(sampleOf(removed).deletedAt).toBeTruthy()
     const next = registerSample(removed.state, admin.token, root({ well: '102' }))
-    expect(sampleOf(next).code).toBe(`PRB-${year}-000002`)
+    expect(sampleOf(next).code).toBe(`PRB-${year}-000004`)
     expect(listSamples(next.state, admin.token, 101).body).toMatchObject({
       organizationKind: 'laboratory',
       samples: [expect.objectContaining({ id: sampleOf(next).id })],
@@ -341,7 +344,7 @@ describe('sample mock service', () => {
       receivedAt: '2026-11-17',
       location: 'Стол',
     }))).toBe('invalid_parent')
-    expect(cyclic.samples).toHaveLength(1)
+    expect(cyclic.samples?.filter((item) => item.organizationId === 101)).toHaveLength(1)
   })
 
   it('saves a batch in one result and saves nothing when one row fails', () => {
@@ -353,24 +356,24 @@ describe('sample mock service', () => {
     })
     expect(broken.status).toBe(400)
     expect(codeOf(broken)).toBe('invalid_batch')
-    expect(broken.state.samples).toEqual([])
-    expect(broken.state.sampleCodeCounters).toEqual({})
+    expect(broken.state.samples).toEqual(admin.state.samples)
+    expect(broken.state.sampleCodeCounters).toEqual(admin.state.sampleCodeCounters)
     expect(broken.state.requests).toBe(requests)
     const duplicate = registerSampleBatch(admin.state, admin.token, {
       organizationId: 101,
       csv: csv(line({ code: 'SAME' }), line({ code: 'SAME' })),
     })
     expect(duplicate.status).toBe(400)
-    expect(duplicate.state.samples).toEqual([])
+    expect(duplicate.state.samples).toEqual(admin.state.samples)
     const saved = registerSampleBatch(admin.state, admin.token, {
       organizationId: 101,
       csv: csv(line({ code: 'B-1', well: '001' }), line({ code: 'B-2', well: '002' })),
     })
     expect(saved.status).toBe(201)
-    const created = samplesOf(saved)
+    const created = samplesOf(saved).filter((item) => item.organizationId === 101)
     expect(created).toHaveLength(2)
     const year = registrationYear(created[0].events[0].at)
-    expect(created.map((item) => item.code)).toEqual([`PRB-${year}-000001`, `PRB-${year}-000002`])
+    expect(created.map((item) => item.code)).toEqual([`PRB-${year}-000003`, `PRB-${year}-000004`])
     expect(new Set(created.map((item) => item.id)).size).toBe(2)
     expect(saved.state.requests).toBe(requests)
     const parentCode = created[0].code
@@ -386,7 +389,7 @@ describe('sample mock service', () => {
       csv: 'x'.repeat(MAX_BATCH_BYTES + 1),
     })
     expect(codeOf(oversized)).toBe('file_size')
-    expect(oversized.state.samples).toHaveLength(2)
+    expect(oversized.state.samples?.filter((item) => item.organizationId === 101)).toHaveLength(2)
   })
 
   it('issues different numbers for overlapping registrations', async () => {
@@ -408,10 +411,11 @@ describe('sample mock service', () => {
     const opened = await readMockState(namespace)
     expect(opened.ok).toBe(true)
     if (!opened.ok) return
-    const codes = (opened.state.samples ?? []).map((item) => item.code).sort()
-    const year = registrationYear((opened.state.samples ?? [])[0].events[0].at)
-    expect(codes).toEqual([`PRB-${year}-000001`, `PRB-${year}-000002`])
-    expect(new Set((opened.state.samples ?? []).map((item) => item.id)).size).toBe(2)
+    const created = (opened.state.samples ?? []).filter((item) => item.organizationId === 101)
+    const codes = created.map((item) => item.code).sort()
+    const year = registrationYear(created[0].events[0].at)
+    expect(codes).toEqual([`PRB-${year}-000003`, `PRB-${year}-000004`])
+    expect(new Set(created.map((item) => item.id)).size).toBe(2)
   })
 
   it('keeps each organization on its own samples and grants', () => {

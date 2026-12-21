@@ -12,7 +12,7 @@ import { reportHandlers } from './reports/handlers'
 import { personnelHandlers } from './personnel/handlers'
 import { requestHandlers } from './requests/handlers'
 import { sampleHandlers } from './samples/handlers'
-import { labRequestHandlers } from './requests/lab-requests'
+import { labRequestHandlers } from './requests/lab-request-handlers'
 import { taskHandlers } from './tasks/handlers'
 
 export const handlers: HttpHandler[] = [

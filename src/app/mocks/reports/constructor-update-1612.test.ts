@@ -178,7 +178,7 @@ describe('structural links', () => {
   it('renames a steel sample without losing the prepared-sample rule', () => {
     const owner = session()
     const applied = applyConstructorTemplate(owner.state, owner.token, 102, STEEL_PIPE_TEMPLATE_ID)
-    const sample = applied.state.constructorNodes.find((node) => node.templateKey === 'steel-node-7')!
+    const sample = applied.state.constructorNodes.find((node) => node.organizationId === 102 && node.templateKey === 'steel-node-7')!
     const renamed = updateNode(applied.state, owner.token, 102, sample.id, {
       name_en: 'Specimen',
       name_ru: 'Образец',
@@ -192,7 +192,7 @@ describe('structural links', () => {
       const field = fields.find((item) => item.templateKey === key)!
       return renamed.state.directoryEntries.find((item) => item.directoryId === field.directoryId && Object.values(item.values).includes(label))!
     }
-    const product = renamed.state.constructorNodes.find((node) => node.templateKey === 'steel-node-6')!
+    const product = renamed.state.constructorNodes.find((node) => node.organizationId === 102 && node.templateKey === 'steel-node-6')!
     const productRow = createRecord(renamed.state, owner.token, 102, { group: product.id, data: {} })
     const productId = (productRow.body as { id: number }).id
     const typeField = fields.find((field) => field.templateKey === 'steel-field-52')!

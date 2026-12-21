@@ -9,6 +9,7 @@ import { OriginRecordCreator } from './OriginRecordCreator'
 import { Button } from '../../../../shared/ui/button'
 import { useSampleSchema } from '../model/useSampleSchema'
 import { constructorFilterBinding } from '../model/constructor-filter-fields'
+import { SampleSelect } from './SampleSelect'
 
 type RecordOption = { id: number; label: string; tabId: number | null; values: Record<string, string> }
 type Props = { organizationId: number; disabled: boolean; drafts: OriginDraftRecord[]; onDrafts: (drafts: OriginDraftRecord[]) => void; onApply: (values: Record<string, string>, origin: { field: string; well: string; formation: string; material: string }) => void }
@@ -144,8 +145,8 @@ export function ConstructorSampleOrigin({ organizationId, disabled, drafts, onDr
     {nodesQuery.isError || fieldsQuery.isError || error ? <p role="alert" className="text-sm text-destructive">Не удалось получить данные конструктора. <Button type="button" variant="link" onClick={() => { void nodesQuery.refetch(); void fieldsQuery.refetch(); setRetry(value => value + 1) }}>Повторить</Button></p> : null}
     {loading || nodesQuery.isLoading || fieldsQuery.isLoading ? <p role="status" className="text-sm text-muted-foreground">Загрузка структуры и записей…</p> : null}
     <div className="grid gap-3 sm:grid-cols-2">
-      <label className="space-y-1 text-sm">Сущность<select aria-label="Сущность конструктора" className="h-9 w-full rounded-md border border-input bg-card px-2" value={currentNode} disabled={disabled || loading} onChange={event => { setNodeId(event.target.value); setRecordId('') }}><option value="">Выберите сущность</option>{nodes.map(node => <option key={node.id} value={node.id}>{node.name_ru}</option>)}</select></label>
-      <label className="space-y-1 text-sm">Запись<select aria-label="Запись конструктора" className="h-9 w-full rounded-md border border-input bg-card px-2" value={recordId} disabled={disabled || loading || !currentNode} onChange={event => setRecordId(event.target.value)}><option value="">Выберите запись</option>{(records[Number(currentNode)] ?? []).map(row => <option key={row.id} value={row.id}>{row.label}</option>)}</select></label>
+      <label className="space-y-1 text-sm">Сущность<SampleSelect aria-label="Сущность конструктора" value={currentNode} disabled={disabled || loading} emptyLabel="Выберите сущность" options={nodes.map(node => ({ value: String(node.id), label: node.name_ru }))} onChange={value => { setNodeId(value); setRecordId('') }} /></label>
+      <label className="space-y-1 text-sm">Запись<SampleSelect aria-label="Запись конструктора" value={recordId} disabled={disabled || loading || !currentNode} emptyLabel="Выберите запись" options={(records[Number(currentNode)] ?? []).map(row => ({ value: String(row.id), label: row.label }))} onChange={setRecordId} /></label>
     </div>
     {currentNode && !loading && !error && !(records[Number(currentNode)]?.length) ? <p className="text-xs text-muted-foreground">В этой сущности пока нет записей. Создайте нужные записи ниже.</p> : null}
     <OriginRecordCreator organizationId={organizationId} disabled={disabled || loading || error} nodes={nodes} fields={fields} records={records} directories={directoryOptions} drafts={drafts} onReplace={next => { onDrafts(next); if (Number(recordId) < 0 && !next.some(draft => draft.id === Number(recordId))) setRecordId('') }} nextDraftId={Math.min(0, ...drafts.map(draft => draft.id)) - 1} onDrafts={(created, root) => {
@@ -166,7 +167,7 @@ export function ConstructorSampleOrigin({ organizationId, disabled, drafts, onDr
         </div>
       </div>
     ))}
-    {creatingSample && linked.size > 0 && typeField && <div className="rounded-md border border-border bg-card p-3"><p className="mb-2 text-sm font-medium">Новая проба из изделия</p><label className="space-y-1 text-sm">Тип новой пробы<select aria-label="Тип новой пробы" className="h-9 w-full rounded-md border border-input bg-card px-2" value={chosenType?.id ?? ''} disabled={disabled} onChange={event => setNewSampleType(event.target.value)}>{initialTypes.map(row => <option key={row.id} value={row.id}>{row.label}</option>)}</select></label><p className="mt-2 text-xs text-muted-foreground">Вид пробы: первичная. Общий ID будет присвоен при регистрации.</p></div>}
+    {creatingSample && linked.size > 0 && typeField && <div className="rounded-md border border-border bg-card p-3"><p className="mb-2 text-sm font-medium">Новая проба из изделия</p><label className="space-y-1 text-sm">Тип новой пробы<SampleSelect aria-label="Тип новой пробы" value={chosenType?.id ?? ''} disabled={disabled} options={initialTypes.map(row => ({ value: row.id, label: row.label }))} onChange={setNewSampleType} /></label><p className="mt-2 text-xs text-muted-foreground">Вид пробы: первичная. Общий ID будет присвоен при регистрации.</p></div>}
     <Button type="button" variant="outline" size="sm" disabled={disabled || creatingSample && (!chosenType || !initialMode) || !linked.size || !selected.length || loading || error} onClick={apply}>Использовать выбранные поля</Button>
   </div>
 }

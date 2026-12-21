@@ -52,6 +52,9 @@ const MockProviderPage = mockBuild
 const MockTestPanel = mockBuild
   ? lazy(() => import('../../features/dev-testing/ui/MockTestPanel'))
   : null
+const DemoUsersPage = mockBuild
+  ? lazy(() => import('../../pages/demo-users').then((module) => ({ default: module.DemoUsersPage })))
+  : null
 
 export function AppRouter() {
   return (
@@ -66,6 +69,9 @@ export function AppRouter() {
           <Route path={routes.recoveryMessage()} element={<RecoveryMessagePage />} />
           {MockProviderPage ? (
             <Route path={routes.mockProvider()} element={<Suspense fallback={null}><MockProviderPage /></Suspense>} />
+          ) : null}
+          {DemoUsersPage ? (
+            <Route path={routes.demoUsers()} element={<Suspense fallback={null}><DemoUsersPage /></Suspense>} />
           ) : null}
 
           <Route element={<RequireWorkspace />}>
