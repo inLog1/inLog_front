@@ -194,7 +194,14 @@ it('allows withdrawal only by the initiator and preserves rejected/withdrawn req
   expect((rejected.body as LabRequest).stageId).toBe('rejected')
   expect((rejected.body as LabRequest).assignments).toBe(row.assignments)
   const foreignAuthor = { ...sent.state, labRequests: [{ ...row, authorId: 2 }] }
-  expect(saveLabRequest(foreignAuthor, token, 102, { ...command, id: row.id, revision: row.revision, decision: 'withdraw', reason: 'Не инициатор' }).status).toBe(403)
+  expect(saveLabRequest(foreignAuthor, token, 102, { ...command, id: row.id, revision: row.revision, decision: 'withdraw', reason: 'Суперадмин может отозвать' }).status).toBe(200)
+  const member = loginWithPassword({
+    ...foreignAuthor,
+    roles: [...foreignAuthor.roles, { id: 'role-lab-cancel', displayName: 'Отзыв заявок', grantIds: ['g-requests-read', 'g-requests-cancel', 'g-samples-read'], delegationGrantIds: [], ownerScope: { type: 'organization', organizationId: 102, corporationId: 1 } }],
+    assignments: [...foreignAuthor.assignments, { id: 'asg-lab-cancel', userId: 4, roleId: 'role-lab-cancel', scope: { type: 'organization', organizationId: 102, corporationId: 1 } }],
+  }, 'employee.b@example.test', PUBLIC_FIXTURE_PASSWORD)
+  const memberToken = (member.body as { access_token: string }).access_token
+  expect(saveLabRequest(member.state, memberToken, 102, { ...command, id: row.id, revision: row.revision, decision: 'withdraw', reason: 'Не инициатор' }).status).toBe(403)
 })
 
 it('respects the per-stage decision settings and never adds these actions to a finished request', () => {

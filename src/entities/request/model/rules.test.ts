@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { organizationRequestTotal } from './count'
-import { resolveRequestParties } from './parties'
+import { resolveOversightRequestParties, resolveRequestParties } from './parties'
 import { requestStatusGroup, requestStatusLabelKey } from './status'
 import { requestMatchesTab, requestRegistryStats, requestTabs } from './registry'
 import { canReadRequest, isAuthoredBy, isIncomingSent, isRequestFiler, requestReadDenial } from './visibility'
@@ -55,6 +55,10 @@ describe('request parties', () => {
 
   it('refuses a laboratory request that leaves the active organization out or names a non-laboratory', () => {
     expect(resolveRequestParties(laboratory, otherLaboratory, customer)).toEqual({ ok: false, code: 'foreign_party' })
+    expect(resolveOversightRequestParties(otherLaboratory, customer)).toEqual({
+      ok: true,
+      parties: { customerOrganizationId: 201, executorOrganizationId: 102 },
+    })
     expect(resolveRequestParties(laboratory, customer).ok).toBe(false)
     expect(resolveRequestParties(laboratory, laboratory, null)).toEqual({ ok: false, code: 'foreign_party' })
   })
@@ -117,6 +121,13 @@ describe('request visibility', () => {
     expect(canReadRequest(own, 101, true)).toBe(true)
     expect(canReadRequest(draft, 101, false)).toBe(false)
     expect(canReadRequest(own, 201, true)).toBe(false)
+  })
+
+  it('lets installation oversight read a request outside the active organization', () => {
+    const filed = request({ status: 'draft' })
+    expect(canReadRequest(filed, 102, true, true)).toBe(true)
+    expect(requestReadDenial(filed, 102, true, true)).toBe('ok')
+    expect(requestReadDenial(filed, 102, false, true)).toBe('forbidden')
   })
 
   it('lets only the filing organization delete, including after the request was sent', () => {

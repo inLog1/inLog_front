@@ -10,7 +10,9 @@ export const REQUEST_REASON_MAX = 1000
 export function canReviseRequest(
   request: { status: RequestStatus; customerOrganizationId: number },
   organizationId: number,
+  oversight = false,
 ): boolean {
+  if (oversight) return true
   if (request.status === 'draft') return true
   return request.status === 'rework' && request.customerOrganizationId === organizationId
 }

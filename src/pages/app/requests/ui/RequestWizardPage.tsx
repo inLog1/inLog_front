@@ -24,7 +24,7 @@ import {
 } from '../../../../entities/request'
 import { WorkspaceStatus } from '../../../../features/org-project-selector'
 import { useWorkspaceHref } from '../../../../features/org-project-selector/model/useEnsureOrgProjectParams'
-import { useHasOrganizationGrant, useWorkspaceSection } from '../../../../features/org-project-selector/model/useWorkspaceSection'
+import { useCorporateSuperadmin, useHasOrganizationGrant, useWorkspaceSection } from '../../../../features/org-project-selector/model/useWorkspaceSection'
 import { routes } from '../../../../shared/lib/routes'
 import { useUnsavedSource } from '../../../../shared/session/unsaved-work'
 import {
@@ -203,6 +203,7 @@ function WizardDesk({
   const [uploadBasis] = useUploadRequestBasisMutation()
   const canSend = useHasOrganizationGrant('requests', 'send', organizationId)
   const canUpdate = useHasOrganizationGrant('requests', 'update', organizationId)
+  const oversight = useCorporateSuperadmin()
   const initial = emptyWizardValues(mode)
   const [values, setValues] = useState(initial)
   const [baseline, setBaseline] = useState(() => wizardSignature(initial))
@@ -215,8 +216,9 @@ function WizardDesk({
   const [sending, setSending] = useState(false)
   const [pendingBasisFile, setPendingBasisFile] = useState<File | null>(null)
   const request = requestQuery.currentData?.request
-  const revising = request?.status === 'rework' && request.customerOrganizationId === organizationId
-  if (mode === 'edit' && request && (request.status === 'draft' || revising) && !applied) {
+  const revising = request?.status === 'rework' && (oversight || request.customerOrganizationId === organizationId)
+  const editable = !!request && (oversight || request.status === 'draft' || revising)
+  if (mode === 'edit' && request && editable && !applied) {
     const next = wizardValuesFrom(request)
     setApplied(true)
     setValues(next)
@@ -241,11 +243,11 @@ function WizardDesk({
   const customerId = values.customerOrganizationId ?? organizationId
   const executorId = values.executorOrganizationId ?? (kind === 'laboratory' ? organizationId : null)
   const listed = (items: { id: number }[], id: number | null) => id != null && (partiesLoading || items.some((item) => item.id === id))
-  const customerReady = kind == null || (kind === 'customer'
+  const customerReady = kind == null || oversight || (kind === 'customer'
     ? customerId === organizationId
     : listed(customers.length > 0 ? customers : [{ id: organizationId }], customerId))
   const executorReady = listed(labs, executorId)
-  const activeIsParty = customerId === organizationId || executorId === organizationId
+  const activeIsParty = oversight || customerId === organizationId || executorId === organizationId
   const partyCode = !saveAttempted || (customerReady && executorReady && activeIsParty)
     ? null
     : !executorReady
@@ -262,11 +264,12 @@ function WizardDesk({
     const parsed = inspectRequestDraft(values.details, ids)
     const chosenCustomer = values.customerOrganizationId ?? organizationId
     const chosenExecutor = values.executorOrganizationId ?? (catalog.organizationKind === 'laboratory' ? organizationId : null)
-    const knownCustomer = catalog.organizationKind === 'customer'
-      ? chosenCustomer === organizationId
-      : partiesLoading || customers.some((item) => item.id === chosenCustomer) || chosenCustomer === organizationId
-    const knownExecutor = chosenExecutor != null && (partiesLoading || labs.some((item) => item.id === chosenExecutor))
-    const staysParty = chosenCustomer === organizationId || chosenExecutor === organizationId
+    const knownCustomer = oversight
+      || (catalog.organizationKind === 'customer'
+        ? chosenCustomer === organizationId
+        : partiesLoading || customers.some((item) => item.id === chosenCustomer) || chosenCustomer === organizationId)
+    const knownExecutor = chosenExecutor != null && (oversight || partiesLoading || labs.some((item) => item.id === chosenExecutor))
+    const staysParty = oversight || chosenCustomer === organizationId || chosenExecutor === organizationId
     return {
       blocking,
       parsed,
@@ -464,7 +467,7 @@ function WizardDesk({
       </WorkPage>
     )
   }
-  if (mode === 'edit' && request && request.status !== 'draft' && !revising) {
+  if (mode === 'edit' && request && !editable) {
     return (
       <WorkPage>
         <PageHeader title={t('requests.wizard.title-edit', { number: request.number })} />
@@ -526,7 +529,7 @@ function WizardDesk({
         requestId={mode === 'edit' ? requestId : null}
         basisDocument={request?.basisDocument}
         canSend={canSend && (mode === 'create' || request?.status === 'draft' || revising)}
-        canEditBasis={(mode === 'create' ? canSend : canUpdate) && (mode === 'create' || request?.status === 'draft' || revising)}
+        canEditBasis={(mode === 'create' ? canSend : canUpdate) && (mode === 'create' || editable)}
         pendingBasisFile={pendingBasisFile}
         onPendingBasisFile={mode === 'create' ? setPendingBasisFile : undefined}
         sendGaps={sendGaps}

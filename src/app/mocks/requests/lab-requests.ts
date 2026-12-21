@@ -1,6 +1,8 @@
 import { sampleProjection } from '../samples/projection'
 import { registryConfig, steelWorkspace } from '../samples/registry-settings'
 import type { MockState } from '../db/types'
+import { hasCorporateSuperadmin } from '../../../entities/access/model/grants'
+import { toSnapshot } from '../auth/flow'
 import { allows, enter } from '../personnel/gate'
 import { createRecord, listFields, listNodes, listRecordOptions } from '../constructor/service'
 import type { AdminPanelGroup, AdminPanelNode } from '../../../entities/admin/model/types'
@@ -10,9 +12,13 @@ type LabState = MockState & { labRequestSettings?: Record<number, LabSettings>; 
 function initiatorId(_state: MockState, row: LabRequest) {
   return row.authorId
 }
+function overseesRequests(state: MockState, userId: number) {
+  return hasCorporateSuperadmin(toSnapshot(state), userId)
+}
 function availableActions(state: MockState, userId: number, row: LabRequest): LabDecision[] {
+  const oversight = overseesRequests(state, userId)
   if (labRequestClosed(row)) return []
-  const own = initiatorId(state, row) === userId
+  const own = initiatorId(state, row) === userId || oversight
   if (row.stageId === 'rework') return own ? [...(allows(state, userId, row.organizationId, 'requests', 'send') ? ['resubmit' as const] : []), ...(allows(state, userId, row.organizationId, 'requests', 'cancel') ? ['withdraw' as const] : [])] : []
   const enabled = stageDecisions(row.settings, row.settings.stages.findIndex(step => step.id === row.stageId))
   return enabled.filter(action => action === 'withdraw' ? own && allows(state, userId, row.organizationId, 'requests', 'cancel') : allows(state, userId, row.organizationId, 'requests', action === 'reject' ? 'reject' : 'accept'))
@@ -57,7 +63,7 @@ function labWorkspace(state: MockState, token: string | null, organizationId: nu
     settings: storedSettings ?? defaultLabSettings(nodes, fields),
     requests,
     actions: Object.fromEntries(requests.map(row => [row.id, availableActions(state, gate.user.id, row)])),
-    editableRequestIds: requests.filter(row => !labRequestClosed(row) && allows(state, gate.user.id, organizationId, 'requests', 'update') && (row.stageId !== 'rework' || initiatorId(state, row) === gate.user.id)).map(row => row.id),
+    editableRequestIds: requests.filter(row => !labRequestClosed(row) && allows(state, gate.user.id, organizationId, 'requests', 'update') && (overseesRequests(state, gate.user.id) || row.stageId !== 'rework' || initiatorId(state, row) === gate.user.id)).map(row => row.id),
     samples: sampleProjection(state, token, organizationId, (state.samples ?? []).filter(row => row.organizationId === organizationId && !row.deletedAt)).map(row => ({ id: row.id, code: row.code, marking: row.externalCode ?? '', stage: row.stage ?? 'Поступила', recordId: row.constructorBinding?.recordId, nodeId: row.constructorBinding?.nodeId, source: { ...row, photo: undefined } })),
     directories: Object.fromEntries(state.directoryDefinitions.filter(dir => dir.organizationId === organizationId && !dir.archived).map(dir => [dir.id, state.directoryEntries.filter(entry => entry.organizationId === organizationId && entry.directoryId === dir.id && !entry.archived).map(entry => ({ value: '@directory:' + entry.id, label: Object.values(entry.values).filter(Boolean).join(' · ') }))])),
     permissions: { create: allows(state, gate.user.id, organizationId, 'requests', 'create'), update: allows(state, gate.user.id, organizationId, 'requests', 'update'), configure: allows(state, gate.user.id, organizationId, 'constructor.schema', 'update'), createObjects: allows(state, gate.user.id, organizationId, 'constructor.records', 'create') },
@@ -126,7 +132,7 @@ export function saveLabRequest(state: MockState, token: string | null, organizat
   }
   const stepIndex = old ? settings.stages.findIndex(step => step.id === old.stageId) : 0
   if (old && labRequestClosed(old)) return fail(state, 'Заявка завершена и доступна только для чтения.')
-  if (old?.stageId === 'rework' && initiatorId(state, old) !== gate.user.id) return fail(state, 'Заявку на доработке изменяет инициатор.', 403)
+  if (old?.stageId === 'rework' && initiatorId(state, old) !== gate.user.id && !overseesRequests(state, gate.user.id)) return fail(state, 'Заявку на доработке изменяет инициатор.', 403)
   if (command.advance && old?.stageId === 'rework') return fail(state, 'Используйте действие «Направить повторно».')
 
   if (!command.values || Object.values(command.values).some(value => typeof value !== 'string' || value.length > 5000) || !Array.isArray(command.objects) || !Array.isArray(command.drafts) || !Array.isArray(command.assignments) || command.drafts.length > 50 || command.objects.length > 100 || command.assignments.length > 200) return fail(state, 'Некорректные данные заявки.')

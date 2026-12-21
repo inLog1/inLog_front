@@ -109,7 +109,7 @@ export {
 export { emptyProgramMeta, readProgramMeta, subjectNeedsClarification, withDerivedStudy } from './model/normalize'
 export { REQUEST_STATUSES, REQUEST_STATUS_GROUPS, REQUEST_TITLE_MAX } from './model/types'
 export { isRequestStatus, requestStatusGroup, requestStatusGroupLabelKey, requestStatusLabelKey } from './model/status'
-export { resolveRequestParties, sameRequestParties } from './model/parties'
+export { resolveOversightRequestParties, resolveRequestParties, sameRequestParties } from './model/parties'
 export type { PartyFailure, RequestParties } from './model/parties'
 export { canReadRequest, isAuthoredBy, isFiledByOrganization, isIncomingSent, isRequestFiler, requestReadDenial } from './model/visibility'
 export { copyRequestDetails } from './model/clone'

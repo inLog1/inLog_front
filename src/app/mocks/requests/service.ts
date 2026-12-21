@@ -1,4 +1,4 @@
-import { effectiveGrants, grantAllows } from '../../../entities/access/model/grants'
+import { effectiveGrants, grantAllows, hasCorporateSuperadmin } from '../../../entities/access/model/grants'
 import {
   REQUEST_TITLE_MAX,
   canReadRequest,
@@ -17,6 +17,7 @@ import {
   readRequestReason,
   requestLinkedSampleIds,
   requestReadDenial,
+  resolveOversightRequestParties,
   resolveRequestParties,
   withDerivedStudy,
   type RequestDraftDetails,
@@ -86,6 +87,68 @@ function allows(
     organizationId,
     projectId: null,
   })
+}
+
+/** Installation capability. A role display name is not an input. */
+function overseesRequests(state: MockState, userId: number): boolean {
+  return hasCorporateSuperadmin(toSnapshot(state), userId)
+}
+
+function denialOf(
+  state: MockState,
+  request: RequestRecord,
+  organizationId: number,
+  userId: number,
+  action: 'read' | 'update',
+): 'ok' | 'hidden' | 'forbidden' {
+  return requestReadDenial(
+    request,
+    organizationId,
+    allows(state, userId, organizationId, action),
+    overseesRequests(state, userId),
+  )
+}
+
+function mayRevise(state: MockState, request: RequestRecord, organizationId: number, userId: number): boolean {
+  return canReviseRequest(request, organizationId, overseesRequests(state, userId))
+}
+
+function actsAsParty(state: MockState, userId: number, matches: boolean): boolean {
+  return matches || overseesRequests(state, userId)
+}
+
+function sampleActorOrganization(
+  state: MockState,
+  userId: number,
+  organizationId: number,
+  request: Pick<RequestRecord, 'customerOrganizationId' | 'executorOrganizationId' | 'filedByOrganizationId'>,
+): number {
+  if (!overseesRequests(state, userId)) return organizationId
+  if (organizationId === request.customerOrganizationId || organizationId === request.executorOrganizationId) {
+    return organizationId
+  }
+  return request.filedByOrganizationId ?? request.customerOrganizationId
+}
+
+function resolveUpdatedParties(
+  state: MockState,
+  userId: number,
+  active: MockOrganization,
+  executor: MockOrganization | null,
+  namedCustomer: null | 'absent' | { id: number; kind: MockOrganization['kind'] },
+  request: RequestRecord,
+) {
+  if (!overseesRequests(state, userId)) {
+    return resolveRequestParties(
+      active,
+      executor,
+      namedCustomer === 'absent' || namedCustomer == null ? undefined : namedCustomer,
+    )
+  }
+  const customer = namedCustomer === 'absent' || namedCustomer == null
+    ? organizationOf(state, request.customerOrganizationId)
+    : namedCustomer
+  return resolveOversightRequestParties(executor, customer)
 }
 
 /** Linking a registry row requires samples.read. Request read does not open the registry. */
@@ -231,8 +294,9 @@ export function listRequests(state: MockState, token: string | null, organizatio
   if (!organization) return problem(state, 404, 'not_found')
   const readable = allows(state, who.user.id, organizationId, 'read')
   if (!readable) return problem(state, 403, 'forbidden')
+  const oversight = overseesRequests(state, who.user.id)
   const requests = requestsOf(state)
-    .filter((item) => canReadRequest(item, organizationId, true))
+    .filter((item) => canReadRequest(item, organizationId, true, oversight))
     .map((item) => viewOf(state, item))
   return done(state, 200, { requests, organizationKind: organization.kind })
 }
@@ -248,7 +312,7 @@ export function readRequest(
   if (!organizationOf(state, organizationId)) return problem(state, 404, 'not_found')
   const request = requestsOf(state).find((item) => item.id === requestId)
   if (!request) return problem(state, 404, 'not_found')
-  const denial = requestReadDenial(request, organizationId, allows(state, who.user.id, organizationId, 'read'))
+  const denial = denialOf(state, request, organizationId, who.user.id, 'read')
   if (denial === 'hidden') return problem(state, 404, 'not_found')
   if (denial === 'forbidden') return problem(state, 403, 'forbidden')
   return done(state, 200, present(state, request))
@@ -273,7 +337,7 @@ export function readRequestLinkedSamples(
   if (!organizationOf(state, organizationId)) return problem(state, 404, 'not_found')
   const request = requestsOf(state).find((item) => item.id === requestId)
   if (!request) return problem(state, 404, 'not_found')
-  const denial = requestReadDenial(request, organizationId, allows(state, who.user.id, organizationId, 'read'))
+  const denial = denialOf(state, request, organizationId, who.user.id, 'read')
   if (denial === 'hidden') return problem(state, 404, 'not_found')
   if (denial === 'forbidden') return problem(state, 403, 'forbidden')
   const samples = projectLinkedSamples(
@@ -303,11 +367,13 @@ export function listExecutorLaboratories(
   const label = (item: { id: number; shortName: string }) => ({ id: item.id, shortName: item.shortName })
   const byId = (left: { id: number }, right: { id: number }) => left.id - right.id
   const laboratories = sameCorporation.filter((item) => item.kind === 'laboratory').map(label).sort(byId)
-  const customers = sameCorporation
-    .filter((item) => item.kind === 'customer' || item.id === active.id)
-    .filter((item) => active.kind === 'laboratory' || item.id === active.id)
-    .map(label)
-    .sort(byId)
+  const customers = overseesRequests(state, who.user.id)
+    ? sameCorporation.map(label).sort(byId)
+    : sameCorporation
+      .filter((item) => item.kind === 'customer' || item.id === active.id)
+      .filter((item) => active.kind === 'laboratory' || item.id === active.id)
+      .map(label)
+      .sort(byId)
   return done(state, 200, { laboratories, customers })
 }
 
@@ -387,10 +453,10 @@ export function updateRequest(
   const current = requestsOf(state)
   const request = current.find((item) => item.id === requestId)
   if (!request) return problem(state, 404, 'not_found')
-  const denial = requestReadDenial(request, organizationId, allows(state, who.user.id, organizationId, 'update'))
+  const denial = denialOf(state, request, organizationId, who.user.id, 'update')
   if (denial === 'hidden') return problem(state, 404, 'not_found')
   if (denial === 'forbidden') return problem(state, 403, 'forbidden')
-  if (!canReviseRequest(request, organizationId)) return problem(state, 409, 'not_draft')
+  if (!mayRevise(state, request, organizationId, who.user.id)) return problem(state, 409, 'not_draft')
   const expected = revisionOf(body.expectedRevision)
   if (expected == null) return problem(state, 400, 'invalid_revision')
   if (request.revision !== expected) return problem(state, 409, 'stale_write')
@@ -401,14 +467,20 @@ export function updateRequest(
     ? organizationOf(state, request.customerOrganizationId) ?? null
     : namedParty(state, body.customerOrganizationId)
   if (namedCustomer === 'invalid') return problem(state, 400, 'foreign_party')
-  const resolved = resolveRequestParties(active, executor, namedCustomer === 'absent' ? undefined : namedCustomer)
+  const resolved = resolveUpdatedParties(state, who.user.id, active, executor, namedCustomer, request)
   if (!resolved.ok) return problem(state, 400, resolved.code)
   const parsed = body.details === undefined ? undefined : detailsOf(body.details)
   if (parsed && !parsed.ok) return problem(state, 400, parsed.code)
   const titled = titleWithDetails(body.title, parsed?.details, request.title)
   if (!titled.ok) return problem(state, 400, 'invalid_title')
   if (parsed) {
-    const denied = denyUnstoredSampleLinks(state, who.user.id, active.id, request.details, parsed.details)
+    const denied = denyUnstoredSampleLinks(
+      state,
+      who.user.id,
+      sampleActorOrganization(state, who.user.id, active.id, request),
+      request.details,
+      parsed.details,
+    )
     if (denied) return denied
   }
   const next: RequestRecord = {
@@ -444,10 +516,10 @@ function patchDraft(
   const current = requestsOf(state)
   const request = current.find((item) => item.id === requestId)
   if (!request) return { ok: false, result: problem(state, 404, 'not_found') }
-  const denial = requestReadDenial(request, organizationId, allows(state, who.user.id, organizationId, 'update'))
+  const denial = denialOf(state, request, organizationId, who.user.id, 'update')
   if (denial === 'hidden') return { ok: false, result: problem(state, 404, 'not_found') }
   if (denial === 'forbidden') return { ok: false, result: problem(state, 403, 'forbidden') }
-  if (!canReviseRequest(request, organizationId)) return { ok: false, result: problem(state, 409, 'not_draft') }
+  if (!mayRevise(state, request, organizationId, who.user.id)) return { ok: false, result: problem(state, 409, 'not_draft') }
   const expected = revisionOf(body.expectedRevision)
   if (expected == null) return { ok: false, result: problem(state, 400, 'invalid_revision') }
   if (request.revision !== expected) return { ok: false, result: problem(state, 409, 'stale_write') }
@@ -460,14 +532,20 @@ function patchDraft(
     ? organizationOf(state, request.customerOrganizationId) ?? null
     : namedParty(state, body.customerOrganizationId)
   if (namedCustomer === 'invalid') return { ok: false, result: problem(state, 400, 'foreign_party') }
-  const resolved = resolveRequestParties(active, executor, namedCustomer === 'absent' ? undefined : namedCustomer)
+  const resolved = resolveUpdatedParties(state, who.user.id, active, executor, namedCustomer, request)
   if (!resolved.ok) return { ok: false, result: problem(state, 400, resolved.code) }
   const parsed = body.details === undefined ? undefined : detailsOf(body.details)
   if (parsed && !parsed.ok) return { ok: false, result: problem(state, 400, parsed.code) }
   const titled = titleWithDetails(body.title, parsed?.details, request.title)
   if (!titled.ok) return { ok: false, result: problem(state, 400, 'invalid_title') }
   if (parsed) {
-    const denied = denyUnstoredSampleLinks(state, who.user.id, active.id, request.details, parsed.details)
+    const denied = denyUnstoredSampleLinks(
+      state,
+      who.user.id,
+      sampleActorOrganization(state, who.user.id, active.id, request),
+      request.details,
+      parsed.details,
+    )
     if (denied) return { ok: false, result: denied }
   }
   const next: RequestRecord = {
@@ -500,10 +578,10 @@ export function uploadRequestBasis(
   const current = requestsOf(state)
   const request = current.find((item) => item.id === requestId)
   if (!request) return problem(state, 404, 'not_found')
-  const denial = requestReadDenial(request, organizationId, allows(state, who.user.id, organizationId, 'update'))
+  const denial = denialOf(state, request, organizationId, who.user.id, 'update')
   if (denial === 'hidden') return problem(state, 404, 'not_found')
   if (denial === 'forbidden') return problem(state, 403, 'forbidden')
-  if (!canReviseRequest(request, organizationId)) return problem(state, 409, 'not_draft')
+  if (!mayRevise(state, request, organizationId, who.user.id)) return problem(state, 409, 'not_draft')
   const replaced = replaceBasisFile(state, requestId, file)
   if (!replaced.ok) return problem(state, replaced.code === 'payload_too_large' ? 413 : 400, replaced.code)
   const nextRequest: RequestRecord = { ...request, basisFileId: replaced.stored.id, updatedAt: new Date().toISOString(), revision: request.revision + 1 }
@@ -531,10 +609,10 @@ export function deleteRequest(
   if (!organizationOf(state, organizationId)) return problem(state, 404, 'not_found')
   const request = requestsOf(state).find((item) => item.id === requestId)
   if (!request) return problem(state, 404, 'not_found')
-  const denial = requestReadDenial(request, organizationId, allows(state, who.user.id, organizationId, 'update'))
+  const denial = denialOf(state, request, organizationId, who.user.id, 'update')
   if (denial === 'hidden') return problem(state, 404, 'not_found')
   if (denial === 'forbidden') return problem(state, 403, 'forbidden')
-  if (!isRequestFiler(request, organizationId)) return problem(state, 403, 'not_filer')
+  if (!actsAsParty(state, who.user.id, isRequestFiler(request, organizationId))) return problem(state, 403, 'not_filer')
   const withoutRequest = {
     ...state,
     requests: requestsOf(state).filter((item) => item.id !== request.id),
@@ -555,10 +633,10 @@ export function deleteRequestBasis(
   const current = requestsOf(state)
   const request = current.find((item) => item.id === requestId)
   if (!request) return problem(state, 404, 'not_found')
-  const denial = requestReadDenial(request, organizationId, allows(state, who.user.id, organizationId, 'update'))
+  const denial = denialOf(state, request, organizationId, who.user.id, 'update')
   if (denial === 'hidden') return problem(state, 404, 'not_found')
   if (denial === 'forbidden') return problem(state, 403, 'forbidden')
-  if (!canReviseRequest(request, organizationId)) return problem(state, 409, 'not_draft')
+  if (!mayRevise(state, request, organizationId, who.user.id)) return problem(state, 409, 'not_draft')
   if (!request.basisFileId) return problem(state, 404, 'not_found')
   const stripped = removeBasisFile(state, requestId)
   const nextRequest: RequestRecord = {
@@ -586,7 +664,7 @@ export function readRequestBasisContent(
   if (!organizationOf(state, organizationId)) return problem(state, 404, 'not_found')
   const request = requestsOf(state).find((item) => item.id === requestId)
   if (!request) return problem(state, 404, 'not_found')
-  const denial = requestReadDenial(request, organizationId, allows(state, who.user.id, organizationId, 'read'))
+  const denial = denialOf(state, request, organizationId, who.user.id, 'read')
   if (denial === 'hidden') return problem(state, 404, 'not_found')
   if (denial === 'forbidden') return problem(state, 403, 'forbidden')
   if (request.basisFileId !== fileId) return problem(state, 404, 'not_found')
@@ -619,7 +697,7 @@ export function sendRequest(
   if (!allows(state, who.user.id, organizationId, 'send')) return problem(state, 403, 'forbidden')
   const before = requestsOf(state).find((item) => item.id === requestId)
   if (!before) return problem(state, 404, 'not_found')
-  const readCheck = requestReadDenial(before, organizationId, allows(state, who.user.id, organizationId, 'update'))
+  const readCheck = denialOf(state, before, organizationId, who.user.id, 'update')
   if (readCheck === 'hidden') return problem(state, 404, 'not_found')
   if (readCheck === 'forbidden') return problem(state, 403, 'forbidden')
   if (before.status === 'rework') return resendRequest(state, token, who.user.id, requestId, body)
@@ -649,7 +727,7 @@ function resendRequest(
   if (typeof organizationId !== 'number') return problem(state, 400, 'invalid_organization')
   const before = requestsOf(state).find((item) => item.id === requestId)
   if (!before || before.status !== 'rework') return problem(state, 409, 'invalid_status')
-  if (before.customerOrganizationId !== organizationId) return problem(state, 403, 'not_customer')
+  if (!actsAsParty(state, userId, before.customerOrganizationId === organizationId)) return problem(state, 403, 'not_customer')
   const expected = revisionOf(body.expectedRevision)
   if (expected == null) return problem(state, 400, 'invalid_revision')
   if (before.revision !== expected) return problem(state, 409, 'stale_write')
@@ -731,7 +809,7 @@ function openDecision(
   if (!organizationOf(state, organizationId)) return { ok: false, result: problem(state, 404, 'not_found') }
   const request = requestsOf(state).find((item) => item.id === requestId)
   if (!request) return { ok: false, result: problem(state, 404, 'not_found') }
-  const denial = requestReadDenial(request, organizationId, allows(state, who.user.id, organizationId, 'read'))
+  const denial = denialOf(state, request, organizationId, who.user.id, 'read')
   if (denial === 'hidden') return { ok: false, result: problem(state, 404, 'not_found') }
   if (denial === 'forbidden') return { ok: false, result: problem(state, 403, 'forbidden') }
   if (!allows(state, who.user.id, organizationId, action)) {
@@ -780,7 +858,7 @@ export function startRequestReview(
   const opened = openDecision(state, token, requestId, body, ['organizationId', 'expectedRevision'], 'accept')
   if (!opened.ok) return opened.result
   const { request, organizationId, userId } = opened.gate
-  if (request.executorOrganizationId !== organizationId) return problem(state, 403, 'not_executor')
+  if (!actsAsParty(state, userId, request.executorOrganizationId === organizationId)) return problem(state, 403, 'not_executor')
   if (request.status !== 'sent') return problem(state, 409, 'invalid_status')
   const now = new Date().toISOString()
   const next: RequestRecord = {
@@ -804,7 +882,7 @@ export function returnRequest(
   const opened = openDecision(state, token, requestId, body, ['organizationId', 'expectedRevision', 'reason'], 'accept')
   if (!opened.ok) return opened.result
   const { request, organizationId, userId } = opened.gate
-  if (request.executorOrganizationId !== organizationId) return problem(state, 403, 'not_executor')
+  if (!actsAsParty(state, userId, request.executorOrganizationId === organizationId)) return problem(state, 403, 'not_executor')
   if (request.status !== 'in_review') return problem(state, 409, 'invalid_status')
   const reason = readRequestReason(body.reason)
   if (!reason.ok) return problem(state, 400, reason.code)
@@ -832,7 +910,7 @@ export function rejectRequest(
   const opened = openDecision(state, token, requestId, body, ['organizationId', 'expectedRevision', 'reason'], 'reject')
   if (!opened.ok) return opened.result
   const { request, organizationId, userId } = opened.gate
-  if (request.executorOrganizationId !== organizationId) return problem(state, 403, 'not_executor')
+  if (!actsAsParty(state, userId, request.executorOrganizationId === organizationId)) return problem(state, 403, 'not_executor')
   if (request.status !== 'in_review') return problem(state, 409, 'invalid_status')
   const reason = readRequestReason(body.reason)
   if (!reason.ok) return problem(state, 400, reason.code)
@@ -859,7 +937,7 @@ export function withdrawRequest(
   const opened = openDecision(state, token, requestId, body, ['organizationId', 'expectedRevision'], 'cancel')
   if (!opened.ok) return opened.result
   const { request, organizationId, userId } = opened.gate
-  if (request.customerOrganizationId !== organizationId) return problem(state, 403, 'not_customer')
+  if (!actsAsParty(state, userId, request.customerOrganizationId === organizationId)) return problem(state, 403, 'not_customer')
   if (request.status !== 'sent') return problem(state, 409, 'invalid_status')
   const now = new Date().toISOString()
   const next: RequestRecord = {
@@ -888,7 +966,7 @@ function derivedRequestDetails(
   request: RequestRecord,
   details: RequestDraftDetails,
 ): RequestDraftDetails {
-  const sameOrganization = isRequestFiler(request, organizationId)
+  const sameOrganization = actsAsParty(state, userId, isRequestFiler(request, organizationId))
   const canReadOwnRegistry = canReadOwnSampleRegistry(state, userId, organizationId)
   return {
     ...details,
@@ -921,7 +999,7 @@ export function deriveRequest(
     return problem(state, 409, 'not_derivable')
   }
   const party = request.customerOrganizationId === organizationId || request.executorOrganizationId === organizationId
-  if (!party) return problem(state, 404, 'not_found')
+  if (!actsAsParty(state, userId, party)) return problem(state, 404, 'not_found')
   const now = new Date().toISOString()
   const copyId = `req-${crypto.randomUUID()}`
   const copied = request.details
@@ -1053,17 +1131,21 @@ export function saveRequestProgram(
   const meta = metaOf(request)
   if (meta.approval === 'approved') return problem(state, 409, 'invalid_status')
   const own = ownRequest(request)
-  const executor = request.executorOrganizationId === organizationId
-  const customer = request.customerOrganizationId === organizationId
+  const executor = actsAsParty(state, userId, request.executorOrganizationId === organizationId)
+  const customer = actsAsParty(state, userId, request.customerOrganizationId === organizationId)
   let mode: 'laboratory' | 'customer'
-  if (executor && request.status === 'in_review') {
+  if (executor && request.status === 'in_review' && (own || meta.approval !== 'pending_customer' || !customer)) {
     if (!own && meta.approval === 'pending_customer') return problem(state, 409, 'invalid_status')
     if (!own && customerDefinedProgram(request)) return problem(state, 409, 'customer_program')
     mode = 'laboratory'
-  } else if (executor && request.status === 'program_approval') {
+  } else if (executor && request.status === 'program_approval' && meta.approval !== 'pending_customer') {
     return problem(state, 409, 'invalid_status')
   } else if (customer && meta.approval === 'pending_customer') {
     mode = 'customer'
+  } else if (executor && request.status === 'in_review') {
+    if (!own && meta.approval === 'pending_customer') return problem(state, 409, 'invalid_status')
+    if (!own && customerDefinedProgram(request)) return problem(state, 409, 'customer_program')
+    mode = 'laboratory'
   } else {
     return problem(state, 403, 'not_executor')
   }
@@ -1084,10 +1166,16 @@ export function saveRequestProgram(
       preparedAt: meta.preparedAt ?? now,
     }
   const type = mode === 'laboratory' && meta.approval === 'unspecified' ? 'program_started' : 'program_changed'
-  const denied = denyUnstoredSampleLinks(state, userId, organizationId, request.details, {
-    ...request.details,
-    programMeta: nextMeta,
-  })
+  const denied = denyUnstoredSampleLinks(
+    state,
+    userId,
+    sampleActorOrganization(state, userId, organizationId, request),
+    request.details,
+    {
+      ...request.details,
+      programMeta: nextMeta,
+    },
+  )
   if (denied) return denied
   return commitProgram(state, request, nextMeta, userId, type, meta.approval, request.status)
 }
@@ -1103,7 +1191,7 @@ export function submitRequestProgram(
   const { request, organizationId, userId } = opened.gate
   if (!request.details) return problem(state, 400, 'invalid_draft')
   if (ownRequest(request)) return problem(state, 409, 'own_request')
-  if (request.executorOrganizationId !== organizationId) return problem(state, 403, 'not_executor')
+  if (!actsAsParty(state, userId, request.executorOrganizationId === organizationId)) return problem(state, 403, 'not_executor')
   if (request.status !== 'in_review') return problem(state, 409, 'invalid_status')
   const meta = metaOf(request)
   if (meta.approval !== 'draft' && meta.approval !== 'returned') return problem(state, 409, 'invalid_status')
@@ -1146,12 +1234,12 @@ export function approveRequestProgram(
   const defined = customerDefinedProgram(request)
   if (own) {
     if (request.status !== 'in_review') return problem(state, 409, 'invalid_status')
-    if (request.executorOrganizationId !== organizationId) return problem(state, 403, 'not_executor')
+    if (!actsAsParty(state, userId, request.executorOrganizationId === organizationId)) return problem(state, 403, 'not_executor')
   } else if (defined) {
     if (request.status !== 'in_review') return problem(state, 409, 'invalid_status')
-    if (request.executorOrganizationId !== organizationId) return problem(state, 403, 'not_approver')
-  } else if (request.customerOrganizationId !== organizationId || meta.approval !== 'pending_customer') {
-    if (request.customerOrganizationId !== organizationId) return problem(state, 403, 'not_approver')
+    if (!actsAsParty(state, userId, request.executorOrganizationId === organizationId)) return problem(state, 403, 'not_approver')
+  } else if (!actsAsParty(state, userId, request.customerOrganizationId === organizationId) || meta.approval !== 'pending_customer') {
+    if (!actsAsParty(state, userId, request.customerOrganizationId === organizationId)) return problem(state, 403, 'not_approver')
     return problem(state, 409, 'invalid_status')
   }
   const ready = inspectProgramForApproval({
@@ -1180,10 +1268,16 @@ export function approveRequestProgram(
   const snapshot = copyProgramSnapshot(approved, ready.lines, userId, now)
   if (!snapshot) return problem(state, 400, 'program_invalid')
   const approvedMeta: RequestProgramMeta = { ...approved, approvedSnapshot: snapshot }
-  const denied = denyUnstoredSampleLinks(state, userId, organizationId, request.details, {
-    ...request.details,
-    programMeta: approvedMeta,
-  })
+  const denied = denyUnstoredSampleLinks(
+    state,
+    userId,
+    sampleActorOrganization(state, userId, organizationId, request),
+    request.details,
+    {
+      ...request.details,
+      programMeta: approvedMeta,
+    },
+  )
   if (denied) return denied
   return commitProgram(state, request, approvedMeta, userId, 'program_approved', meta.approval, 'approved')
 }
@@ -1199,7 +1293,7 @@ export function returnRequestProgram(
   const { request, organizationId, userId } = opened.gate
   if (!request.details) return problem(state, 400, 'invalid_draft')
   if (ownRequest(request)) return problem(state, 409, 'own_request')
-  if (request.customerOrganizationId !== organizationId) return problem(state, 403, 'not_customer')
+  if (!actsAsParty(state, userId, request.customerOrganizationId === organizationId)) return problem(state, 403, 'not_customer')
   if (request.status !== 'program_approval' && request.status !== 'in_review') return problem(state, 409, 'invalid_status')
   const meta = metaOf(request)
   if (meta.approval !== 'pending_customer') return problem(state, 409, 'invalid_status')

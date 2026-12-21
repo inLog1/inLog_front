@@ -18,7 +18,7 @@ import { selectSession } from '../../../../entities/session'
 import { selectUser } from '../../../../entities/user/model/selectors'
 import { WorkspaceStatus } from '../../../../features/org-project-selector'
 import { useWorkspaceHref } from '../../../../features/org-project-selector/model/useEnsureOrgProjectParams'
-import { useHasOrganizationGrant, useWorkspaceSection } from '../../../../features/org-project-selector/model/useWorkspaceSection'
+import { useCorporateSuperadmin, useHasOrganizationGrant, useWorkspaceSection } from '../../../../features/org-project-selector/model/useWorkspaceSection'
 import { routes } from '../../../../shared/lib/routes'
 import {
   AlertDialog,
@@ -95,6 +95,7 @@ function RequestsDesk({ organizationId }: { organizationId: number }) {
   const href = useWorkspaceHref()
   const canCreate = useHasOrganizationGrant('requests', 'create', organizationId)
   const canUpdate = useHasOrganizationGrant('requests', 'update', organizationId)
+  const oversight = useCorporateSuperadmin()
   const query = useGetRequestsQuery({ organizationId })
   const [tab, setTab] = useState<RequestTab>('all')
   const [search, setSearch] = useState('')
@@ -155,7 +156,7 @@ function RequestsDesk({ organizationId }: { organizationId: number }) {
     .slice()
     .sort((left, right) => right.createdAt.localeCompare(left.createdAt) || right.number.localeCompare(left.number))
   const openRow = (row: (typeof rows)[number]) => {
-    if (row.status === 'draft' && canUpdate) {
+    if (canUpdate && (oversight || row.status === 'draft')) {
       navigate(href(routes.requests.edit(row.id), 'organization'))
       return
     }
@@ -313,7 +314,7 @@ function RequestsDesk({ organizationId }: { organizationId: number }) {
                   <TableCell className="px-4 text-muted-foreground">{priorityText(row.details?.priority)}</TableCell>
                   <TableCell className="px-4 whitespace-nowrap text-muted-foreground">{when(row.createdAt)}</TableCell>
                   <TableCell className="px-4 text-right">
-                    {canUpdate && isRequestFiler(row, organizationId) ? (
+                    {canUpdate && (oversight || isRequestFiler(row, organizationId)) ? (
                       <div className="flex justify-end">
                         <RequestActionsMenu number={row.number} onDelete={() => askDelete({ id: row.id, number: row.number })} />
                       </div>

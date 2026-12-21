@@ -251,8 +251,8 @@ describe('linked samples of a request', () => {
 
     const owner = session('owner@example.test', laboratoryAfter.state)
     const ownerOtherOrg = readRequestLinkedSamples(owner.state, owner.token, 102, draft.id)
-    expect(ownerOtherOrg.status).toBe(404)
-    expect(JSON.stringify(ownerOtherOrg.body)).not.toContain(draft.sample.code)
+    expect(ownerOtherOrg.status).toBe(200)
+    expect(linkedOf(ownerOtherOrg)?.map((item) => item.id)).toEqual([draft.sample.id, draft.child.id])
     const ownerParty = readRequestLinkedSamples(owner.state, owner.token, 101, draft.id)
     expect(ownerParty.status).toBe(200)
     expect(linkedOf(ownerParty)?.map((item) => item.id)).toEqual([draft.sample.id, draft.child.id])

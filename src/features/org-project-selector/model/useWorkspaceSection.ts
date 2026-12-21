@@ -158,6 +158,18 @@ export function useHasOrganizationGrant(resource: string, action: string, organi
     return grantAllows(access.data.effectiveGrants, resource, action, { organizationId, projectId: null })
 }
 
+/**
+ * Installation capability, not a role display name.
+ * Live mode does not invent this flag: the server remains the authority.
+ */
+export function useCorporateSuperadmin(): boolean {
+    const access = useGetSessionAccessQuery(undefined, { skip: !mockMode })
+    if (!mockMode) return false
+    if (access.isLoading || access.isUninitialized || !access.data) return false
+    if (access.data.accessState !== 'ready') return false
+    return access.data.systemCapabilities.includes('corporate_superadmin')
+}
+
 export function useWorkspaceSection(
     scope: 'organization' | 'project',
     permission?: SectionPermission,

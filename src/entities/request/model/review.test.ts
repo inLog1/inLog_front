@@ -12,6 +12,7 @@ describe('request review access', () => {
     expect(canReviseRequest({ status: 'rejected', customerOrganizationId: 201 }, 201)).toBe(false)
     expect(canReviseRequest({ status: 'withdrawn', customerOrganizationId: 201 }, 201)).toBe(false)
     expect(canReviseRequest({ status: 'draft', customerOrganizationId: 201 }, 101)).toBe(true)
+    expect(canReviseRequest({ status: 'sent', customerOrganizationId: 201 }, 102, true)).toBe(true)
   })
 
   it('requires a reason and keeps the trimmed text', () => {

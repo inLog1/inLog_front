@@ -31,14 +31,15 @@ export function programActions(input: {
   canManage: boolean
   canApprove: boolean
   editing: boolean
+  oversight?: boolean
 }): ProgramAction[] {
   const reviewing = input.status === 'in_review'
   const awaitingCustomer = input.status === 'program_approval'
     || (reviewing && input.meta.approval === 'pending_customer')
   if ((!reviewing && !awaitingCustomer) || input.meta.approval === 'approved') return []
   const own = input.customerOrganizationId === input.executorOrganizationId
-  const executor = input.organizationId === input.executorOrganizationId
-  const customer = input.organizationId === input.customerOrganizationId
+  const executor = input.oversight === true || input.organizationId === input.executorOrganizationId
+  const customer = input.oversight === true || input.organizationId === input.customerOrganizationId
   const defined = customerProgramIsComplete(input.needs)
     && input.meta.lines.length === 0
     && input.meta.preparedBy !== 'laboratory'

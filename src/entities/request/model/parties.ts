@@ -38,6 +38,23 @@ export function resolveRequestParties(
   }
 }
 
+/**
+ * Installation oversight may keep or rename parties without being a party itself.
+ * The executor still has to be a laboratory. The role display name is not an input.
+ */
+export function resolveOversightRequestParties(
+  executor: RequestParty | null,
+  customer: RequestParty | null,
+): PartyResult {
+  if (!executor) return { ok: false, code: 'unknown_executor' }
+  if (executor.kind !== 'laboratory') return { ok: false, code: 'not_laboratory' }
+  if (!customer) return { ok: false, code: 'foreign_party' }
+  return {
+    ok: true,
+    parties: { customerOrganizationId: customer.id, executorOrganizationId: executor.id },
+  }
+}
+
 export function sameRequestParties(left: RequestParties, right: RequestParties): boolean {
   return left.customerOrganizationId === right.customerOrganizationId
     && left.executorOrganizationId === right.executorOrganizationId

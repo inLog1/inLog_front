@@ -32,8 +32,14 @@ export function isRequestFiler(
  * A draft is visible only to the organization that filed it. The other party sees it after it leaves draft.
  * Own-record scope is not consulted here.
  */
-export function canReadRequest(request: VisibleRequest, activeOrganizationId: number, readable: boolean): boolean {
+export function canReadRequest(
+  request: VisibleRequest,
+  activeOrganizationId: number,
+  readable: boolean,
+  oversight = false,
+): boolean {
   if (!readable) return false
+  if (oversight) return true
   const party = request.customerOrganizationId === activeOrganizationId
     || request.executorOrganizationId === activeOrganizationId
   if (!party) return false
@@ -46,7 +52,9 @@ export function requestReadDenial(
   request: VisibleRequest,
   activeOrganizationId: number,
   readable: boolean,
+  oversight = false,
 ): 'ok' | 'hidden' | 'forbidden' {
+  if (oversight) return readable ? 'ok' : 'forbidden'
   const party = request.customerOrganizationId === activeOrganizationId
     || request.executorOrganizationId === activeOrganizationId
   if (!party) return 'hidden'

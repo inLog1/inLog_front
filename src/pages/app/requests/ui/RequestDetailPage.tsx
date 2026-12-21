@@ -21,7 +21,7 @@ import {
 } from '../../../../entities/request'
 import { WorkspaceStatus } from '../../../../features/org-project-selector'
 import { useWorkspaceHref } from '../../../../features/org-project-selector/model/useEnsureOrgProjectParams'
-import { useHasOrganizationGrant, useWorkspaceSection } from '../../../../features/org-project-selector/model/useWorkspaceSection'
+import { useCorporateSuperadmin, useHasOrganizationGrant, useWorkspaceSection } from '../../../../features/org-project-selector/model/useWorkspaceSection'
 import { routes } from '../../../../shared/lib/routes'
 import { Button } from '../../../../shared/ui/button'
 import { PageHeader, PageState, WorkPage } from '../../../../shared/ui/page'
@@ -77,6 +77,7 @@ function RequestCard({ organizationId, requestId }: { organizationId: number; re
   const canCreate = useHasOrganizationGrant('requests', 'create', organizationId)
   const canManageProgram = useHasOrganizationGrant('requests', 'manage_program', organizationId)
   const canApproveProgram = useHasOrganizationGrant('requests', 'approve_program', organizationId)
+  const oversight = useCorporateSuperadmin()
   const [startReview, startState] = useStartRequestReviewMutation()
   const [returnRequest, returnState] = useReturnRequestMutation()
   const [rejectRequest, rejectState] = useRejectRequestMutation()
@@ -136,8 +137,8 @@ function RequestCard({ organizationId, requestId }: { organizationId: number; re
     )
   }
 
-  const executor = request.executorOrganizationId === organizationId
-  const customer = request.customerOrganizationId === organizationId
+  const executor = oversight || request.executorOrganizationId === organizationId
+  const customer = oversight || request.customerOrganizationId === organizationId
   const meta = readProgramMeta(request.details?.programMeta)
   const needs = request.details?.needs ?? []
   const programLines = meta.approval === 'approved' && meta.approvedSnapshot
@@ -154,6 +155,7 @@ function RequestCard({ organizationId, requestId }: { organizationId: number; re
     canManage: canManageProgram,
     canApprove: canApproveProgram,
     editing,
+    oversight,
   })
   const seed = programEditorSeed(request)
   if (request.revision !== seenRevision) {
@@ -190,12 +192,12 @@ function RequestCard({ organizationId, requestId }: { organizationId: number; re
       {customer && canCancel && request.status === 'sent' ? (
         <Button type="button" variant="outline" disabled={busy} onClick={() => setDialog('withdraw')}>{t('requests.review.withdraw')}</Button>
       ) : null}
-      {customer && canUpdate && request.status === 'rework' ? (
+      {canUpdate && (oversight || (customer && request.status === 'rework')) ? (
         <Button type="button" disabled={busy} onClick={() => navigate(href(routes.requests.edit(request.id), 'organization'))}>
           {t('requests.card.open-edit')}
         </Button>
       ) : null}
-      {customer && canUpdate && request.status === 'draft' ? (
+      {customer && canUpdate && request.status === 'draft' && !oversight ? (
         <Button type="button" disabled={busy} onClick={() => navigate(href(routes.requests.edit(request.id), 'organization'))}>
           {t('requests.card.open-edit')}
         </Button>
