@@ -327,7 +327,7 @@ const ConstructorTableWrapper = ({ groups, data, isShowTitle = true, addRowButto
                 ) : null
             ))}
             {isShowTitle && (
-                <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="mb-2 flex items-center gap-2">
                     <h4 className="min-w-0 text-sm font-semibold">{t('admin-page.table')}</h4>
                     <div ref={setTitleAddRowSlot} className="flex shrink-0 items-center" />
                 </div>

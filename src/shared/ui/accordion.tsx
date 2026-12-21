@@ -28,18 +28,39 @@ const AccordionTrigger = React.forwardRef<
   }
 >(({ className, children, actions, ...props }, ref) => (
   <AccordionPrimitive.Header className="flex items-center gap-2">
-    <AccordionPrimitive.Trigger
-      ref={ref}
-      className={cn(
-        "flex flex-1 cursor-pointer items-center justify-between py-3 px-2 text-sm font-medium transition-all duration-200 rounded-md hover:bg-muted/50 hover:no-underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&[data-state=open]>svg]:rotate-180",
-        className
-      )}
-      {...props}
-    >
-      {children}
-      <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-in-out" />
-    </AccordionPrimitive.Trigger>
-    {actions}
+    {actions ? (
+      <>
+        <AccordionPrimitive.Trigger
+          ref={ref}
+          className={cn(
+            "flex shrink-0 cursor-pointer items-center py-3 px-2 text-sm font-medium transition-all duration-200 rounded-md hover:bg-muted/50 hover:no-underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+            className
+          )}
+          {...props}
+        >
+          {children}
+        </AccordionPrimitive.Trigger>
+        {actions}
+        <AccordionPrimitive.Trigger
+          aria-label={typeof children === "string" ? children : undefined}
+          className="flex flex-1 cursor-pointer items-center justify-end py-3 px-2 text-sm font-medium transition-all duration-200 rounded-md hover:bg-muted/50 hover:no-underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&[data-state=open]>svg]:rotate-180"
+        >
+          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-in-out" />
+        </AccordionPrimitive.Trigger>
+      </>
+    ) : (
+      <AccordionPrimitive.Trigger
+        ref={ref}
+        className={cn(
+          "flex flex-1 cursor-pointer items-center justify-between py-3 px-2 text-sm font-medium transition-all duration-200 rounded-md hover:bg-muted/50 hover:no-underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&[data-state=open]>svg]:rotate-180",
+          className
+        )}
+        {...props}
+      >
+        {children}
+        <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-in-out" />
+      </AccordionPrimitive.Trigger>
+    )}
   </AccordionPrimitive.Header>
 ))
 AccordionTrigger.displayName = AccordionPrimitive.Trigger.displayName

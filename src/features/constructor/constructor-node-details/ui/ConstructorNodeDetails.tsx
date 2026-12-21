@@ -145,7 +145,7 @@ const ConstructorNodeDetails = (props: Props) => {
             >
                 <AccordionItem value="table">
                     <AccordionTrigger
-                        actions={<div ref={setTableAddRowSlot} className="flex shrink-0 items-center pr-2" />}
+                        actions={<div ref={setTableAddRowSlot} className="flex shrink-0 items-center" />}
                     >
                         {t('admin-page.table')}
                     </AccordionTrigger>
