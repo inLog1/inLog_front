@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { loginWithPassword } from '../auth/flow'
-import { PUBLIC_FIXTURE_PASSWORD } from '../db/constants'
+import { MOCK_SCHEMA_VERSION, PUBLIC_FIXTURE_PASSWORD } from '../db/constants'
 import { migrateMockDocument } from '../db/migrate'
 import { createSeed } from '../db/seed'
 import type { MockState } from '../db/types'
@@ -26,7 +26,7 @@ describe('constructor document migration 23', () => {
     const legacy = { ...seed, schemaVersion: 22, reportTemplates: undefined } as MockState
     const first = migrateMockDocument(legacy)
     expect(first?.changed).toBe(true)
-    expect(first?.state.schemaVersion).toBe(23)
+    expect(first?.state.schemaVersion).toBe(MOCK_SCHEMA_VERSION)
     expect(first?.state.reportTemplates).toEqual([])
     expect(first?.state.constructorNodes).toEqual(seed.constructorNodes)
     expect(first?.state.users.map((user) => user.id)).toEqual(seed.users.map((user) => user.id))

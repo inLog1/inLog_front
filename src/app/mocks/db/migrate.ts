@@ -16,6 +16,7 @@ import { SAMPLE_GRANT_DEFINITIONS, SAMPLE_GRANT_FROM_REQUEST } from './sample-gr
 import { ensureAssignedAdministratorStaff } from '../personnel/administrator-card'
 import { ensureOrganizationWorkspaces } from '../personnel/workspace'
 import { withResidentUsers } from './resident-users'
+import { ensureDemoLaboratories } from './ensure-demo-laboratories'
 import { directorySemanticKey } from '../../../entities/admin/model/constructor-rule-keys'
 import { migrateLegacyDropdownFields } from '../constructor/legacy-dropdown'
 import type { MockState } from './types'
@@ -82,6 +83,10 @@ import type { SampleCodeCounters } from '../../../entities/sample'
  * the schedules, admissions and documents read. It does not invent employees, courses or rows.
  * Version 23 adds an empty reportTemplates list when it is missing.
  * Existing constructor rows, template ids and permissions are not rewritten.
+ * Version 24 adds the Skoltech and NTC TMK demonstration laboratories when a saved
+ * demo document was stored before those accounts existed. Personal installations
+ * stay unchanged. Existing sessions, names and unrelated records are kept.
+ * A later removal of those accounts is not restored.
  */
 export function migrateMockDocument(record: MockState): { state: MockState; changed: boolean } | null {
   if (!Number.isInteger(record.schemaVersion) || record.schemaVersion < 1 || record.schemaVersion > MOCK_SCHEMA_VERSION) {
@@ -163,16 +168,18 @@ export function migrateMockDocument(record: MockState): { state: MockState; chan
   const reportTemplatesChanged = withReportTemplates !== withPersonnelRecords
   const withFixturePeople = renameFixturePeople(withReportTemplates)
   const fixturePeopleChanged = withFixturePeople !== withReportTemplates
-  if (!rolesChanged && !revisionChanged && !versionChanged && !tasksChanged && !constructorChanged && !auditChanged && !formsChanged && !viewsChanged && !daysChanged && !sectionsChanged && !roleGrantsChanged && !installationChanged && !revisionsChanged && !personnelChanged && !adminStaffChanged && !residentsChanged && !requestsChanged && !requestBodiesChanged && !requestFilesChanged && !samplesChanged && !sampleGrantsChanged && !programRolesChanged && !sampleRolesChanged && !fixturePersonnelChanged && !fixtureOrgChanged && !templatesChanged && !dropdownsChanged && !semanticKeysChanged && !orgConfigsChanged && !schemeLayoutsChanged && !personnelRecordsChanged && !reportTemplatesChanged && !fixturePeopleChanged) {
+  const withDemoLabs = record.schemaVersion < 24 ? ensureDemoLaboratories(withFixturePeople) : withFixturePeople
+  const demoLabsChanged = withDemoLabs !== withFixturePeople
+  if (!rolesChanged && !revisionChanged && !versionChanged && !tasksChanged && !constructorChanged && !auditChanged && !formsChanged && !viewsChanged && !daysChanged && !sectionsChanged && !roleGrantsChanged && !installationChanged && !revisionsChanged && !personnelChanged && !adminStaffChanged && !residentsChanged && !requestsChanged && !requestBodiesChanged && !requestFilesChanged && !samplesChanged && !sampleGrantsChanged && !programRolesChanged && !sampleRolesChanged && !fixturePersonnelChanged && !fixtureOrgChanged && !templatesChanged && !dropdownsChanged && !semanticKeysChanged && !orgConfigsChanged && !schemeLayoutsChanged && !personnelRecordsChanged && !reportTemplatesChanged && !fixturePeopleChanged && !demoLabsChanged) {
     return { state: record, changed: false }
   }
   return {
     changed: true,
     state: {
-      ...withFixturePeople,
+      ...withDemoLabs,
       schemaVersion: MOCK_SCHEMA_VERSION,
       recordRevision,
-      roles: fixtureOrg.roles,
+      roles: withDemoLabs.roles,
     },
   }
 }
