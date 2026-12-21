@@ -274,7 +274,7 @@ describe('constructor and report mocks', () => {
     expect(migrated?.state.sections).toEqual([])
     expect(migrated?.state.sectionDrafts).toEqual([])
     expect(migrated?.state.sectionVersions).toEqual([])
-    expect(migrated?.state.roles.filter((role) => role.id !== 'role-skoltech-lab').every((role) => role.grantIds.every((id) => !id.startsWith('g-forms') && !id.startsWith('g-form-records') && !id.startsWith('g-sections')))).toBe(true)
+    expect(migrated?.state.roles.filter((role) => role.id !== 'role-skoltech-lab' && role.id !== 'role-ntc-tmk-lab').every((role) => role.grantIds.every((id) => !id.startsWith('g-forms') && !id.startsWith('g-form-records') && !id.startsWith('g-sections')))).toBe(true)
     expect(migrated?.state.tasks.find((task) => task.projectId === 1001 && task.slug === 'shared-sample')?.name).toBe('Сохранено')
     expect(migrated?.state.assignments.find((item) => item.id === 'asg-employee-a')?.roleId).toBe('role-lab-admin')
     expect(migrated?.state.roles.find((role) => role.id === 'role-owner')?.grantIds).toEqual(['g-projects'])

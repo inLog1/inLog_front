@@ -236,7 +236,7 @@ describe('sample mock service', () => {
     expect(created.status).toBe(201)
     const sample = sampleOf(created)
     const year = registrationYear(sample.events[0].at)
-    expect(sample.code).toBe(`PRB-${year}-000003`)
+    expect(sample.code).toBe(`PRB-${year}-000005`)
     expect(sample.id).not.toBe(sample.code)
     expect(sample.organizationId).toBe(101)
     expect(sample.events[0].actor).toBe('Лебедев Борис Ильич')
@@ -245,7 +245,7 @@ describe('sample mock service', () => {
     expect(removed.status).toBe(200)
     expect(sampleOf(removed).deletedAt).toBeTruthy()
     const next = registerSample(removed.state, admin.token, root({ well: '102' }))
-    expect(sampleOf(next).code).toBe(`PRB-${year}-000004`)
+    expect(sampleOf(next).code).toBe(`PRB-${year}-000006`)
     expect(listSamples(next.state, admin.token, 101).body).toMatchObject({
       organizationKind: 'laboratory',
       samples: [expect.objectContaining({ id: sampleOf(next).id })],
@@ -373,7 +373,7 @@ describe('sample mock service', () => {
     const created = samplesOf(saved).filter((item) => item.organizationId === 101)
     expect(created).toHaveLength(2)
     const year = registrationYear(created[0].events[0].at)
-    expect(created.map((item) => item.code)).toEqual([`PRB-${year}-000003`, `PRB-${year}-000004`])
+    expect(created.map((item) => item.code)).toEqual([`PRB-${year}-000005`, `PRB-${year}-000006`])
     expect(new Set(created.map((item) => item.id)).size).toBe(2)
     expect(saved.state.requests).toBe(requests)
     const parentCode = created[0].code
@@ -414,7 +414,7 @@ describe('sample mock service', () => {
     const created = (opened.state.samples ?? []).filter((item) => item.organizationId === 101)
     const codes = created.map((item) => item.code).sort()
     const year = registrationYear(created[0].events[0].at)
-    expect(codes).toEqual([`PRB-${year}-000003`, `PRB-${year}-000004`])
+    expect(codes).toEqual([`PRB-${year}-000005`, `PRB-${year}-000006`])
     expect(new Set(created.map((item) => item.id)).size).toBe(2)
   })
 

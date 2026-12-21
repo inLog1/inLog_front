@@ -4,11 +4,11 @@
 
 Логин — рабочая почта. Для локального mock-входа у демонстрационных аккаунтов один публичный тестовый пароль: `InlogDemo2026!`. Он не используется в live и не является секретом.
 
-Источник: `src/app/mocks/db/seed.ts`, `src/app/mocks/db/skoltech-seed.ts`, `src/app/mocks/db/constants.ts`, `src/app/mocks/db/resident-users.ts`.
+Источник: `src/app/mocks/db/seed.ts`, `src/app/mocks/db/skoltech-seed.ts`, `src/app/mocks/db/ntc-tmk-seed.ts`, `src/app/mocks/db/constants.ts`, `src/app/mocks/db/resident-users.ts`.
 
 ## Демонстрационная установка
 
-Сид `ready` в namespace `inlog:mock:corporate-v2`. Все одиннадцать аккаунтов в исходном состоянии активны (`active`).
+Сид `ready` в namespace `inlog:mock:corporate-v2`. Все тринадцать аккаунтов в исходном состоянии активны (`active`).
 
 | Имя | Статус | Роль | Логин | Пароль |
 | --- | --- | --- | --- | --- |
@@ -23,6 +23,8 @@
 | Ирина Павловна Седова | `active` | Назначений нет; membership в лабораториях А и Б | `forms.switch@example.test` | `InlogDemo2026!` |
 | Марина Олеговна Савельева | `active` | «Сотрудник лаборатории Сколтех» в организации Сколтех (org 401); разделы кроме конструктора БД | `skoltech.admin@example.test` | `InlogDemo2026!` |
 | Дмитрий Андреевич Котов | `active` | «Сотрудник лаборатории Сколтех» в организации Сколтех (org 401); разделы кроме конструктора БД | `skoltech.lab@example.test` | `InlogDemo2026!` |
+| Анна Павловна Беляева | `active` | «Сотрудник лаборатории НТЦ ТМК» в организации НТЦ ТМК (org 402); разделы кроме конструктора БД | `ntc.tmk.admin@example.test` | `InlogDemo2026!` |
+| Игорь Сергеевич Данилов | `active` | «Сотрудник лаборатории НТЦ ТМК» в организации НТЦ ТМК (org 402); разделы кроме конструктора БД | `ntc.tmk.lab@example.test` | `InlogDemo2026!` |
 
 После сохранения mock-базы статус, назначения и состав пользователей могут отличаться от сида. Сброс тестовых данных возвращает этот набор.
 

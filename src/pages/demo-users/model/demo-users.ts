@@ -23,6 +23,8 @@ export const DEMO_INSTALLATION_USERS: readonly DemoUserRow[] = [
   { id: 'forms-switch', fullName: 'Ирина Павловна Седова', status: 'active', roleKey: 'demo-users.roles.forms-switch', login: 'forms.switch@example.test', password: DEMO_FIXTURE_PASSWORD },
   { id: 'skoltech-admin', fullName: 'Марина Олеговна Савельева', status: 'active', roleKey: 'demo-users.roles.skoltech-admin', login: 'skoltech.admin@example.test', password: DEMO_FIXTURE_PASSWORD },
   { id: 'skoltech-lab', fullName: 'Дмитрий Андреевич Котов', status: 'active', roleKey: 'demo-users.roles.skoltech-lab', login: 'skoltech.lab@example.test', password: DEMO_FIXTURE_PASSWORD },
+  { id: 'ntc-tmk-admin', fullName: 'Анна Павловна Беляева', status: 'active', roleKey: 'demo-users.roles.ntc-tmk-admin', login: 'ntc.tmk.admin@example.test', password: DEMO_FIXTURE_PASSWORD },
+  { id: 'ntc-tmk-lab', fullName: 'Игорь Сергеевич Данилов', status: 'active', roleKey: 'demo-users.roles.ntc-tmk-lab', login: 'ntc.tmk.lab@example.test', password: DEMO_FIXTURE_PASSWORD },
 ]
 
 export const PERSONAL_INSTALLATION_USERS: readonly DemoUserRow[] = [

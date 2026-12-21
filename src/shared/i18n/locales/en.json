@@ -4233,6 +4233,8 @@
             "forms-switch": "No assignments; membership in laboratories A and B",
             "skoltech-admin": "Skoltech laboratory staff in Skoltech, without the database constructor",
             "skoltech-lab": "Skoltech laboratory staff in Skoltech, without the database constructor",
+            "ntc-tmk-admin": "NTC TMK laboratory staff in NTC TMK, without the database constructor",
+            "ntc-tmk-lab": "NTC TMK laboratory staff in NTC TMK, without the database constructor",
             "none": "No assignments"
         }
     }

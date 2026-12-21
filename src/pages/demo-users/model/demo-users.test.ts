@@ -15,6 +15,8 @@ describe('demo users catalog', () => {
       'forms.switch@example.test',
       'skoltech.admin@example.test',
       'skoltech.lab@example.test',
+      'ntc.tmk.admin@example.test',
+      'ntc.tmk.lab@example.test',
     ])
     expect(DEMO_INSTALLATION_USERS.every((user) => user.password === DEMO_FIXTURE_PASSWORD)).toBe(true)
     expect(DEMO_INSTALLATION_USERS.every((user) => user.status === 'active')).toBe(true)
