@@ -23,7 +23,7 @@ function access(partial: Partial<SessionAccess>): SessionAccess {
 }
 
 describe('mock test panel access', () => {
-  it('hides the launcher before a signed-in administrative session is ready', () => {
+  it('hides the launcher before a signed-in session is ready', () => {
     expect(mockTestPanelVisible('anonymous', undefined)).toBe(false)
     expect(mockTestPanelVisible('loading', undefined)).toBe(false)
     expect(mockTestPanelVisible('unknown', undefined)).toBe(false)
@@ -31,19 +31,19 @@ describe('mock test panel access', () => {
     expect(mockTestPanelVisible('authenticated', undefined)).toBe(false)
   })
 
-  it('shows the panel to the installation owner and to a person who can assign roles', () => {
+  it('hides the panel from the installation owner and from a person who can assign roles', () => {
     expect(canUseMockTestPanel(access({
       identityId: 1,
       systemCapabilities: ['corporate_superadmin'],
-    }))).toBe(true)
+    }))).toBe(false)
     expect(canUseMockTestPanel(access({
       identityId: 2,
       effectiveGrants: [orgGrant('assignments', 'update')],
-    }))).toBe(true)
+    }))).toBe(false)
     expect(mockTestPanelVisible('authenticated', access({
       identityId: 2,
       effectiveGrants: [orgGrant('assignments', 'update')],
-    }))).toBe(true)
+    }))).toBe(false)
   })
 
   it('hides the panel from a regular employee even when a role is named like an administrator', () => {

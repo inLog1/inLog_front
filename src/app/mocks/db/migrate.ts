@@ -16,6 +16,7 @@ import { SAMPLE_GRANT_DEFINITIONS, SAMPLE_GRANT_FROM_REQUEST } from './sample-gr
 import { ensureAssignedAdministratorStaff } from '../personnel/administrator-card'
 import { ensureOrganizationWorkspaces } from '../personnel/workspace'
 import { withResidentUsers } from './resident-users'
+import { alignDemoLaboratories } from './align-demo-laboratories'
 import { ensureDemoLaboratories } from './ensure-demo-laboratories'
 import { directorySemanticKey } from '../../../entities/admin/model/constructor-rule-keys'
 import { migrateLegacyDropdownFields } from '../constructor/legacy-dropdown'
@@ -87,6 +88,11 @@ import type { SampleCodeCounters } from '../../../entities/sample'
  * demo document was stored before those accounts existed. Personal installations
  * stay unchanged. Existing sessions, names and unrelated records are kept.
  * A later removal of those accounts is not restored.
+ * Version 25 gives those demonstration roles constructor read and, when the
+ * laboratory still has the previous demonstration template, installs the matching
+ * one. Edited grant lists and a later template choice stay as they are.
+ * Version 26 repeats that alignment for a document that already reached 25
+ * without the matching template or with constructor writes still on those roles.
  */
 export function migrateMockDocument(record: MockState): { state: MockState; changed: boolean } | null {
   if (!Number.isInteger(record.schemaVersion) || record.schemaVersion < 1 || record.schemaVersion > MOCK_SCHEMA_VERSION) {
@@ -170,16 +176,18 @@ export function migrateMockDocument(record: MockState): { state: MockState; chan
   const fixturePeopleChanged = withFixturePeople !== withReportTemplates
   const withDemoLabs = record.schemaVersion < 24 ? ensureDemoLaboratories(withFixturePeople) : withFixturePeople
   const demoLabsChanged = withDemoLabs !== withFixturePeople
-  if (!rolesChanged && !revisionChanged && !versionChanged && !tasksChanged && !constructorChanged && !auditChanged && !formsChanged && !viewsChanged && !daysChanged && !sectionsChanged && !roleGrantsChanged && !installationChanged && !revisionsChanged && !personnelChanged && !adminStaffChanged && !residentsChanged && !requestsChanged && !requestBodiesChanged && !requestFilesChanged && !samplesChanged && !sampleGrantsChanged && !programRolesChanged && !sampleRolesChanged && !fixturePersonnelChanged && !fixtureOrgChanged && !templatesChanged && !dropdownsChanged && !semanticKeysChanged && !orgConfigsChanged && !schemeLayoutsChanged && !personnelRecordsChanged && !reportTemplatesChanged && !fixturePeopleChanged && !demoLabsChanged) {
+  const withAlignedLabs = record.schemaVersion < 26 ? alignDemoLaboratories(withDemoLabs) : withDemoLabs
+  const alignedLabsChanged = withAlignedLabs !== withDemoLabs
+  if (!rolesChanged && !revisionChanged && !versionChanged && !tasksChanged && !constructorChanged && !auditChanged && !formsChanged && !viewsChanged && !daysChanged && !sectionsChanged && !roleGrantsChanged && !installationChanged && !revisionsChanged && !personnelChanged && !adminStaffChanged && !residentsChanged && !requestsChanged && !requestBodiesChanged && !requestFilesChanged && !samplesChanged && !sampleGrantsChanged && !programRolesChanged && !sampleRolesChanged && !fixturePersonnelChanged && !fixtureOrgChanged && !templatesChanged && !dropdownsChanged && !semanticKeysChanged && !orgConfigsChanged && !schemeLayoutsChanged && !personnelRecordsChanged && !reportTemplatesChanged && !fixturePeopleChanged && !demoLabsChanged && !alignedLabsChanged) {
     return { state: record, changed: false }
   }
   return {
     changed: true,
     state: {
-      ...withDemoLabs,
+      ...withAlignedLabs,
       schemaVersion: MOCK_SCHEMA_VERSION,
       recordRevision,
-      roles: withDemoLabs.roles,
+      roles: withAlignedLabs.roles,
     },
   }
 }

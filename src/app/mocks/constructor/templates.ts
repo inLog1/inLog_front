@@ -111,6 +111,21 @@ const SYSTEM_TEMPLATES = new Map<string, ConstructorTemplateDefinition>([
   [STEEL_PIPE_TEMPLATE_ID, STEEL_PIPE_TEMPLATE],
 ])
 
+/** Demonstration laboratories keep one system template. Other organizations keep the full catalogue. */
+const ORGANIZATION_TEMPLATE_IDS = new Map<number, string>([
+  [401, OIL_GAS_CORE_LAB_ID],
+  [402, STEEL_PIPE_TEMPLATE_ID],
+])
+
+function organizationTemplateId(organizationId: number): string | null {
+  return ORGANIZATION_TEMPLATE_IDS.get(organizationId) ?? null
+}
+
+function templateAllowed(organizationId: number, templateId: string): boolean {
+  const allowed = organizationTemplateId(organizationId)
+  return allowed == null || allowed === templateId
+}
+
 export type ConstructorTemplateScope = 'system' | 'corporate' | 'local'
 
 function summary(
@@ -167,16 +182,18 @@ export function listConstructorTemplates(state: MockState, token: string | null,
   const stored = templatesOf(state)
   const local = stored.filter((item) => item.visibility !== 'corporate' && item.organizationId === organizationId)
   const corporate = stored.filter((item) => item.visibility === 'corporate' && sameCorporation(state, item.organizationId))
+  const catalogue = [
+    summary(OIL_GAS_CORE_LAB_TEMPLATE, 'system'),
+    summary(STEEL_PIPE_TEMPLATE, 'system'),
+    ...corporate.map((item) => summary(item, 'corporate')),
+    ...local.map((item) => summary(item, 'local')),
+  ]
+  const allowed = organizationTemplateId(organizationId)
   return done(state, 200, {
     initialized: (state.constructorSetups ?? []).some((item) => item.organizationId === organizationId && item.initialized)
       || structureExists(state, organizationId),
     hasStructure: structureExists(state, organizationId),
-    templates: [
-      summary(OIL_GAS_CORE_LAB_TEMPLATE, 'system'),
-      summary(STEEL_PIPE_TEMPLATE, 'system'),
-      ...corporate.map((item) => summary(item, 'corporate')),
-      ...local.map((item) => summary(item, 'local')),
-    ],
+    templates: allowed ? catalogue.filter((item) => item.id === allowed) : catalogue,
   })
 }
 
@@ -184,6 +201,7 @@ export function listConstructorTemplates(state: MockState, token: string | null,
 export function previewConstructorTemplate(state: MockState, token: string | null, organizationId: number, templateId: string): FlowResult {
   const access = gate(state, token, organizationId, 'read')
   if (!access.ok) return access.result
+  if (!templateAllowed(organizationId, templateId)) return done(state, 404, { code: 'not_found' })
   const system = SYSTEM_TEMPLATES.get(templateId)
   const saved = system ? null : templatesOf(state).find(item => item.id === templateId && (
     item.visibility === 'corporate' ? sameCorporation(state, item.organizationId) : item.organizationId === organizationId
@@ -524,6 +542,7 @@ export function applyConstructorTemplate(
 ): FlowResult {
   const access = gate(state, token, organizationId, 'create')
   if (!access.ok) return access.result
+  if (!templateAllowed(organizationId, templateId)) return done(state, 404, { code: 'not_found' })
   const system = SYSTEM_TEMPLATES.get(templateId) ?? null
   const stored = system ? null : templatesOf(state).find((item) => {
     if (item.id !== templateId) return false

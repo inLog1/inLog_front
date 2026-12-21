@@ -6,7 +6,9 @@ import { PERSONAL_MOCK_NAMESPACE } from '../../../shared/config/mock-scenario'
 import { MOCK_SCHEMA_VERSION, PUBLIC_FIXTURE_PASSWORD } from './constants'
 import { createEmptyInstallation } from './empty-installation'
 import { migrateMockDocument } from './migrate'
+import { ntcTmkClosedConstructorGrantIds, ntcTmkGrantIds } from './ntc-tmk-seed'
 import { createSeed } from './seed'
+import { skoltechClosedConstructorGrantIds } from './skoltech-seed'
 import type { MockState } from './types'
 
 const DEMO_EMAILS = [
@@ -66,7 +68,8 @@ describe('saved demonstration laboratories', () => {
       const user = migrated!.state.users.find((item) => item.email === email)
       expect(user?.fixturePassword).toBe(true)
       const grants = effectiveGrants(toSnapshot(login.state), user!.id)
-      expect(grants.some((grant) => grant.resource.startsWith('constructor.'))).toBe(false)
+      expect(grants.some((grant) => grant.resource === 'constructor.schema' && grant.action === 'read')).toBe(true)
+      expect(grants.some((grant) => grant.resource.startsWith('constructor.') && grant.action !== 'read')).toBe(false)
       expect(grants.some((grant) => grant.resource === 'tasks')).toBe(true)
     }
     expect(migrated?.state.organizations.some((item) => item.id === 401)).toBe(true)
@@ -121,5 +124,69 @@ describe('saved demonstration laboratories', () => {
     expect(skoltech?.id).not.toBe(10)
     expect(loginWithPassword(migrated!.state, 'skoltech.admin@example.test', PUBLIC_FIXTURE_PASSWORD).status).toBe(200)
     expect(loginWithPassword(migrated!.state, 'ntc.tmk.lab@example.test', PUBLIC_FIXTURE_PASSWORD).status).toBe(200)
+  })
+
+  it('gives saved demonstration roles constructor read and the matching templates', () => {
+    const seed = createSeed()
+    const stored = {
+      ...seed,
+      schemaVersion: 24,
+      roles: seed.roles.map((role) => {
+        if (role.id === 'role-skoltech-lab') return { ...role, grantIds: skoltechClosedConstructorGrantIds() }
+        if (role.id === 'role-ntc-tmk-lab') return { ...role, grantIds: ntcTmkClosedConstructorGrantIds() }
+        return role
+      }),
+      constructorSetups: (seed.constructorSetups ?? []).map((item) => {
+        if (item.organizationId === 401) return { ...item, templateId: 'steel-pipe-production' }
+        if (item.organizationId === 402) return { ...item, templateId: 'oil-gas-core-lab' }
+        return item
+      }),
+    }
+    const migrated = migrateMockDocument(stored)
+    expect(migrated?.changed).toBe(true)
+    expect(migrated?.state.roles.find((role) => role.id === 'role-skoltech-lab')?.grantIds).toEqual(expect.arrayContaining([
+      'g-constructor-schema-read',
+      'g-constructor-records-read',
+    ]))
+    expect(migrated?.state.roles.find((role) => role.id === 'role-ntc-tmk-lab')?.grantIds.some((id) => id.includes('constructor') && !id.endsWith('-read'))).toBe(false)
+    expect(migrated?.state.constructorSetups?.some((item) => item.organizationId === 401 && item.templateId === 'oil-gas-core-lab')).toBe(true)
+    expect(migrated?.state.constructorSetups?.some((item) => item.organizationId === 402 && item.templateId === 'steel-pipe-production')).toBe(true)
+    expect(migrated?.state.constructorNodes.some((node) => node.organizationId === 401 && node.nameRu === 'Месторождение')).toBe(true)
+    expect(migrated?.state.constructorNodes.some((node) => node.organizationId === 402 && node.nameRu === 'Завод-заказчик')).toBe(true)
+  })
+
+  it('realigns a version-25 document that still has the previous demonstration templates', () => {
+    const seed = createSeed()
+    const stored = {
+      ...seed,
+      schemaVersion: 25,
+      roles: seed.roles.map((role) => {
+        if (role.id === 'role-skoltech-lab') return { ...role, grantIds: skoltechClosedConstructorGrantIds() }
+        if (role.id === 'role-ntc-tmk-lab') {
+          return { ...role, grantIds: [...ntcTmkGrantIds(), 'g-constructor-schema-update'] }
+        }
+        return role
+      }),
+      constructorSetups: (seed.constructorSetups ?? []).map((item) => {
+        if (item.organizationId === 401) return { ...item, templateId: 'steel-pipe-production' }
+        if (item.organizationId === 402) return { ...item, templateId: 'oil-gas-core-lab' }
+        return item
+      }),
+      constructorNodes: seed.constructorNodes.map((node) => {
+        if (node.organizationId === 401 && node.nameRu === 'Месторождение') return { ...node, nameRu: 'Завод-заказчик' }
+        if (node.organizationId === 402 && node.nameRu === 'Завод-заказчик') return { ...node, nameRu: 'Месторождение' }
+        return node
+      }),
+    }
+    const migrated = migrateMockDocument(stored)
+    expect(migrated?.changed).toBe(true)
+    expect(migrated?.state.schemaVersion).toBe(MOCK_SCHEMA_VERSION)
+    expect(migrated?.state.roles.find((role) => role.id === 'role-skoltech-lab')?.grantIds).toEqual(expect.arrayContaining([
+      'g-constructor-schema-read',
+      'g-constructor-records-read',
+    ]))
+    expect(migrated?.state.roles.find((role) => role.id === 'role-ntc-tmk-lab')?.grantIds).not.toContain('g-constructor-schema-update')
+    expect(migrated?.state.constructorNodes.some((node) => node.organizationId === 401 && node.nameRu === 'Месторождение')).toBe(true)
+    expect(migrated?.state.constructorNodes.some((node) => node.organizationId === 402 && node.nameRu === 'Завод-заказчик')).toBe(true)
   })
 })

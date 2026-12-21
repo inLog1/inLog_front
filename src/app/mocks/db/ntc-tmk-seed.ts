@@ -1,4 +1,4 @@
-import { OIL_GAS_CORE_LAB_ID } from '../../../entities/admin/model/constructor-lab-template'
+import { STEEL_PIPE_TEMPLATE_ID } from '../../../entities/admin/model/constructor-steel-template'
 import { directoryRef, recordRef } from '../../../entities/admin/model/constructor-refs'
 import { personnelFieldId } from '../../../entities/personnel/model/template'
 import type { Sample } from '../../../entities/sample'
@@ -7,7 +7,9 @@ import { applyConstructorTemplate } from '../constructor/templates'
 import { createRecord } from '../constructor/service'
 import { organizationAdministratorGrantIds } from '../organizations/organization-admin-role'
 import { ensureOrganizationWorkspace } from '../personnel/workspace'
+import { saveLabRequest, readLabWorkspace } from '../requests/lab-requests'
 import { registerSample } from '../samples/service'
+import { researchChoices, type LabSave, type LabWorkspace } from '../../../entities/request/model/lab-request'
 import { MOCK_PROVIDER_ID, PUBLIC_FIXTURE_PASSWORD } from './constants'
 import type { MockState } from './types'
 
@@ -17,19 +19,28 @@ export const NTC_TMK_ADMIN_USER_ID = 12
 export const NTC_TMK_LAB_USER_ID = 13
 export const NTC_TMK_ROLE_ID = 'role-ntc-tmk-lab'
 
-const CONSTRUCTOR_GRANT_IDS = new Set([
-  'g-constructor-schema-read',
+const CONSTRUCTOR_WRITE_GRANT_IDS = new Set([
   'g-constructor-schema-create',
   'g-constructor-schema-update',
   'g-constructor-schema-delete',
-  'g-constructor-records-read',
   'g-constructor-records-create',
   'g-constructor-records-update',
   'g-constructor-records-delete',
 ])
 
-/** Laboratory grants without constructor schema or records. The display name is not a permission. */
+const CONSTRUCTOR_GRANT_IDS = new Set([
+  'g-constructor-schema-read',
+  'g-constructor-records-read',
+  ...CONSTRUCTOR_WRITE_GRANT_IDS,
+])
+
+/** Laboratory grants with constructor read. Writes stay closed. The display name is not a permission. */
 export function ntcTmkGrantIds(): string[] {
+  return organizationAdministratorGrantIds('laboratory').filter((id) => !CONSTRUCTOR_WRITE_GRANT_IDS.has(id))
+}
+
+/** Previous demonstration grants, before constructor read was added. */
+export function ntcTmkClosedConstructorGrantIds(): string[] {
   return organizationAdministratorGrantIds('laboratory').filter((id) => !CONSTRUCTOR_GRANT_IDS.has(id))
 }
 
@@ -77,18 +88,26 @@ function addRecord(
 function addSample(
   state: MockState,
   token: string,
-  sampleType: 'Керн' | 'Нефть',
-  well: string,
+  productId: number,
+  marking: string,
 ): { state: MockState; sample: Sample } {
   const created = registerSample(state, token, {
     organizationId: NTC_TMK_ORGANIZATION_ID,
-    sampleType,
-    field: 'Восточное',
-    well,
-    location: 'Кернохранилище НТЦ ТМК',
+    sampleType: 'Другое',
+    field: 'Завод «Северный прокат»',
+    well: marking,
+    location: 'Склад проб НТЦ ТМК',
     receivedAt: '2026-12-15',
+    constructorOrigin: {
+      nodeId: nodeId(state, 'Изделие / заготовка'),
+      recordId: productId,
+      values: {
+        [field(state, 'Проба', 'Тип пробы').id]: directoryValue(state, 'Проба', 'Тип пробы', 'Патрубок'),
+        [field(state, 'Проба', 'Вид пробы').id]: directoryValue(state, 'Проба', 'Вид пробы', 'Первичная'),
+      },
+    },
   })
-  if (created.status !== 201) fail(`sample:${well}`, created.body)
+  if (created.status !== 201) fail(`sample:${marking}`, created.body)
   return { state: created.state, sample: (created.body as { sample: Sample }).sample }
 }
 
@@ -96,17 +115,17 @@ function withDirectoryData(state: MockState): MockState {
   const organizationId = NTC_TMK_ORGANIZATION_ID
   const departments = [
     { id: 'dept-ntc-tmk-lab', name: 'Испытательная лаборатория', code: 'ИЛ' },
-    { id: 'dept-ntc-tmk-core', name: 'Кернохранилище', code: 'КХ' },
-    { id: 'dept-ntc-tmk-fluid', name: 'Исследование флюидов', code: 'ИФ' },
+    { id: 'dept-ntc-tmk-mech', name: 'Механические испытания', code: 'МИ' },
+    { id: 'dept-ntc-tmk-chem', name: 'Химический анализ', code: 'ХА' },
   ]
   const workplaces = [
-    { id: 'wp-ntc-tmk-porosity', name: 'Порозиметр', departmentId: 'dept-ntc-tmk-core' },
-    { id: 'wp-ntc-tmk-fluid', name: 'PVT-установка', departmentId: 'dept-ntc-tmk-fluid' },
+    { id: 'wp-ntc-tmk-tensile', name: 'Разрывная машина', departmentId: 'dept-ntc-tmk-mech' },
+    { id: 'wp-ntc-tmk-chem', name: 'Спектрометр', departmentId: 'dept-ntc-tmk-chem' },
   ]
   const positions = [
     { id: 'de:402:positions:head', title: 'Заведующий лабораторией' },
-    { id: 'de:402:positions:engineer', title: 'Инженер-исследователь' },
-    { id: 'de:402:positions:petrophysicist', title: 'Петрофизик' },
+    { id: 'de:402:positions:engineer', title: 'Инженер-испытатель' },
+    { id: 'de:402:positions:chemist', title: 'Инженер-химик' },
   ]
   const titleField = `df:${organizationId}:positions:title`
   return {
@@ -181,14 +200,14 @@ function withDirectoryData(state: MockState): MockState {
           [personnelFieldId(organizationId, 'first-name')]: 'Игорь',
           [personnelFieldId(organizationId, 'patronymic')]: 'Сергеевич',
           [personnelFieldId(organizationId, 'email')]: 'ntc.tmk.lab@example.test',
-          [personnelFieldId(organizationId, 'department')]: 'dept-ntc-tmk-core',
+          [personnelFieldId(organizationId, 'department')]: 'dept-ntc-tmk-mech',
           [personnelFieldId(organizationId, 'position')]: 'de:402:positions:engineer',
           [personnelFieldId(organizationId, 'personnel-number')]: 'НТ-014',
         },
         rows: [],
       },
       {
-        id: 'emp-ntc-tmk-petrophysicist',
+        id: 'emp-ntc-tmk-chemist',
         organizationId,
         accountId: null,
         revision: 1,
@@ -200,8 +219,8 @@ function withDirectoryData(state: MockState): MockState {
           [personnelFieldId(organizationId, 'last-name')]: 'Тихонова',
           [personnelFieldId(organizationId, 'first-name')]: 'Вера',
           [personnelFieldId(organizationId, 'patronymic')]: 'Ильинична',
-          [personnelFieldId(organizationId, 'department')]: 'dept-ntc-tmk-fluid',
-          [personnelFieldId(organizationId, 'position')]: 'de:402:positions:petrophysicist',
+          [personnelFieldId(organizationId, 'department')]: 'dept-ntc-tmk-chem',
+          [personnelFieldId(organizationId, 'position')]: 'de:402:positions:chemist',
           [personnelFieldId(organizationId, 'personnel-number')]: 'НТ-022',
         },
         rows: [],
@@ -221,17 +240,17 @@ function withTasks(state: MockState): MockState {
     ],
     taskTags: [
       ...state.taskTags,
-      { id: 841, projectId: NTC_TMK_PROJECT_ID, name: 'керн', isSystemic: false },
-      { id: 842, projectId: NTC_TMK_PROJECT_ID, name: 'флюиды', isSystemic: false },
+      { id: 841, projectId: NTC_TMK_PROJECT_ID, name: 'трубы', isSystemic: false },
+      { id: 842, projectId: NTC_TMK_PROJECT_ID, name: 'испытания', isSystemic: false },
     ],
     tasks: [
       ...state.tasks,
       {
         id: 9401,
         projectId: NTC_TMK_PROJECT_ID,
-        slug: 'core-porosity',
-        name: 'Пористость керна скважины 18',
-        description: 'Стандартные исследования полноразмерного керна месторождения Восточное.',
+        slug: 'pipe-tensile',
+        name: 'Растяжение партии Т-219',
+        description: 'Испытание образцов трубы 219×8 для завода «Северный прокат».',
         creatorId: NTC_TMK_ADMIN_USER_ID,
         priority: 'important',
         statusId: 542,
@@ -241,7 +260,7 @@ function withTasks(state: MockState): MockState {
         parentId: null,
         archived: false,
         isTemplate: false,
-        tagIds: [841],
+        tagIds: [841, 842],
         doers: [{ id: 1, userId: NTC_TMK_LAB_USER_ID }],
         supervisor: { id: 1, userId: NTC_TMK_ADMIN_USER_ID },
         createdAt: '2026-12-16T08:00:00.000Z',
@@ -249,9 +268,9 @@ function withTasks(state: MockState): MockState {
       {
         id: 9402,
         projectId: NTC_TMK_PROJECT_ID,
-        slug: 'oil-pvt',
-        name: 'PVT пробы нефти скважины 18',
-        description: 'Проверить плотность и состав поверхностной пробы нефти.',
+        slug: 'heat-chemistry',
+        name: 'Химия плавки 2412',
+        description: 'Проверить химический состав леденцовой пробы плавки 2412.',
         creatorId: NTC_TMK_LAB_USER_ID,
         priority: 'medium',
         statusId: 541,
@@ -270,44 +289,67 @@ function withTasks(state: MockState): MockState {
   }
 }
 
-function withRequests(state: MockState): MockState {
-  return {
-    ...state,
-    requests: [
-      ...(state.requests ?? []),
-      {
-        id: 'req-ntc-tmk-draft',
-        number: 'RQ-0005',
-        customerOrganizationId: NTC_TMK_ORGANIZATION_ID,
-        executorOrganizationId: NTC_TMK_ORGANIZATION_ID,
-        filedByOrganizationId: NTC_TMK_ORGANIZATION_ID,
-        authorId: NTC_TMK_ADMIN_USER_ID,
-        status: 'draft',
-        title: 'Черновик исследования керна',
-        createdAt: '2026-12-16T09:00:00.000Z',
-        updatedAt: '2026-12-16T09:00:00.000Z',
-        revision: 1,
-      },
-      {
-        id: 'req-ntc-tmk-sent',
-        number: 'RQ-0006',
-        customerOrganizationId: NTC_TMK_ORGANIZATION_ID,
-        executorOrganizationId: NTC_TMK_ORGANIZATION_ID,
-        filedByOrganizationId: NTC_TMK_ORGANIZATION_ID,
-        authorId: NTC_TMK_LAB_USER_ID,
-        status: 'sent',
-        title: 'Исследование нефти скважины 18',
-        createdAt: '2026-12-18T09:00:00.000Z',
-        updatedAt: '2026-12-18T10:00:00.000Z',
-        sentAt: '2026-12-18T10:00:00.000Z',
-        sentByUserId: NTC_TMK_LAB_USER_ID,
-        revision: 1,
-      },
-    ],
+function withLabRequests(state: MockState, token: string, productId: number, sampleId: string): MockState {
+  const workspace = readLabWorkspace(state, token, NTC_TMK_ORGANIZATION_ID)
+  if (workspace.status !== 200) fail('lab-workspace', workspace.body)
+  const data = workspace.body as LabWorkspace
+  const command: LabSave = {
+    settingsRevision: data.settings.revision,
+    values: {
+      title: 'Приёмка трубы 219×8',
+      customer: 'Завод «Северный прокат»',
+      due: '2026-12-24',
+      priority: 'Высокий',
+      basis: 'Договор НТ-12/26',
+    },
+    objects: [{ nodeId: nodeId(state, 'Изделие / заготовка'), recordId: productId }],
+    drafts: [],
+    assignments: [],
   }
+  const research = researchChoices(data.settings, data.nodes, data.fields).find((tab) => tab.label === 'Растяжение')
+    ?? researchChoices(data.settings, data.nodes, data.fields)[0]
+  if (research?.fields[0]) {
+    command.assignments = [{
+      id: 'line-ntc-tmk-1',
+      tabId: research.id,
+      fieldIds: [research.fields[0].id],
+      sampleIds: [sampleId],
+      note: 'Плановое испытание на растяжение',
+    }]
+  }
+  const draft = saveLabRequest(state, token, NTC_TMK_ORGANIZATION_ID, command)
+  if (draft.status !== 201) fail('lab-draft', draft.body)
+  const sent = saveLabRequest(draft.state, token, NTC_TMK_ORGANIZATION_ID, { ...command, advance: true, values: { ...command.values, title: 'Входной контроль плавки 2412' } })
+  if (sent.status !== 201) fail('lab-sent', sent.body)
+  return sent.state
 }
 
-/** Fresh demonstration oil laboratory named НТЦ ТМК. Saved documents are not rewritten. */
+/** Constructor schema, working records, samples and laboratory requests for pipe production. */
+export function seedNtcTmkWorkingData(state: MockState): MockState {
+  const owner = ownerSession(state)
+  const applied = applyConstructorTemplate(owner.state, owner.token, NTC_TMK_ORGANIZATION_ID, STEEL_PIPE_TEMPLATE_ID)
+  if (applied.status !== 201) fail('steel-template', applied.body)
+  const plant = addRecord(applied.state, owner.token, 'Завод-заказчик', {
+    Название: { type: 'string', value: 'Завод «Северный прокат»' },
+  })
+  const heat = addRecord(plant.state, owner.token, 'Плавка', {
+    Номер: { type: 'string', value: '2412' },
+  })
+  const productField = field(heat.state, 'Изделие / заготовка', 'ID завод-заказчик')
+  const product = addRecord(heat.state, owner.token, 'Изделие / заготовка', {
+    [productField.nameEn]: { type: productField.type, value: recordRef(plant.id) },
+    'Наименование / обозначение': { type: 'string', value: 'Труба 219×8' },
+  })
+  const second = addRecord(product.state, owner.token, 'Изделие / заготовка', {
+    [productField.nameEn]: { type: productField.type, value: recordRef(plant.id) },
+    'Наименование / обозначение': { type: 'string', value: 'Труба 159×6' },
+  })
+  const firstSample = addSample(second.state, owner.token, product.id, 'Труба 219×8')
+  const secondSample = addSample(firstSample.state, owner.token, second.id, 'Труба 159×6')
+  return withLabRequests(secondSample.state, owner.token, product.id, firstSample.sample.id)
+}
+
+/** Fresh demonstration metallurgy laboratory named НТЦ ТМК. Saved documents are not rewritten. */
 export function withNtcTmkDemo(state: MockState): MockState {
   if (state.organizations.some((item) => item.id === NTC_TMK_ORGANIZATION_ID)) return state
   const grantIds = ntcTmkGrantIds()
@@ -316,7 +358,7 @@ export function withNtcTmkDemo(state: MockState): MockState {
     users: [
       ...state.users,
       { id: NTC_TMK_ADMIN_USER_ID, email: 'ntc.tmk.admin@example.test', name: 'Радмир', patronymic: '', surname: 'Мухамеджанов', position: 'Заведующий лабораторией', legacyRole: 'member', status: 'active', fixturePassword: true },
-      { id: NTC_TMK_LAB_USER_ID, email: 'ntc.tmk.lab@example.test', name: 'Игорь', patronymic: 'Сергеевич', surname: 'Данилов', position: 'Инженер-исследователь', legacyRole: 'member', status: 'active', fixturePassword: true },
+      { id: NTC_TMK_LAB_USER_ID, email: 'ntc.tmk.lab@example.test', name: 'Игорь', patronymic: 'Сергеевич', surname: 'Данилов', position: 'Инженер-испытатель', legacyRole: 'member', status: 'active', fixturePassword: true },
     ],
     identities: [
       ...state.identities,
@@ -339,7 +381,7 @@ export function withNtcTmkDemo(state: MockState): MockState {
     ],
     projects: [
       ...state.projects,
-      { id: NTC_TMK_PROJECT_ID, organizationId: NTC_TMK_ORGANIZATION_ID, corporationId: 1, name: 'Керновые исследования', revision: 1 },
+      { id: NTC_TMK_PROJECT_ID, organizationId: NTC_TMK_ORGANIZATION_ID, corporationId: 1, name: 'Трубные испытания', revision: 1 },
     ],
     memberships: [
       ...state.memberships,
@@ -366,64 +408,8 @@ export function withNtcTmkDemo(state: MockState): MockState {
   const workspace = ensureOrganizationWorkspace(withOrg, NTC_TMK_ORGANIZATION_ID)
   if (!workspace) fail('workspace', NTC_TMK_ORGANIZATION_ID)
   const staffed = withDirectoryData(workspace)
-  const owner = ownerSession(staffed)
-  const applied = applyConstructorTemplate(owner.state, owner.token, NTC_TMK_ORGANIZATION_ID, OIL_GAS_CORE_LAB_ID)
-  if (applied.status !== 201) fail('oil-template', applied.body)
-  const oilField = addRecord(applied.state, owner.token, 'Месторождение', {
-    Description: { type: 'string', value: 'Восточное' },
-  })
-  const padField = field(oilField.state, 'Куст', 'ID месторождение')
-  const pad = addRecord(oilField.state, owner.token, 'Куст', {
-    Description: { type: 'string', value: 'Куст 4' },
-    [padField.nameEn]: { type: padField.type, value: recordRef(oilField.id) },
-  })
-  const wellPad = field(pad.state, 'Скважина', 'ID куст')
-  const wellField = field(pad.state, 'Скважина', 'ID месторождение')
-  const well = addRecord(pad.state, owner.token, 'Скважина', {
-    Description: { type: 'string', value: '18' },
-    [wellPad.nameEn]: { type: wellPad.type, value: recordRef(pad.id) },
-    [wellField.nameEn]: { type: wellField.type, value: recordRef(oilField.id) },
-    'Bottomhole depth, m': { type: 'string', value: '2450' },
-  })
-  const wellboreWell = field(well.state, 'Ствол', 'ID скважина')
-  const wellbore = addRecord(well.state, owner.token, 'Ствол', {
-    Description: { type: 'string', value: 'Основной' },
-    [wellboreWell.nameEn]: { type: wellboreWell.type, value: recordRef(well.id) },
-    'Bottomhole depth, m': { type: 'string', value: '2450' },
-  })
-  const sampleWell = field(wellbore.state, 'Проба', 'ID скважина')
-  const sampleWellbore = field(wellbore.state, 'Проба', 'ID ствол')
-  const coreSample = addRecord(wellbore.state, owner.token, 'Проба', {
-    Description: { type: 'string', value: 'Керн 2145–2152' },
-    [sampleWell.nameEn]: { type: sampleWell.type, value: recordRef(well.id) },
-    [sampleWellbore.nameEn]: { type: sampleWellbore.type, value: recordRef(wellbore.id) },
-    'Sampling depth, m': { type: 'string', value: '2148' },
-    'Sample kind': { type: 'dropdown', value: directoryValue(wellbore.state, 'Проба', 'Вид первичной пробы', 'Керн') },
-  })
-  const fluidSample = addRecord(coreSample.state, owner.token, 'Проба', {
-    Description: { type: 'string', value: 'Нефть скв. 18' },
-    [sampleWell.nameEn]: { type: sampleWell.type, value: recordRef(well.id) },
-    [sampleWellbore.nameEn]: { type: sampleWellbore.type, value: recordRef(wellbore.id) },
-    'Sampling depth, m': { type: 'string', value: '2160' },
-    'Sample kind': { type: 'dropdown', value: directoryValue(coreSample.state, 'Проба', 'Вид первичной пробы', 'Флюид') },
-  })
-  const coreSampleLink = field(fluidSample.state, 'Керн', 'ID проба')
-  const core = addRecord(fluidSample.state, owner.token, 'Керн', {
-    Description: { type: 'string', value: 'Полноразмерный керн 2148' },
-    [coreSampleLink.nameEn]: { type: coreSampleLink.type, value: recordRef(coreSample.id) },
-    'Laboratory core number': { type: 'string', value: 'К-18-2148' },
-    'Sample type': { type: 'dropdown', value: directoryValue(fluidSample.state, 'Керн', 'Тип образца', 'Полноразмерный керн') },
-  })
-  const fluidSampleLink = field(core.state, 'Флюид', 'ID проба')
-  const fluid = addRecord(core.state, owner.token, 'Флюид', {
-    Description: { type: 'string', value: 'Поверхностная нефть' },
-    [fluidSampleLink.nameEn]: { type: fluidSampleLink.type, value: recordRef(fluidSample.id) },
-    'Fluid type': { type: 'dropdown', value: directoryValue(core.state, 'Флюид', 'Тип флюида', 'Нефть') },
-  })
-  const firstSample = addSample(fluid.state, owner.token, 'Керн', '18')
-  const secondSample = addSample(firstSample.state, owner.token, 'Нефть', '18-нефть')
   return {
-    ...withTasks(withRequests(secondSample.state)),
+    ...withTasks(seedNtcTmkWorkingData(staffed)),
     sessions: [],
   }
 }

@@ -67,7 +67,7 @@ const DEMO_LABORATORIES: readonly DemoLaboratory[] = [
     address: 'Москва, Большой бульвар, 30',
     inn: '7701000301',
     kpp: '770101301',
-    projectName: 'Трубные испытания',
+    projectName: 'Керновые исследования',
     ownerMembershipId: 'mem-1-401',
     accounts: [
       {
@@ -88,7 +88,7 @@ const DEMO_LABORATORIES: readonly DemoLaboratory[] = [
         name: 'Александр',
         patronymic: '',
         surname: 'Борисов',
-        position: 'Инженер-испытатель',
+        position: 'Инженер-исследователь',
         identityId: 'idn-skoltech-lab',
         externalSubject: 'sub-skoltech-lab',
         membershipId: 'mem-11-401',
@@ -108,7 +108,7 @@ const DEMO_LABORATORIES: readonly DemoLaboratory[] = [
     address: 'Москва, Ленинский проспект, 32',
     inn: '7701000402',
     kpp: '770101402',
-    projectName: 'Керновые исследования',
+    projectName: 'Трубные испытания',
     ownerMembershipId: 'mem-1-402',
     accounts: [
       {
@@ -129,7 +129,7 @@ const DEMO_LABORATORIES: readonly DemoLaboratory[] = [
         name: 'Игорь',
         patronymic: 'Сергеевич',
         surname: 'Данилов',
-        position: 'Инженер-исследователь',
+        position: 'Инженер-испытатель',
         identityId: 'idn-ntc-tmk-lab',
         externalSubject: 'sub-ntc-tmk-lab',
         membershipId: 'mem-13-402',
