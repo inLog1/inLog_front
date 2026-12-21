@@ -101,6 +101,10 @@ export function LoginForm() {
         setFormError(t('login-page.blocked'))
         return
       }
+      if (code === 'mock_writer_held' || code === 'writer_lock_unavailable' || code === 'stale_write' || status === 409) {
+        setFormError(t('login-page.writer-held'))
+        return
+      }
       setFormError(t('login-page.invalid-credentials'))
     }
   }

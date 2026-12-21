@@ -7,6 +7,7 @@ import {
   MockWriterUnavailableError,
   SchemaMismatchError,
   StaleMockWriteError,
+  updateMockSessionState,
   updateMockState,
 } from './db/repository'
 import type { MockFault, MockState } from './db/types'
@@ -108,6 +109,25 @@ export async function commit(produce: (state: MockState) => FlowResult) {
   const box: { result?: FlowResult } = {}
   try {
     await updateMockState((state) => {
+      const result = produce(state)
+      box.result = result
+      return result.state
+    }, namespace)
+  } catch (error) {
+    const failure = persistenceFailure(error)
+    if (failure) return failure
+    throw error
+  }
+  if (!box.result) return json({ code: 'empty' }, 500)
+  return reply(box.result)
+}
+
+/** Login, logout and mock SSO may persist a session while another tab writes test data. */
+export async function commitSession(produce: (state: MockState) => FlowResult) {
+  const namespace = documentMockNamespace()
+  const box: { result?: FlowResult } = {}
+  try {
+    await updateMockSessionState((state) => {
       const result = produce(state)
       box.result = result
       return result.state

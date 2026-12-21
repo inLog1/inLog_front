@@ -7,7 +7,7 @@ import { releaseMockWriter, resetMockNamespace, updateMockState } from '../db/re
 import type { MockFault } from '../db/types'
 import { configureInstallation, createOrganization, createProject, InstallationSetupError, installationNeedsOwner } from '../installation/service'
 import { deleteOrganizationRecord, readDirectory, updateOrganizationRecord, updateProjectRecord } from '../organizations/service'
-import { bearer, commit, json, load, MOCK_PREFIX, persistenceFailure, positiveId, readJson, reply, writeSupport } from '../http'
+import { bearer, commit, commitSession, json, load, MOCK_PREFIX, persistenceFailure, positiveId, readJson, reply, writeSupport } from '../http'
 import { createSalt, digestPassword } from './password'
 import { LocalRegistrationError, registerLocalUser } from './registration'
 import {
@@ -50,9 +50,9 @@ export const authHandlers: HttpHandler[] = [
     if (credential) {
       const digest = await digestPassword(password, credential.salt)
       const salt = credential.salt
-      return commit((state) => loginWithLocalDigest(state, email, digest, salt))
+      return commitSession((state) => loginWithLocalDigest(state, email, digest, salt))
     }
-    return commit((state) => loginWithPassword(state, email, password))
+    return commitSession((state) => loginWithPassword(state, email, password))
   }),
 
   http.post(`${MOCK_PREFIX}/auth/mock-register/`, async ({ request }) => {
@@ -100,7 +100,7 @@ export const authHandlers: HttpHandler[] = [
   http.post(`${MOCK_PREFIX}/auth/logout/`, async ({ request }) => {
     const ready = await load('auth/logout/')
     if (ready instanceof Response) return ready
-    return commit((state) => logoutToken(state, bearer(request)))
+    return commitSession((state) => logoutToken(state, bearer(request)))
   }),
 
   http.get(`${MOCK_PREFIX}/users/me/`, async ({ request }) => {
@@ -215,7 +215,7 @@ export const authHandlers: HttpHandler[] = [
     const body = await readJson(request)
     const providerId = typeof body.providerId === 'string' ? body.providerId : ''
     const externalSubject = typeof body.externalSubject === 'string' ? body.externalSubject : ''
-    return commit((state) => completeMockSso(state, providerId, externalSubject))
+    return commitSession((state) => completeMockSso(state, providerId, externalSubject))
   }),
 
   http.post(`${MOCK_PREFIX}/auth/mock-sso/cancel/`, async () => {

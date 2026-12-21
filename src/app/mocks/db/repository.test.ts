@@ -20,6 +20,7 @@ import {
   setMockLockSource,
   setMockWriterId,
   StaleMockWriteError,
+  updateMockSessionState,
   updateMockState,
 } from './repository'
 
@@ -290,6 +291,14 @@ describe('mock repository', () => {
       await expect(resetMockNamespace(namespace)).rejects.toBeInstanceOf(MockWriterHeldError)
       expect((await rawRoot(namespace)).accessVersion).toBe(7)
       expect((await readWriter(namespace))?.ownerId).toBe('other-tab')
+      const signedIn = await updateMockSessionState((state) => ({
+        ...state,
+        sessions: [...state.sessions, { id: 'session-login', userId: 1, accessToken: 'mock.1.session', refreshToken: 'mock.refresh.1.session' }],
+      }), namespace)
+      expect(signedIn.sessions.some((session) => session.accessToken === 'mock.1.session')).toBe(true)
+      expect((await rawRoot(namespace)).sessions.some((session) => session.accessToken === 'mock.1.session')).toBe(true)
+      expect((await readWriter(namespace))?.ownerId).toBe('other-tab')
+      await expect(updateMockState((state) => ({ ...state, accessVersion: 1 }), namespace)).rejects.toBeInstanceOf(MockWriterHeldError)
     } finally {
       setMockLockSource(null)
     }

@@ -72,6 +72,7 @@
         "blocked": "This account is blocked. Contact an administrator.",
         "network": "The network is unavailable. Check the connection and try again.",
         "server": "The service is temporarily unavailable. Try again.",
+        "writer-held": "The session could not be saved. Close the other inLog tab and try again.",
         "sso-cancelled": "Corporate sign-in was cancelled. No session was created.",
         "sso-failed": "Corporate sign-in did not complete. No session was created.",
         "registration-closed-title": "Public registration is closed",

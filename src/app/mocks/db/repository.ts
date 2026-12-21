@@ -454,6 +454,39 @@ async function updateUnlocked(
   })
 }
 
+async function updateSessionUnlocked(
+  mutator: (state: MockState) => MockState,
+  namespace: string,
+): Promise<MockState> {
+  return openAndRun(namespace, 'readwrite', (store, controls) => {
+    readBoth(store, (root, _writer) => {
+      const viewed = viewRecord(root)
+      if (!viewed.ok && viewed.reason === 'empty') {
+        controls.fail(new MockWriterHeldError())
+        return
+      }
+      if (!viewed.ok) {
+        controls.fail(new SchemaMismatchError(viewed.foundVersion))
+        return
+      }
+      let next: MockState
+      try {
+        next = mutator(structuredClone(viewed.state))
+      } catch (error) {
+        controls.fail(error)
+        return
+      }
+      if (next.recordRevision !== viewed.state.recordRevision) {
+        controls.fail(new StaleMockWriteError())
+        return
+      }
+      const stored: MockState = { ...next, recordRevision: (viewed.state.recordRevision ?? 0) + 1 }
+      store.put(stored, RECORD_KEY)
+      controls.succeed(stored)
+    }, (error) => controls.fail(error))
+  })
+}
+
 async function resetUnlocked(namespace: string, lockHeld: boolean): Promise<MockState> {
   return openAndRun(namespace, 'readwrite', (store, controls) => {
     const writerRequest = store.get(WRITER_KEY)
@@ -509,6 +542,30 @@ export async function updateMockState(
     const lock = await acquireWriterLock(namespace)
     if (lock === 'unavailable') throw new MockWriterUnavailableError()
     return releasingRefusal(lock === 'held', namespace, () => updateUnlocked(mutator, namespace, lock === 'held'))
+  })
+}
+
+/**
+ * Session writes stay available when another tab holds the data writer.
+ * The other tab keeps its lease. A concurrent data write is retried from the latest revision.
+ */
+export async function updateMockSessionState(
+  mutator: (state: MockState) => MockState,
+  namespace = MOCK_NAMESPACE,
+): Promise<MockState> {
+  return enqueue(async () => {
+    const lock = await acquireWriterLock(namespace)
+    if (lock === 'unavailable') throw new MockWriterUnavailableError()
+    let lastError: unknown
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try {
+        return await updateSessionUnlocked(mutator, namespace)
+      } catch (error) {
+        lastError = error
+        if (!(error instanceof StaleMockWriteError) || attempt === 3) throw error
+      }
+    }
+    throw lastError instanceof Error ? lastError : new StaleMockWriteError()
   })
 }
 
