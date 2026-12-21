@@ -35,16 +35,16 @@ const ReportTreeColumn = (props: Props) => {
 
     return (
         <div
-            className={cn("w-fit flex items-center gap-2 p-2 cursor-pointer", className)}
+            className={cn("flex w-full min-w-0 cursor-pointer items-center gap-2 p-2", className)}
             onClick={(e) => onSelect(column, !isSelected, e)}
         >
             <Checkbox
-                className='cursor-pointer'
+                className='shrink-0 cursor-pointer'
                 checked={isSelected}
                 disabled={disabled}
             />
-            {getTypeIcon(column.type)}
-            <span className="text-sm">
+            <span className="shrink-0">{getTypeIcon(column.type)}</span>
+            <span className="min-w-0 truncate text-sm" title={columnName}>
                 {columnName}
             </span>
         </div>

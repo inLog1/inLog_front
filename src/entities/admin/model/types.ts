@@ -16,14 +16,19 @@ export interface AdminPanelField {
     structure_element: number
     type: string
     entityType?: 'group' | 'tab' | 'field' //добавил для удобства составления отчета
+    directory_id?: string | null
+    relation_target_id?: number | null
 }
 
 export interface AdminPanelNodeTab {
+    template_key?: string
     id?: number
     group: number
     name_en: string
     name_ru: string
     related_structure_elements?: number[]
+    demo_parameter_rule?: { studyTabId: number; sampleTabId?: number } | null
+    report_tab_mode?: 'paths' | 'columns'
 
     columns?: AdminPanelTableColumn[]
     nestLevel?: number //добавил для удобства вывода в tree и подсчета уровня вложенности
@@ -34,12 +39,20 @@ export interface AdminPanelNodeTab {
 }
 
 export interface AdminPanelNode {
+    template_key?: string
     id: number
     name_en: string
     name_ru: string
     organization: number
     parent: number
     related_groups: number[]
+    demo_behavior_profile?: string
+    behavior_profile?: 'steel' | 'oil' | 'generic'
+    demo_report_tab_mode?: 'paths' | 'columns'
+    demo_implicit_link?: boolean
+    required_relation_field_ids?: number[]
+    sync_relation_fields?: boolean
+    report_tab_mode?: 'paths' | 'columns'
     pre_made_structure_elements?: AdminPanelNodeTab[]
 
     columns?: AdminPanelTableColumn[]
@@ -56,6 +69,9 @@ export interface AdminPanelNodeRequest {
     organization: number
     parent?: number
     related_groups?: number[]
+    required_relation_field_ids?: number[]
+    sync_relation_fields?: boolean
+    report_tab_mode?: 'paths' | 'columns'
     pre_made_structure_elements?: {
         id?: number
         name_en: string
@@ -75,6 +91,7 @@ export interface AdminPanelColumn {
 }
 
 export interface AdminPanelGroup {
+    template_key?: string
     // id: number
     // name_en: string
     // name_ru: string
@@ -95,10 +112,22 @@ export interface AdminPanelGroup {
     name_en: string
     name_ru: string
     structure_element: number
-    type: 'string' | 'integer' | 'date' | 'file' | 'dropdown'
+    type: 'string' | 'integer' | 'decimal' | 'date' | 'file' | 'dropdown'
+    directory_id?: string | null
+    relation_target_id?: number | null
+    relation_target_ids?: number[]
+    relation_target_tab_id?: number | null
+    demo_relation_target_id?: number | null
+    demo_relation_target_tab_id?: number | null
+    demo_directory_id?: string | null
+    system_relation?: boolean
+    relation_match_source_field_id?: number | null
+    relation_match_target_field_id?: number | null
+    relation_match_target_field_ids?: number[]
     parent_node?: number  //добавил для удобства составления отчета
     parent_tab?: number  //добавил для удобства составления отчета
     dropdown_choices?: string[]
+    auto_relation?: boolean
 
 }
 
@@ -109,6 +138,12 @@ export interface AdminPanelGroupRequest {
     group?: number
     type: string
     dropdown_choices?: string[]
+    directory_id?: string | null
+    relation_target_id?: number | null
+    relation_target_tab_id?: number | null
+    system_relation?: boolean
+    relation_match_source_field_id?: number | null
+    relation_match_target_field_id?: number | null
 }
 
 export interface AdminPanelReportRequest {
@@ -164,4 +199,7 @@ export type AdminPanelReportTable = Record<string, Array<{
     value: string
     type: string
     id: number
+    /** Human label for a directory or record reference. The stored identity stays in value. */
+    display?: string
+    archived?: boolean
 }>>

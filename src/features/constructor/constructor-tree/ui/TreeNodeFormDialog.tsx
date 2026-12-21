@@ -37,7 +37,8 @@ interface Props {
         name_ru: string
         name_en: string
         related_groups: string[]
-    }) => void
+        parent?: string
+    }) => void | Promise<void>
     isLoading?: boolean
 }
 
@@ -60,6 +61,8 @@ const TreeNodeFormDialog = ({
     })
 
     const [connectionValueList, setConnectionValueList] = useState<string[]>([])
+    const [parentId, setParentId] = useState('')
+    const [pending, setPending] = useState(false)
 
     const connectionsOptions = useMemo(() => {
         if (!open) return []
@@ -138,12 +141,14 @@ const TreeNodeFormDialog = ({
                 })
             }
             setConnectionValueList(Array.from(initialGroups))
+            setParentId(node.parent ? String(node.parent) : '')
 
         } else if (mode === 'create') {
             setFormData({
                 name_ru: '',
                 name_en: '',
             })
+            setParentId(parentNode ? String(parentNode.id) : '')
             if (parentNode) {
                 setConnectionValueList([parentNode.id.toString()])
             }
@@ -151,16 +156,23 @@ const TreeNodeFormDialog = ({
         }
     }, [open, mode, node, parentNode, currentLang, i18n.language])
 
-    const handleConfirm = useCallback(() => {
+    const handleConfirm = useCallback(async () => {
+        if (pending) return
         if (!formData.name_ru.trim() && !formData.name_en.trim()) {
             return
         }
-        onConfirm({
-            name_ru: formData.name_ru,
-            name_en: formData.name_en,
-            related_groups: connectionValueList,
-        })
-    }, [formData, connectionValueList, mode, onConfirm])
+        setPending(true)
+        try {
+            await onConfirm({
+                name_ru: formData.name_ru,
+                name_en: formData.name_en,
+                related_groups: connectionValueList.filter((id) => id !== parentId),
+                parent: parentId,
+            })
+        } finally {
+            setPending(false)
+        }
+    }, [formData, connectionValueList, parentId, pending, onConfirm])
 
     const handleChangeConnections = useCallback((value: string[]) => {
         setConnectionValueList(value)
@@ -213,6 +225,21 @@ const TreeNodeFormDialog = ({
                     </div>
                 </div>
 
+                <div className="space-y-2">
+                    <Label htmlFor="constructor-parent">{t('db-constructor.parent')}</Label>
+                    <select
+                        id="constructor-parent"
+                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
+                        value={parentId}
+                        onChange={(event) => setParentId(event.target.value)}
+                    >
+                        <option value="">{t('db-constructor.no-parent')}</option>
+                        {allNodes.filter((item) => item.id !== node?.id).map((item) => (
+                            <option key={item.id} value={item.id}>{currentLang === 'ru' ? item.name_ru : item.name_en}</option>
+                        ))}
+                    </select>
+                </div>
+
                 {connectionsOptions.length > 0 && (
                     <div className="space-y-2">
                         <Label>
@@ -236,7 +263,7 @@ const TreeNodeFormDialog = ({
                     </Button>
                     <Button
                         onClick={handleConfirm}
-                        disabled={isLoading || (!formData.name_ru.trim() && !formData.name_en.trim())}
+                        disabled={isLoading || pending || (!formData.name_ru.trim() && !formData.name_en.trim())}
                     >
                         {isLoading ? t('buttons.saving') : confirmButtonText}
                     </Button>

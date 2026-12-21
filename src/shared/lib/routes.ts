@@ -11,6 +11,8 @@ export const routes = {
     checkEmail: () => '/check-email',
     changeEmail: () => '/change-email',
     emailConfirmation: () => '/email-confirmation',
+    mockProvider: () => '/auth/mock-provider',
+    demoUsers: () => '/demousers',
     verifyGoogle: () => '/verify-google-account',
     verifySlack: () => '/verify-slack-account',
     verifyYandex: () => '/verify-yandex-account',
@@ -39,6 +41,31 @@ export const routes = {
       roadmap: () => '/scheduler/roadmap',
     },
 
+    requests: {
+      list: () => '/requests',
+      new: () => '/requests/new',
+      edit: (requestId: string) => `/requests/${requestId}/edit`,
+      detail: (requestId: string) => `/requests/${requestId}`,
+    },
+
+    samples: {
+      list: () => '/samples',
+      register: () => '/samples/new',
+      detail: (sampleId: string) => `/samples/${sampleId}`,
+    },
+
+    forms: {
+      list: () => '/forms',
+      editor: (formId: string) => `/forms/${formId}`,
+      fill: (formId: string) => `/forms/${formId}/fill`,
+      records: (formId: string) => `/forms/${formId}/records`,
+      record: (formId: string, recordId: string) => `/forms/${formId}/records/${recordId}`,
+      views: (formId: string) => `/forms/${formId}/views`,
+      viewCreate: (formId: string) => `/forms/${formId}/views/new`,
+      view: (formId: string, viewId: string) => `/forms/${formId}/views/${viewId}`,
+      viewEdit: (formId: string, viewId: string) => `/forms/${formId}/views/${viewId}/edit`,
+    },
+
     admin: {
       list: () => '/admin',
       users: () => '/admin/users',
@@ -54,9 +81,25 @@ export const routes = {
     settings: {
       list: () => '/settings',
       profile: () => '/settings/profile',
+      organizations: () => '/settings/organizations',
+      organization: (organizationId: string | number) => `/settings/organizations/${organizationId}`,
+      organizationPersonnel: (organizationId: string | number) => `/settings/organizations/${organizationId}/personnel`,
+      organizationOrgStructure: (organizationId: string | number) => `/settings/organizations/${organizationId}/org-structure`,
+      organizationReference: (organizationId: string | number) => `/settings/organizations/${organizationId}/reference`,
+      projects: () => '/settings/projects',
       organizationsAndProjects: () => '/settings/organizations-and-projects',
       notifications: () => '/settings/notifications',
+      access: () => '/settings/access',
+      accessRoleNew: () => '/settings/access/roles/new',
+      accessRole: (roleId: string) => `/settings/access/roles/${roleId}`,
+      accessUser: (userId: number | string) => `/settings/access/users/${userId}`,
+      sections: () => '/settings/sections',
+      sectionNew: () => '/settings/sections/new',
+      section: (sectionId: string) => `/settings/sections/${sectionId}`,
+      sectionPreview: (sectionId: string) => `/settings/sections/${sectionId}/preview`,
     },
+
+    workspaceSection: (sectionId: string) => `/workspace/sections/${sectionId}`,
 
     geoMechanics: {
       list: () => '/geo-mechanics',

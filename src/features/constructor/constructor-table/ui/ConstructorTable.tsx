@@ -2,6 +2,7 @@ import { format } from 'date-fns'
 import { enUS, ru } from 'date-fns/locale'
 import {
   AlertCircle,
+  BookOpen,
   Calendar,
   Edit,
   File,
@@ -16,8 +17,11 @@ import {
   X as XIcon
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import type { AdminPanelGroup, AdminPanelRowRequest } from '../../../../entities/admin/model/types'
+import { isDecimalText, isIntegerText } from '../../../../entities/admin/model/constructor-refs'
 import { DATE_VIEW_FORMAT } from '../../../../shared/config/constants'
 import { errorsHandler } from '../../../../shared/lib/errors-handler'
 import { cn, formatFileName } from '../../../../shared/lib/utils'
@@ -42,6 +46,7 @@ import {
 import { Input } from '../../../../shared/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '../../../../shared/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../../shared/ui/select'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../../../shared/ui/tooltip'
 import {
   Table,
   TableBody,
@@ -55,11 +60,31 @@ import type { ColumnConfig } from '../model/types'
 import ConstructorTableEditingRow from './ConstructorTableEditingRow'
 import ConstructorTableFormDialog from './ConstructorTableFormDialog'
 
+function cellValue(fieldType: AdminPanelGroup['type'], field: unknown): string {
+  if (fieldType === 'integer') {
+    const numberValue = typeof field === 'number' ? field : Number(field)
+    return Number.isFinite(numberValue) ? String(numberValue) : ''
+  }
+  if (fieldType === 'date') {
+    if (field instanceof Date) return format(field, 'yyyy-MM-dd')
+    return typeof field === 'string' ? field.slice(0, 10) : ''
+  }
+  if (fieldType === 'file') {
+    if (field && typeof field === 'object' && 'name' in field) {
+      const name = String((field as { name?: unknown }).name ?? '')
+      return name.startsWith('blob:') ? '' : name
+    }
+    return typeof field === 'string' && !field.startsWith('blob:') ? field : ''
+  }
+  return field == null ? '' : String(field)
+}
+
 export interface ColumnFormData {
   titleEn: string
   titleRu: string
   inputType: AdminPanelGroup['type']
   dropdownOptions?: string[]
+  directoryId?: string | null
 }
 
 export interface FileData {
@@ -86,6 +111,24 @@ interface Props {
   onSaveRow?: (row: AdminPanelRowRequest['data']) => Promise<void>
   onEditRow?: (rowKey: string, body: AdminPanelRowRequest['data']) => Promise<void>
   onDeleteRow?: (rowId: string) => Promise<void>
+  permissions?: {
+    columnCreate?: boolean
+    columnUpdate?: boolean
+    columnDelete?: boolean
+    rowCreate?: boolean
+    rowUpdate?: boolean
+    rowDelete?: boolean
+  }
+  organizationId?: number | null
+  directoryHref?: (directoryId: string) => string
+  addRowButtonContainer?: HTMLElement | null
+}
+
+function columnOptionsKey(column: ColumnConfig): string {
+  if (column.optionItems == null) return 'pending'
+  return column.optionItems
+    .map((item) => `${item.value}\u0000${item.label}\u0000${item.archived ? 1 : 0}`)
+    .join('\u0001')
 }
 
 const ConstructorTable = (props: Props) => {
@@ -98,8 +141,18 @@ const ConstructorTable = (props: Props) => {
     onDataChange, 
     onSaveRow,
     onEditRow,
-    onDeleteRow
+    onDeleteRow,
+    permissions,
+    organizationId = null,
+    directoryHref,
+    addRowButtonContainer = null,
   } = props
+  const columnCreate = permissions?.columnCreate !== false
+  const columnUpdate = permissions?.columnUpdate !== false
+  const columnDelete = permissions?.columnDelete !== false
+  const rowCreate = permissions?.rowCreate !== false
+  const rowUpdate = permissions?.rowUpdate !== false
+  const rowDelete = permissions?.rowDelete !== false
   const { t, i18n } = useTranslation()
   const currentLang = i18n.language === 'ru' ? 'ru' : 'en'
 
@@ -118,10 +171,22 @@ const ConstructorTable = (props: Props) => {
   const [selectedColumn, setSelectedColumn] = useState<ColumnConfig | null>(null)
   const [isEditingColumn, setIsEditingColumn] = useState(false)
 
+  if (isColumnDialogOpen && ((isEditingColumn && !columnUpdate) || (!isEditingColumn && !columnCreate))) {
+    setIsColumnDialogOpen(false)
+  }
+  if (isDeleteAlertOpen && !columnDelete) setIsDeleteAlertOpen(false)
+  if (editingKey && !rowUpdate) {
+    setEditingKey(null)
+    setEditValues({})
+    setEditErrors({})
+  }
+
   const getDefaultValueForColumn = useCallback((inputType: AdminPanelGroup['type']): any => {
     switch (inputType) {
       case 'integer':
         return 0
+      case 'decimal':
+        return ''
       case 'date':
       case 'file':
       case 'dropdown':
@@ -137,16 +202,20 @@ const ConstructorTable = (props: Props) => {
     const oldColumnsMap = new Map(columns.map(col => [col.key, col]))
     const newColumnsMap = new Map(initialColumns.map(col => [col.key, col]))
 
-    const columnsChanged =
+    const structureChanged =
       initialColumns.length !== columns.length ||
       initialColumns.some(col => !oldColumnsMap.has(col.key)) ||
       columns.some(col => !newColumnsMap.has(col.key))
+    const optionsChanged = initialColumns.some((col) => {
+      const previous = oldColumnsMap.get(col.key)
+      return previous != null && columnOptionsKey(previous) !== columnOptionsKey(col)
+    })
 
-    if (!columnsChanged) return
+    if (!structureChanged && !optionsChanged) return
 
     setColumns(initialColumns)
 
-    if (rows.length > 0) {
+    if (structureChanged && rows.length > 0) {
       const updatedData = rows.map(row => {
         const newRow = { ...row }
 
@@ -210,7 +279,7 @@ const ConstructorTable = (props: Props) => {
   }
 
   const deleteRow = async(key: string) => {
-    let targetId = rows.find((item) => item.key === key)?.key
+    const targetId = rows.find((item) => item.key === key)?.key
 
     if (targetId) {
     await onDeleteRow?.(targetId).then(() => {
@@ -260,14 +329,18 @@ const ConstructorTable = (props: Props) => {
   }
 
   const validateEditValue = (column: ColumnConfig, value: any): string => {
-    if (value === '') {
+    if (column.automaticId) return ''
+    if (value == null || value === '') {
+      // File and list/relation cells may be empty. Subsample and exclusion rules are enforced on save.
+      if (column.inputType === 'file' || column.inputType === 'dropdown' || column.optionItems || column.relation) return ''
       return t('validation.required')
     }
 
-    if (column.inputType === 'integer') {
-      if (value !== '' && isNaN(Number(value))) {
-        return t('validation.invalid-number')
-      }
+    if (!column.relation && column.inputType === 'integer' && !isIntegerText(String(value))) {
+      return t('validation.invalid-number')
+    }
+    if (column.inputType === 'decimal' && !isDecimalText(String(value))) {
+      return t('validation.invalid-number')
     }
     return ''
   }
@@ -297,6 +370,7 @@ const ConstructorTable = (props: Props) => {
         },
         inputType: formData.inputType,
         dropdownOptions: formData.dropdownOptions,
+        directoryId: formData.directoryId,
       }
 
       const updatedColumns = columns.map(col =>
@@ -304,12 +378,12 @@ const ConstructorTable = (props: Props) => {
       )
       setColumns(updatedColumns)
 
-      onEdit?.(updatedColumn)
       try {
         await onEdit?.(updatedColumn)
       } catch {
         setColumns(columns)
         setRows(rows)
+        throw new Error('column-save-failed')
       }
     } else {
       const newColumn: ColumnConfig = {
@@ -321,6 +395,7 @@ const ConstructorTable = (props: Props) => {
         inputType: formData.inputType,
         width: 150,
         dropdownOptions: formData.dropdownOptions,
+        directoryId: formData.directoryId,
       }
 
       const updatedColumns = [...columns, newColumn]
@@ -339,6 +414,7 @@ const ConstructorTable = (props: Props) => {
       } catch {
         setColumns(columns)
         setRows(rows)
+        throw new Error('column-save-failed')
       }
     }
   }
@@ -382,20 +458,19 @@ const ConstructorTable = (props: Props) => {
     }
 
     try {
-      const fieldsKeys = Object.keys(editValues).filter((key) => key !== 'key')
+      const fieldsKeys = columns.map((column) => column.key)
       const body: AdminPanelRowRequest['data'] = {
       }
 
       for (const key of fieldsKeys) {
         const field = editValues[key]
         const targetColumn = columns.find(val => val.key === key)
-        const fieldType = targetColumn?.inputType || 'string'
-
-        if (field) {
-          body[`${targetColumn?.title.en || ''}`] = {
-            type: fieldType === 'dropdown' ? 'string' : fieldType,
-            value: fieldType ==='integer' ? Number(field) : field || ''
-          }
+        if (!targetColumn || targetColumn.automaticId) continue
+        const fieldType = targetColumn.inputType || 'string'
+        const label = targetColumn.title.en || targetColumn.title.ru || key
+        body[label] = {
+          type: fieldType === 'dropdown' ? 'string' : fieldType,
+          value: cellValue(fieldType, field),
         }
       }
       const targetRowKey = initialRows?.find((item) => item.key === editingKey)?.key
@@ -410,7 +485,6 @@ const ConstructorTable = (props: Props) => {
       setEditErrors({})
     } catch (error) {
       errorsHandler(error, t)
-      setRows(rows.slice(0, -1))
     }
   }
 
@@ -462,8 +536,18 @@ const ConstructorTable = (props: Props) => {
       : record[column.key]
     const error = editErrors[column.key]
 
-    switch (column.inputType) {
+    if (column.automaticId) {
+      const assigned = value != null && value !== '' && value !== 0 ? String(value) : ''
+      return (
+        <span className="text-xs text-muted-foreground">
+          {assigned || t('db-constructor.automatic-id')}
+        </span>
+      )
+    }
+
+    switch (column.relation ? 'string' : column.inputType) {
       case 'integer':
+      case 'decimal':
         return (
           <div className="space-y-1 min-w-[150px]">
             <Input
@@ -548,21 +632,31 @@ const ConstructorTable = (props: Props) => {
             )}
           </div>
         )
-      case 'dropdown':
-        const options: { label: string, value: string }[] = (column.dropdownOptions || []).map((option) => ({ label: option, value: option }))
+      case 'dropdown': {
+        const options = column.optionItems ?? (column.directoryId ? [] : (column.dropdownOptions || []).map((option) => ({
+          label: option,
+          value: option,
+          archived: false,
+        })))
+        if (column.directoryId && column.optionItems == null) {
+          return <p className="text-xs text-muted-foreground">{t('fields.select-option')}</p>
+        }
+        if (column.directoryId && options.length === 0) {
+          return <p className="text-xs text-muted-foreground">{t('db-constructor.no-directory-access')}</p>
+        }
         return (
           <div className="space-y-1 min-w-[150px]">
             <Select
               value={value || ''}
-              onValueChange={(value: string) => updateEditValue(column.key, value)}
+              onValueChange={(next: string) => updateEditValue(column.key, next)}
             >
               <SelectTrigger>
                 <SelectValue placeholder={t('fields.select-option')} />
               </SelectTrigger>
               <SelectContent>
-                {options.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
+                {options.filter((option) => !option.archived || option.value === value).map((option) => (
+                  <SelectItem key={option.value} value={option.value} disabled={option.archived && option.value !== value}>
+                    {option.label}{option.archived ? ` (${t('db-constructor.archived')})` : ''}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -576,7 +670,69 @@ const ConstructorTable = (props: Props) => {
             )}
           </div>
         )
+      }
       default:
+        if (column.relation || column.optionItems) {
+          if (column.optionItems == null) {
+            return <p className="text-xs text-muted-foreground">{t('db-constructor.loading-records')}</p>
+          }
+          const sourceRaw = column.relationMatchSourceKey
+            ? (editValues[column.relationMatchSourceKey] ?? record[column.relationMatchSourceKey] ?? '')
+            : ''
+          const sourceValue = String(sourceRaw ?? '')
+          const matchKeys = column.relationMatchTargetKeys?.length
+            ? column.relationMatchTargetKeys
+            : column.relationMatchTargetKey ? [column.relationMatchTargetKey] : []
+          const relatedOptions = column.optionItems.filter((option) => {
+            if (matchKeys.length === 0 || !sourceValue) return true
+            return matchKeys.some((key) => option.fieldValues?.[key] === sourceValue) || option.value === value
+          }).filter((option) => !option.archived || option.value === value)
+          const noRelatedRecords = relatedOptions.length === 0
+          const selectDisabled = noRelatedRecords && !value
+          const recordSelect = (
+            <Select
+              value={value || ''}
+              onValueChange={(next: string) => updateEditValue(column.key, next)}
+              disabled={selectDisabled}
+            >
+              <SelectTrigger className={cn(selectDisabled && 'pointer-events-none')}>
+                <SelectValue placeholder={t('db-constructor.choose-record')} />
+              </SelectTrigger>
+              <SelectContent>
+                {relatedOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}{option.archived ? ` (${t('db-constructor.archived')})` : ''}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )
+          return (
+            <div className="space-y-1 min-w-[180px]">
+              {noRelatedRecords ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span
+                      className={cn('block w-full', selectDisabled && 'cursor-not-allowed')}
+                      tabIndex={selectDisabled ? 0 : undefined}
+                    >
+                      {recordSelect}
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" className="max-w-xs">
+                    {t('db-constructor.no-related-records')}
+                  </TooltipContent>
+                </Tooltip>
+              ) : recordSelect}
+              {error && (
+                <p className="text-xs text-destructive flex items-center gap-1">
+                  <AlertCircle className="h-3 w-3" />
+                  {error}
+                </p>
+              )}
+            </div>
+          )
+        }
         return (
           <div className="space-y-1 min-w-[150px]">
             <Input
@@ -603,15 +759,19 @@ const ConstructorTable = (props: Props) => {
       return <span className="text-muted-foreground/50">—</span>
     }
 
-    switch (column.inputType) {
+    switch (column.relation ? 'string' : column.inputType) {
       case 'date':
         return <span className="text-sm truncate min-w-[150px]">{formatDate(value)}</span>
       case 'integer':
+      case 'decimal':
         return <span className="text-sm truncate min-w-[150px]">{value}</span>
-      case 'dropdown':
+      case 'dropdown': {
+        const option = column.optionItems?.find((item) => item.value === String(value))
+        const label = option?.label ?? (column.dropdownOptions?.includes(String(value)) ? String(value) : String(value))
         return <span className="text-sm truncate min-w-[150px]">
-          {value}
+          {label}{option?.archived ? ` (${t('db-constructor.archived')})` : ''}
         </span>
+      }
       case 'file':
         return (
           <div className="flex items-center gap-2 min-w-[150px]">
@@ -633,39 +793,68 @@ const ConstructorTable = (props: Props) => {
             )}
           </div>
         )
-      default:
+      default: {
+        const option = column.optionItems?.find((item) => item.value === String(value))
         return (
           <div className="whitespace-pre-wrap break-words min-w-[150px]">
-            {value}
+            {option?.label ?? value}{option?.archived ? ` (${t('db-constructor.archived')})` : ''}
           </div>
         )
+      }
     }
   }
 
   const isEditing = (key: string) => editingKey === key
+  const addRowDisabled = !rowCreate || columns.length === 0 || !!editingKey
+  const addRowButton = (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={addRow}
+      disabled={addRowDisabled}
+      title={rowCreate ? undefined : t('admin-page.no-records-create')}
+    >
+      <Plus className="h-3 w-3" />
+      {t('buttons.add-row')}
+    </Button>
+  )
 
   return (
-    <div className="w-full">
+    <div className="w-full min-w-0">
+      {addRowButtonContainer ? createPortal(addRowButton, addRowButtonContainer) : null}
       <div className="rounded-md border border-border/50 overflow-x-auto">
-        <Table>
+        <Table className="w-max min-w-full">
           <TableHeader>
             <TableRow className="bg-muted/50 hover:bg-muted/50">
               {columns.map((column) => (
                 <TableHead
                   key={column.key}
                   style={{ minWidth: column.width || 150 }}
-                  className="h-10"
+                  className="h-10 whitespace-nowrap"
                 >
-                  <div className="w-fit flex items-center justify-between gap-2">
+                  <div className="flex w-max items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="font-medium text-sm">
+                      <span className="whitespace-nowrap font-medium text-sm">
                         {column.title[currentLang]}
                       </span>
+                      {column.inputType === 'dropdown' && column.directoryId && directoryHref && (
+                        <Link
+                          to={directoryHref(column.directoryId)}
+                          className="text-muted-foreground hover:text-foreground"
+                          title={t('db-constructor.open-directory')}
+                          aria-label={t('db-constructor.open-directory')}
+                        >
+                          <BookOpen className="h-3.5 w-3.5" />
+                        </Link>
+                      )}
                       <div className="flex items-center text-muted-foreground/60 ml-1">
                         {getTypeIcon(column.inputType, "h-3 w-3")}
                       </div>
                     </div>
                     <DropdownMenu>
+                      {(columnUpdate || columnDelete) && (
+                      <>
                       <DropdownMenuTrigger asChild>
                         <Button
                           variant="ghost"
@@ -676,24 +865,30 @@ const ConstructorTable = (props: Props) => {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
+                        {columnUpdate && (
                         <DropdownMenuItem className="" onClick={() => openEditColumnDialog(column)}>
                           <Edit className="h-3 w-3 mr-2" />
                           {t('buttons.edit')}
                         </DropdownMenuItem>
+                        )}
+                        {columnDelete && (
                         <DropdownMenuItem
                           onClick={() => openDeleteColumnAlert(column)}
                           className="text-destructive focus:text-destructive"
-                        // disabled={columns.length <= 1}
                         >
                           <Trash2 className="h-3 w-3 mr-2" />
                           {t('buttons.delete')}
                         </DropdownMenuItem>
+                        )}
                       </DropdownMenuContent>
+                      </>
+                      )}
                     </DropdownMenu>
                   </div>
                 </TableHead>
               ))}
               <TableHead className="w-[100px] text-center">
+                {columnCreate ? (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -703,6 +898,9 @@ const ConstructorTable = (props: Props) => {
                   <Plus className="h-3 w-3 mr-1" />
                   {t('buttons.add-column')}
                 </Button>
+                ) : (
+                  <span className="text-xs text-muted-foreground">{t('admin-page.no-schema-create')}</span>
+                )}
               </TableHead>
             </TableRow>
           </TableHeader>
@@ -716,7 +914,7 @@ const ConstructorTable = (props: Props) => {
                   <div className="flex flex-col items-center gap-2">
                     <FileSpreadsheet className="h-8 w-8 opacity-50" />
                     <span>{t('errors.no-data')}</span>
-                    <Button variant="outline" size="sm" onClick={addRow} disabled={columns.length === 0 || !!editingKey}>
+                    <Button variant="outline" size="sm" onClick={addRow} disabled={!rowCreate || columns.length === 0 || !!editingKey} title={rowCreate ? undefined : t('admin-page.no-records-create')}>
                       <Plus className="h-3 w-3 mr-1" />
                       {t('buttons.add-row')}
                     </Button>
@@ -739,6 +937,8 @@ const ConstructorTable = (props: Props) => {
                     renderEditCell={renderEditCell}
                     renderViewCell={renderViewCell}
                     disabled={!!editingKey}
+                    canUpdate={rowUpdate}
+                    canDelete={rowDelete}
                   />
                 )
               })
@@ -752,7 +952,8 @@ const ConstructorTable = (props: Props) => {
           <Button
             variant="outline"
             onClick={addRow}
-            disabled={!!editingKey}
+            disabled={!rowCreate || !!editingKey}
+            title={rowCreate ? undefined : t('admin-page.no-records-create')}
             className="w-full border-dashed"
           >
             <Plus className="h-4 w-4 mr-2" />
@@ -767,6 +968,7 @@ const ConstructorTable = (props: Props) => {
         onSubmit={handleColumnSubmit}
         initialData={selectedColumn}
         isEditing={isEditingColumn}
+        organizationId={organizationId}
       />
 
       <AlertDialog open={isDeleteAlertOpen} onOpenChange={setIsDeleteAlertOpen}>

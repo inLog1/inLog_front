@@ -5,7 +5,6 @@ import type {
   NotificationUpdateRequest,
 } from '../../../shared/types/dto/notification'
 import type { Notification } from './types'
-import { errorsHandler } from '../../../shared/lib/errors-handler'
 
 export const notificationApi = createApi({
   reducerPath: 'notificationApi',
@@ -13,14 +12,8 @@ export const notificationApi = createApi({
   tagTypes: ['Notifications'],
   endpoints: (builder) => ({
     getNotifications: builder.query<Notification[], void>({
-      query: () => '/notifications/notification/',
-      async onQueryStarted(_, { queryFulfilled }) {
-        try {
-          await queryFulfilled
-        } catch (error: unknown) {
-          errorsHandler((error as { error?: unknown })?.error)
-        }
-      },
+      // Temporary: do not call GET /notifications/notification/ until the endpoint is available.
+      queryFn: () => ({ data: [] }),
       providesTags: ['Notifications'],
     }),
 

@@ -4,12 +4,13 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "..
 import { AlertCircle, RefreshCcw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { useSearchParams } from 'react-router-dom'
 import { makeSelectAdminPanelNodes } from '../../../../entities/admin'
 import { adminApi, useGetAdminPanelGroupsQuery, useGetAdminPanelNodeByIdQuery } from '../../../../entities/admin/model/adminSlice'
 import type { AdminPanelGroup, AdminPanelNode } from '../../../../entities/admin/model/types'
+import { ConstructorScaledPanel } from '../../constructor-scale'
 import { Button } from '../../../../shared/ui/button'
 import ConstructorNodeProvider from '../model/ConstructorNodeContext'
+import { ConstructorBreadcrumbs } from './ConstructorBreadcrumbs'
 import ConstructorNodeConnections from './ConstructorNodeConnections'
 import ConstructorNodeDetailsSkeleton from './ConstructorNodeDetailsSkeleton'
 import ConstructorTableWrapper from './ConstructorTableWrapper'
@@ -38,43 +39,61 @@ interface Props {
         name_en: string
         name_ru: string
         related_structure_elements?: number[]
-    }) => void
+        report_tab_mode?: 'paths' | 'columns'
+    }) => Promise<unknown>
     updateTab: (tab: {
         id: number
         name_en: string
         name_ru: string
         related_structure_elements?: number[]
-    }) => void
+        report_tab_mode?: 'paths' | 'columns'
+    }) => Promise<unknown>
     deleteTab: (tabId: number) => void
     updateNode: (node: AdminPanelNode) => void
-
-
+    organizationId: number
+    canReadRecords: boolean
+    access: {
+        schemaCreate: boolean
+        schemaUpdate: boolean
+        schemaDelete: boolean
+        recordsRead: boolean
+        recordsCreate: boolean
+        recordsUpdate: boolean
+        recordsDelete: boolean
+    }
+    onOpenNode?: (nodeId: number, tabId?: number) => void
 }
 
 const ConstructorNodeDetails = (props: Props) => {
-    const { nodeId, addTab, updateTab, deleteTab, updateNode } = props
+    const { nodeId, addTab, updateTab, deleteTab, updateNode, organizationId, canReadRecords, access, onOpenNode } = props
     const { t, i18n } = useTranslation()
     const currentLang = i18n.language === 'ru' ? 'ru' : 'en'
-    const [searchParams] = useSearchParams()
-    const organizationId = Number(searchParams.get('org'))
     const dispatch = useDispatch()
 
     const nodes = useSelector(makeSelectAdminPanelNodes(organizationId!))
 
-    const { data: currentNode, isLoading, isFetching, isError } = useGetAdminPanelNodeByIdQuery({ organizationId: organizationId!, nodeId }, { skip: !organizationId || !nodeId })
+    const nodeQuery = useGetAdminPanelNodeByIdQuery({ organizationId: organizationId!, nodeId }, { skip: !organizationId || !nodeId })
+    const currentNode = nodeQuery.currentData
+    const isLoading = nodeQuery.isLoading
+    const isFetching = nodeQuery.isFetching
+    const isError = nodeQuery.isError
 
-    const { data: groups, isLoading: isGroupsLoading, isFetching: isGroupsFetching } = useGetAdminPanelGroupsQuery({
+    const groupsQuery = useGetAdminPanelGroupsQuery({
         group: nodeId,
         organizationId: organizationId,
     }, {
-        skip: !nodeId
+        skip: !nodeId || !organizationId
     })
+    const groups = groupsQuery.currentData
+    const isGroupsLoading = groupsQuery.isLoading
+    const isGroupsFetching = groupsQuery.isFetching
 
     const handleUpdateNodeConnections = (node: AdminPanelNode) => {
         updateNode(node)
     }
 
     const [readyNodeId, setReadyNodeId] = useState<number | null>(null)
+    const [tableAddRowSlot, setTableAddRowSlot] = useState<HTMLDivElement | null>(null)
 
     useEffect(() => {
         if (currentNode?.id === nodeId && !isFetching && !isGroupsFetching) {
@@ -110,28 +129,32 @@ const ConstructorNodeDetails = (props: Props) => {
     }
 
     return (
-        <ConstructorNodeProvider nodeId={nodeId} groups={groups || []}>
-        <div>
-            <div className="flex items-center justify-between">
-                <h1 className="text-2xl font-bold">{currentNode?.[`name_${currentLang}`]}</h1>
-                <Button variant="outline" size="sm" onClick={() => {
-                    dispatch(adminApi.util.invalidateTags(['Nodes', 'Node']))
-                }}>
-                    <RefreshCcw className="h-4 w-4" />
-                    {t('buttons.refresh')}
-                </Button>
-            </div>
+        <ConstructorNodeProvider nodeId={nodeId} groups={groups || []} organizationId={organizationId} canReadRecords={canReadRecords}>
+        <div className="flex h-full min-h-0 min-w-0 flex-col">
+            {onOpenNode && (
+                <ConstructorBreadcrumbs nodes={nodes} nodeId={nodeId} onOpen={onOpenNode} />
+            )}
+            <ConstructorScaledPanel
+                organizationId={organizationId}
+                header={<h1 className="break-words text-2xl font-bold">{currentNode?.[`name_${currentLang}`]}</h1>}
+            >
             <Accordion
                 type="multiple"
-                className="mt-4"
+                className="mt-2"
                 defaultValue={['table', 'tabs', 'relatives']}
             >
                 <AccordionItem value="table">
-                    <AccordionTrigger>{t('admin-page.table')}</AccordionTrigger>
+                    <AccordionTrigger
+                        actions={<div ref={setTableAddRowSlot} className="flex shrink-0 items-center" />}
+                    >
+                        {t('admin-page.table')}
+                    </AccordionTrigger>
                     <AccordionContent>
                         <ConstructorTableWrapper
                             groups={groups || []}
+                            access={access}
                             isShowTitle={false}
+                            addRowButtonContainer={tableAddRowSlot}
                             data={
                                 {
                                     entityId: currentNode?.id || 0,
@@ -149,6 +172,8 @@ const ConstructorNodeDetails = (props: Props) => {
                         <ConstructorNodeConnections
                             node={currentNode!}
                             nodes={nodes}
+                            groups={groups || []}
+                            disabled={!access.schemaUpdate}
                             onChange={handleUpdateNodeConnections}
                         />
                     </AccordionContent>
@@ -161,11 +186,15 @@ const ConstructorNodeDetails = (props: Props) => {
                             addTab={addTab}
                             updateTab={updateTab}
                             deleteTab={deleteTab}
+                            organizationId={organizationId}
+                            access={access}
+                            onOpenNode={onOpenNode}
                         />
                     </AccordionContent>
                 </AccordionItem>
 
             </Accordion>
+            </ConstructorScaledPanel>
         </div>
         </ConstructorNodeProvider>
     )

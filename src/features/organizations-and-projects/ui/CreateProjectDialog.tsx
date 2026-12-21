@@ -8,18 +8,21 @@ import { Label } from "../../../shared/ui/label"
 import { Loader2 } from "lucide-react"
 import { useAddProjectMutation } from "../../../entities/project/model/projectSlice"
 import { errorsHandler } from "../../../shared/lib/errors-handler"
+import { useUnsavedSource } from "../../../shared/session/unsaved-work"
 
 interface CreateProjectDialogProps {
     open: boolean
     onOpenChange: (open: boolean) => void
     organizationId: number | null
+    onCreated?: (projectId: number) => void
 }
 
-export const CreateProjectDialog = ({ open, onOpenChange, organizationId }: CreateProjectDialogProps) => {
+export const CreateProjectDialog = ({ open, onOpenChange, organizationId, onCreated }: CreateProjectDialogProps) => {
     const { t } = useTranslation()
     const [addProject, { isLoading }] = useAddProjectMutation()
     const [projectName, setProjectName] = useState("")
     const [reservoir, setReservoir] = useState("")
+    useUnsavedSource('create-project', open && (projectName !== '' || reservoir !== ''))
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
@@ -29,14 +32,16 @@ export const CreateProjectDialog = ({ open, onOpenChange, organizationId }: Crea
         let toastId: string | undefined
         try {
             toastId = toast.loading(t('notice-list.creating-project'))
-            await addProject({ 
+            const created = await addProject({ 
                 name: projectName,
                 organization: organizationId ,
                 reservoir: reservoir,
             }).unwrap()
+            if (typeof created?.id === 'number') onCreated?.(created.id)
             toast.success(t('notice-list.project-created'))
             onOpenChange(false)
             setProjectName("")
+            setReservoir("")
         } catch (error) {
             errorsHandler(error, t)
         } finally {

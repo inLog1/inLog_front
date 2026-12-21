@@ -1,0 +1,534 @@
+{
+  "fields": [
+    {
+      "id": "project",
+      "name": "Название проекта",
+      "block": 0,
+      "type": "text",
+      "source": "",
+      "attribute": "req-project"
+    },
+    {
+      "id": "customer",
+      "name": "Заказчик",
+      "block": 0,
+      "type": "list",
+      "source": "customer",
+      "column": "title"
+    },
+    {
+      "id": "lab",
+      "name": "Лаборатория-исполнитель",
+      "block": 0,
+      "type": "list",
+      "source": "lab",
+      "column": "title"
+    },
+    {
+      "id": "priority",
+      "name": "Приоритет",
+      "block": 0,
+      "type": "list",
+      "source": "priority",
+      "column": "title"
+    },
+    {
+      "id": "well",
+      "name": "Объект исследования",
+      "block": 1,
+      "type": "db",
+      "source": "",
+      "schema": "oil",
+      "paths": [
+        [
+          "n1"
+        ],
+        [
+          "n3"
+        ],
+        [
+          "n1",
+          "n3"
+        ],
+        [
+          "n1",
+          "n2",
+          "n3"
+        ]
+      ]
+    },
+    {
+      "id": "work",
+      "name": "Вид исследования",
+      "block": 2,
+      "type": "db",
+      "source": "work",
+      "schema": "oil",
+      "paths": [
+        [
+          "t5",
+          "t1",
+          "t7"
+        ],
+        [
+          "t5",
+          "t1",
+          "t8"
+        ],
+        [
+          "t5",
+          "t1",
+          "t10"
+        ],
+        [
+          "t6",
+          "t9",
+          "t11"
+        ],
+        [
+          "t6",
+          "t9",
+          "t12"
+        ]
+      ]
+    },
+    {
+      "id": "qty",
+      "name": "Количество образцов",
+      "block": 2,
+      "type": "number",
+      "source": "",
+      "attribute": "req-qty"
+    },
+    {
+      "id": "due",
+      "name": "Плановая дата",
+      "block": 2,
+      "type": "date",
+      "source": "",
+      "attribute": "req-due"
+    },
+    {
+      "id": "basis",
+      "name": "Документ-основание",
+      "block": 3,
+      "type": "file",
+      "source": "",
+      "attribute": "req-basis"
+    }
+  ],
+  "stages": [
+    {
+      "id": "draft",
+      "name": "Черновик",
+      "owner": "customer",
+      "end": false,
+      "modes": {
+        "project": "required",
+        "customer": "required",
+        "lab": "required",
+        "priority": "edit",
+        "well": "required",
+        "work": "required",
+        "qty": "edit",
+        "due": "edit",
+        "basis": "required"
+      },
+      "edges": [
+        {
+          "id": "801450ec-7c5a-4c46-90a7-b8a2edf94363",
+          "name": "Направить заявку",
+          "to": "sent",
+          "role": "customer",
+          "reason": false,
+          "checkFields": true
+        }
+      ]
+    },
+    {
+      "id": "sent",
+      "name": "Направлена",
+      "owner": "lab",
+      "end": false,
+      "modes": {
+        "project": "read",
+        "customer": "read",
+        "lab": "read",
+        "priority": "read",
+        "well": "read",
+        "work": "read",
+        "qty": "read",
+        "due": "read",
+        "basis": "read"
+      },
+      "edges": [
+        {
+          "id": "5492e717-9108-4f37-932b-1fd369cf3a94",
+          "name": "Начать рассмотрение",
+          "to": "in_review",
+          "role": "lab",
+          "reason": false,
+          "checkFields": true
+        },
+        {
+          "id": "c37a2da4-def0-4d52-8b79-be2ea0ccb44c",
+          "name": "Отозвать заявку",
+          "to": "withdrawn",
+          "role": "customer",
+          "reason": false,
+          "checkFields": false
+        }
+      ]
+    },
+    {
+      "id": "in_review",
+      "name": "На рассмотрении",
+      "owner": "lab",
+      "end": false,
+      "modes": {
+        "project": "read",
+        "customer": "read",
+        "lab": "read",
+        "priority": "read",
+        "well": "read",
+        "work": "edit",
+        "qty": "edit",
+        "due": "edit",
+        "basis": "read"
+      },
+      "edges": [
+        {
+          "id": "26d7ef84-ad4a-408c-90d8-fb8cecd08831",
+          "name": "Передать программу на утверждение",
+          "to": "program_approval",
+          "role": "lab",
+          "reason": false,
+          "checkFields": true
+        },
+        {
+          "id": "d03c1b8a-790a-49a6-a865-4c9863ba2ae1",
+          "name": "Вернуть на доработку",
+          "to": "rework",
+          "role": "lab",
+          "reason": true,
+          "checkFields": false
+        },
+        {
+          "id": "a7edf9c1-2509-490a-9b5e-02ffb306733c",
+          "name": "Отклонить заявку",
+          "to": "rejected",
+          "role": "lab",
+          "reason": true,
+          "checkFields": false
+        }
+      ]
+    },
+    {
+      "id": "rework",
+      "name": "На доработке",
+      "owner": "customer",
+      "end": false,
+      "modes": {
+        "project": "required",
+        "customer": "required",
+        "lab": "required",
+        "priority": "edit",
+        "well": "required",
+        "work": "required",
+        "qty": "edit",
+        "due": "edit",
+        "basis": "required"
+      },
+      "edges": [
+        {
+          "id": "9597ff32-eb8a-4e06-ab92-21aa0614c6af",
+          "name": "Направить повторно",
+          "to": "sent",
+          "role": "customer",
+          "reason": false,
+          "checkFields": true
+        }
+      ]
+    },
+    {
+      "id": "program_approval",
+      "name": "Программа на утверждении",
+      "owner": "customer",
+      "end": false,
+      "modes": {
+        "project": "read",
+        "customer": "read",
+        "lab": "read",
+        "priority": "read",
+        "well": "read",
+        "work": "read",
+        "qty": "read",
+        "due": "read",
+        "basis": "read"
+      },
+      "edges": [
+        {
+          "id": "7f64603d-8ff9-4e2c-a34f-086ebbf02f15",
+          "name": "Согласовать",
+          "to": "approved",
+          "role": "customer",
+          "reason": false,
+          "checkFields": true
+        },
+        {
+          "id": "659c613d-02e2-41f2-8747-df9cc7eabb74",
+          "name": "Вернуть программу",
+          "to": "in_review",
+          "role": "customer",
+          "reason": true,
+          "checkFields": false
+        }
+      ]
+    },
+    {
+      "id": "approved",
+      "name": "Согласована",
+      "owner": "lab",
+      "end": true,
+      "modes": {
+        "project": "read",
+        "customer": "read",
+        "lab": "read",
+        "priority": "read",
+        "well": "read",
+        "work": "read",
+        "qty": "read",
+        "due": "read",
+        "basis": "read"
+      },
+      "edges": []
+    },
+    {
+      "id": "rejected",
+      "name": "Отклонена",
+      "owner": "lab",
+      "end": true,
+      "modes": {
+        "project": "read",
+        "customer": "read",
+        "lab": "read",
+        "priority": "read",
+        "well": "read",
+        "work": "read",
+        "qty": "read",
+        "due": "read",
+        "basis": "read"
+      },
+      "edges": []
+    },
+    {
+      "id": "withdrawn",
+      "name": "Отозвана",
+      "owner": "customer",
+      "end": true,
+      "modes": {
+        "project": "read",
+        "customer": "read",
+        "lab": "read",
+        "priority": "read",
+        "well": "read",
+        "work": "read",
+        "qty": "read",
+        "due": "read",
+        "basis": "read"
+      },
+      "edges": []
+    }
+  ],
+  "columns": [
+    "number",
+    "project",
+    "customer",
+    "lab",
+    "status",
+    "priority"
+  ],
+  "sources": {
+    "attrs": [],
+    "dirs": [],
+    "schemas": [
+      {
+        "id": "oil",
+        "name": "Лаборатория кернохранилища",
+        "graph": [
+          {
+            "id": "n1",
+            "name": "Месторождение",
+            "kind": "node",
+            "owner": "",
+            "from": []
+          },
+          {
+            "id": "n2",
+            "name": "Куст",
+            "kind": "node",
+            "owner": "n1",
+            "from": [
+              "n1"
+            ]
+          },
+          {
+            "id": "n3",
+            "name": "Скважина",
+            "kind": "node",
+            "owner": "n2",
+            "from": [
+              "n2",
+              "n1"
+            ]
+          },
+          {
+            "id": "n4",
+            "name": "Проба",
+            "kind": "node",
+            "owner": "n15",
+            "from": [
+              "n15",
+              "n3"
+            ]
+          },
+          {
+            "id": "t5",
+            "name": "Керн",
+            "kind": "tab",
+            "owner": "n4",
+            "from": [
+              "n4"
+            ]
+          },
+          {
+            "id": "t6",
+            "name": "Флюид",
+            "kind": "tab",
+            "owner": "n4",
+            "from": [
+              "n4"
+            ]
+          },
+          {
+            "id": "n15",
+            "name": "Ствол",
+            "kind": "node",
+            "owner": "n3",
+            "from": [
+              "n3"
+            ]
+          },
+          {
+            "id": "n16",
+            "name": "Исследования",
+            "kind": "node",
+            "owner": "n4",
+            "from": [
+              "n4"
+            ]
+          },
+          {
+            "id": "t1",
+            "name": "Стандартные",
+            "kind": "tab",
+            "owner": "n16",
+            "from": [
+              "t5"
+            ]
+          },
+          {
+            "id": "t2",
+            "name": "Механические",
+            "kind": "tab",
+            "owner": "n16",
+            "from": [
+              "n16"
+            ]
+          },
+          {
+            "id": "t3",
+            "name": "Тепловые",
+            "kind": "tab",
+            "owner": "n16",
+            "from": [
+              "n16"
+            ]
+          },
+          {
+            "id": "t4",
+            "name": "Химические",
+            "kind": "tab",
+            "owner": "n16",
+            "from": [
+              "n16"
+            ]
+          },
+          {
+            "id": "t9",
+            "name": "Флюиды",
+            "kind": "tab",
+            "owner": "n16",
+            "from": [
+              "t6"
+            ]
+          },
+          {
+            "id": "n17",
+            "name": "Параметры",
+            "kind": "node",
+            "owner": "n16",
+            "from": [
+              "n16"
+            ]
+          },
+          {
+            "id": "t7",
+            "name": "Пористость",
+            "kind": "tab",
+            "owner": "n17",
+            "from": [
+              "t1"
+            ]
+          },
+          {
+            "id": "t8",
+            "name": "Проницаемость",
+            "kind": "tab",
+            "owner": "n17",
+            "from": [
+              "t1"
+            ]
+          },
+          {
+            "id": "t10",
+            "name": "Плотность керна",
+            "kind": "tab",
+            "owner": "n17",
+            "from": [
+              "t1"
+            ]
+          },
+          {
+            "id": "t11",
+            "name": "Плотность флюида",
+            "kind": "tab",
+            "owner": "n17",
+            "from": [
+              "t9"
+            ]
+          },
+          {
+            "id": "t12",
+            "name": "Вязкость флюида",
+            "kind": "tab",
+            "owner": "n17",
+            "from": [
+              "t9"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

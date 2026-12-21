@@ -8,7 +8,7 @@ import type {
   PasswordResetConfirmResponse,
   ConfirmEmailChangeRequest,
 } from '../../../shared/types/dto/auth'
-import { ACCESS_TOKEN, REFRESH_TOKEN } from '../../../shared/config/constants'
+import { beginAuthAttempt, commitAccessSession } from '../../../entities/session'
 import { baseQuery } from '../../../shared/api/clientApi'
 
 export const authApi = createApi({
@@ -23,6 +23,29 @@ export const authApi = createApi({
       }),
     }),
 
+    mockRegister: builder.mutation<LoginResponse, {
+      givenName: string
+      surname: string
+      email: string
+      password: string
+      passwordConfirmation: string
+    }>({
+      query: (data) => ({
+        url: 'auth/mock-register/',
+        method: 'POST',
+        body: data,
+      }),
+      async onQueryStarted(_, { queryFulfilled }) {
+        const ticket = beginAuthAttempt()
+        try {
+          const { data } = await queryFulfilled
+          commitAccessSession(ticket, data)
+        } catch {
+          // The form renders the error. A rejected registration does not open a session.
+        }
+      },
+    }),
+
     login: builder.mutation<LoginResponse, LoginRequest>({
       query: (data) => ({
         url: 'auth/login/',
@@ -30,15 +53,13 @@ export const authApi = createApi({
         body: data,
       }),
       async onQueryStarted(_, { queryFulfilled }) {
+        const ticket = beginAuthAttempt()
         try {
           const { data } = await queryFulfilled
-          if (data?.access_token) {
-            localStorage.setItem(ACCESS_TOKEN, JSON.stringify(data.access_token))
-          }
-          if (data?.refresh_token) {
-            localStorage.setItem(REFRESH_TOKEN, JSON.stringify(data.refresh_token))
-          }
-        } catch {}
+          commitAccessSession(ticket, data)
+        } catch {
+          // The form renders the credential error. Storage stays unchanged.
+        }
       },
     }),
 
@@ -48,11 +69,8 @@ export const authApi = createApi({
         method: 'POST',
         signal: AbortSignal.timeout(10000),
       }),
-      async onQueryStarted(_, { queryFulfilled }) {
-        try {
-          await queryFulfilled
-          localStorage.removeItem(ACCESS_TOKEN)
-        } catch {}
+      async onQueryStarted() {
+        // Session cleanup is owned by the shared logout lifecycle, including API failure.
       },
     }),
 
@@ -121,6 +139,7 @@ export const authApi = createApi({
 
 export const {
   useRegisterMutation,
+  useMockRegisterMutation,
   useLoginMutation,
   useLogoutMutation,
   useVerifyTokenMutation,

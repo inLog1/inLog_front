@@ -1,0 +1,113 @@
+import { Eraser, Trash2 } from 'lucide-react'
+import { useEffect } from 'react'
+import type { AdminPanelNode } from '../../../../entities/admin/model/types'
+import { useGetAdminPanelNodesQuery } from '../../../../entities/admin/model/adminSlice'
+import type { SampleFieldDocumentsController } from '../model/useSampleFieldDocuments'
+import { SampleDocumentField } from './SampleDocumentField'
+import { useGetDirectoryQuery } from '../../../../entities/personnel/model/personnelApi'
+import { SAMPLE_INSPECTIONS, SAMPLE_STAGES, SAMPLE_TYPES } from '../../../../entities/sample'
+import { Button } from '../../../../shared/ui/button'
+import { Card } from '../../../../shared/ui/card'
+import { Input } from '../../../../shared/ui/input'
+import { Label } from '../../../../shared/ui/label'
+import { Textarea } from '../../../../shared/ui/textarea'
+import { sampleCatalogLabel } from '../model/catalog-sync'
+import type { SampleRegistryConfig, SampleRegistryField } from '../model/registry-config'
+import { sampleSchemaGroups, schemaFieldReadonly, schemaFieldRequired, type SampleSchemaValues } from '../model/sample-schema'
+import { SampleDateField } from './SampleDateField'
+import { SampleSelect } from './SampleSelect'
+
+export function SampleSchemaFields({ config, values, organizationId, editable, registration = false, compact = registration, omitPhoto = false, inherited = false, errors = {}, documents, sampleId, onChange }: { config: SampleRegistryConfig; values: SampleSchemaValues; organizationId: number; editable: boolean; registration?: boolean; compact?: boolean; omitPhoto?: boolean; inherited?: boolean; errors?: Record<string, string>; documents?: SampleFieldDocumentsController; sampleId?: string; onChange: (id: string, value: string) => void }) {
+  const entry = registration && !!config.constructorRegistration
+  const nodes = useGetAdminPanelNodesQuery({ organizationId }, { skip: !entry })
+  const render = (field: SampleRegistryField) => <SchemaField key={field.id} field={field} values={values} organizationId={organizationId} editable={editable} registration={registration} compact={compact} newConstructorEntry={entry} inherited={inherited} error={errors[field.id]} documents={documents} sampleId={sampleId} onChange={value => onChange(field.id, value)} />
+  return <div className="space-y-4">{sampleSchemaGroups(config).map((group, index) => <Card key={group.id} className={compact ? 'min-w-0 overflow-hidden p-3 shadow-sm sm:p-4' : 'min-w-0 overflow-hidden p-4 shadow-sm sm:p-5'} id={group.stepId}>
+    <h2 className={compact ? 'mb-2 text-base font-semibold' : 'mb-4 text-base font-semibold'}>{registration ? `${index + 1}. ` : ''}{group.label}</h2>
+    {entry && group.id === 'origin' ? <ConstructorOriginFields fields={group.fields} nodes={nodes.data ?? []} values={values} errors={errors} editable={editable} render={render} onChange={onChange} /> : compact ? <CompactSchemaGroup fields={group.fields.filter(field => !omitPhoto || field.id !== 'photo')} values={values} errors={errors} render={render} /> : <div className="grid items-start gap-4 sm:grid-cols-2">{group.fields.filter(field => !omitPhoto || field.id !== 'photo').map(render)}</div>}
+    {!group.fields.length ? <p className="text-sm text-muted-foreground">В этой группе пока нет полей.</p> : null}
+  </Card>)}</div>
+}
+
+function ConstructorOriginFields({ fields, nodes, values, errors, editable, render, onChange }: {
+  fields: SampleRegistryField[]; nodes: AdminPanelNode[]; values: SampleSchemaValues; errors: Record<string, string>; editable: boolean;
+  render: (field: SampleRegistryField) => React.ReactNode; onChange: (id: string, value: string) => void;
+}) {
+  const nodeIds = [...new Set(fields.flatMap(field => field.constructorNodeId ? [field.constructorNodeId] : []))]
+  const extra = fields.filter(field => !field.constructorNodeId && !['code', 'sampleType'].includes(field.id))
+  return <div className="space-y-3">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      <span>Новые данные сохранятся вместе с пробой.</span>
+      <span className="rounded-md bg-muted/50 px-2 py-1" aria-label="ID пробы присвоится автоматически">ID пробы — автоматически</span>
+    </div>
+    <div className="grid items-start gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 20rem), 1fr))' }}>
+      {nodeIds.map(nodeId => {
+        const own = fields.filter(field => field.constructorNodeId === nodeId && field.id !== 'code')
+        const automatic = own.filter(field => field.constructorAutomatic)
+        const inputs = own.filter(field => !field.constructorAutomatic)
+        const name = nodes.find(node => node.id === nodeId)?.name_ru ?? 'Связанные данные'
+        const optional = ['Плавка', 'Заготовка или слиток', 'Партия труб'].includes(name)
+        const empty = inputs.every(field => !values[field.id])
+        return <fieldset key={nodeId} className="min-w-0 rounded-md border border-border bg-background/20 px-3 pb-3" style={inputs.length > 4 ? { gridColumn: '1 / -1' } : undefined}>
+          <legend className="max-w-full px-1 text-sm font-semibold">{name}</legend>
+          <div className="mb-1 flex h-5 items-center justify-end">
+            <Button type="button" variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-foreground" disabled={!editable || empty} title={optional ? 'Удалить из черновика' : 'Очистить поля'} aria-label={(optional ? 'Удалить из черновика: ' : 'Очистить поля: ') + name} onClick={() => inputs.forEach(field => onChange(field.id, ''))}>
+              {optional ? <Trash2 className="h-3.5 w-3.5" /> : <Eraser className="h-3.5 w-3.5" />}
+            </Button>
+          </div>
+          <div className="grid items-start gap-x-3 gap-y-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 12rem), 1fr))' }}>{inputs.map(render)}</div>
+          {automatic.length > 0 && <details className="mt-2 text-xs text-muted-foreground"><summary className="cursor-pointer">Автоматические поля · {automatic.length}</summary><div className="mt-2 grid gap-2">{automatic.map(render)}</div></details>}
+          {!inputs.length && !automatic.length && <p className="text-xs text-muted-foreground">ID и связи сформируются автоматически.</p>}
+        </fieldset>
+      })}
+    </div>
+    {extra.length > 0 && <details open={extra.some(field => errors[field.id]) || undefined} className="rounded-md border border-dashed border-border px-3 py-2"><summary className="cursor-pointer text-xs font-medium text-muted-foreground">Дополнительные поля пробы · {extra.length}</summary><div className="mt-3 grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 12rem), 1fr))' }}>{extra.map(render)}</div></details>}
+  </div>
+}
+
+function CompactSchemaGroup({ fields, values, errors, render }: { fields: SampleRegistryField[]; values: SampleSchemaValues; errors: Record<string, string>; render: (field: SampleRegistryField) => React.ReactNode }) {
+  const notes = fields.filter(field => ['conditions', 'inspectionNote', 'document'].includes(field.id))
+  const main = fields.filter(field => !notes.includes(field))
+  return <div className="space-y-2">
+    <div className="grid items-start gap-x-3 gap-y-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 14rem), 1fr))' }}>{main.map(render)}</div>
+    {notes.length > 0 && <details open={notes.some(field => errors[field.id] || schemaFieldRequired(field, values) || values[field.id]) || undefined} className="rounded-md border border-dashed border-border px-3 py-2"><summary className="cursor-pointer text-xs font-medium text-muted-foreground">Условия и примечания</summary><div className="mt-2 grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 14rem), 1fr))' }}>{notes.map(render)}</div></details>}
+  </div>
+}
+
+function SchemaField({ field, values, organizationId, editable, registration, compact = false, newConstructorEntry = false, inherited, error, documents, sampleId, onChange }: { field: SampleRegistryField; values: SampleSchemaValues; organizationId: number; editable: boolean; registration: boolean; compact?: boolean; newConstructorEntry?: boolean; inherited: boolean; error?: string; documents?: SampleFieldDocumentsController; sampleId?: string; onChange: (value: string) => void }) {
+  const directory = useGetDirectoryQuery({ organizationId, directoryId: field.directoryId ?? '' }, { skip: !field.directoryId || Boolean(field.constructorFieldId) && !newConstructorEntry, pollingInterval: 3000, refetchOnMountOrArgChange: true })
+  useEffect(() => {
+    if (newConstructorEntry && field.sourceLabel?.endsWith('→ Вид пробы') && !values[field.id]) {
+      const primary = directory.data?.records.find(row => row.label === 'Первичная')
+      if (primary) onChange('@directory:' + primary.id)
+    }
+  }, [newConstructorEntry, field.id, field.sourceLabel, directory.data, values[field.id]])
+  const id = `sample-schema-${field.id}`
+  const value = values[field.id] ?? ''
+  const readonly = newConstructorEntry && field.constructorFieldId && !field.constructorAutomatic && field.id !== 'code' ? false : schemaFieldReadonly(field, values, inherited)
+  const inactive = field.sourceState === 'archived' || field.sourceState === 'missing'
+  const disabled = !editable || inactive
+  const required = schemaFieldRequired(field, values)
+  const props = { id, value, disabled, readOnly: readonly, required, 'aria-invalid': Boolean(error) || undefined, 'aria-describedby': error ? `${id}-error` : undefined, onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(event.target.value) }
+  const choices = field.id === 'sampleType' ? [...SAMPLE_TYPES] : field.id === 'stage' ? registration ? ['Поступила', 'Запланирован отбор'] : [...SAMPLE_STAGES] : field.id === 'inspection' ? [...SAMPLE_INSPECTIONS] : field.type === 'checkbox' ? ['true', 'false'] : field.filterOptions ?? []
+  if (field.id === 'stage' && value && !choices.includes(value)) choices.unshift(value)
+  const selectClass = compact ? 'h-8' : undefined
+  const directoryOptions = [
+    ...(value && !directory.data?.records.some(row => `@directory:${row.id}` === value) ? [{ value, label: 'Ранее выбранное значение недоступно' }] : []),
+    ...(directory.data?.records ?? []).filter(row => !newConstructorEntry || !field.sourceLabel?.endsWith('→ Вид пробы') || row.label === 'Первичная').filter(row => !newConstructorEntry || !field.sourceLabel?.endsWith('→ Тип пробы') || ['Патрубок', 'Фрагмент / темплет', 'Планки'].includes(row.label)).filter(row => !row.archived || `@directory:${row.id}` === value).map(row => ({ value: `@directory:${row.id}`, label: `${row.label}${row.archived ? ' (архив)' : ''}`, disabled: row.archived })),
+  ]
+  return <div className={compact ? 'min-w-0 space-y-1' : 'min-w-0 space-y-1.5'} data-schema-field={field.id}>
+    <Label htmlFor={id} className={compact ? 'text-xs font-medium leading-snug' : undefined}>{newConstructorEntry ? sampleCatalogLabel(field).replace(/^[^·]+ · /, '') : sampleCatalogLabel(field)}{required ? <span className="ml-1 text-destructive" aria-hidden="true">*</span> : null}</Label>
+    {field.id === 'photo' ? <div className="flex flex-wrap items-center gap-3">
+      {value ? <img src={value} alt="Фото пробы" className="h-20 w-20 rounded-lg border border-border object-cover" /> : <span className="flex h-20 w-20 items-center justify-center rounded-lg border border-border bg-muted/30 text-xs text-muted-foreground">Нет фото</span>}
+      {editable ? <div className="space-y-1"><Input id={id} type="file" accept="image/*" disabled={disabled} className="max-w-60" onChange={event => { const file = event.target.files?.[0]; if (!file || !file.type.startsWith('image/')) return; const reader = new FileReader(); reader.onload = () => { if (typeof reader.result === 'string') onChange(reader.result) }; reader.readAsDataURL(file) }} />{value ? <Button type="button" variant="ghost" size="sm" onClick={() => onChange('')}>Удалить фото</Button> : null}</div> : null}
+    </div> : readonly ? <Input {...props} value={registration && (field.id === 'code' || field.constructorAutomatic) ? 'Формируется автоматически' : value} />
+      : field.directoryId ? <><SampleSelect id={id} value={value} disabled={disabled || directory.isLoading || directory.isError || Boolean(directory.data?.directory.archived)} className={selectClass} emptyLabel="Выберите значение" options={directoryOptions} aria-invalid={Boolean(error) || undefined} aria-describedby={error ? `${id}-error` : undefined} onChange={onChange} />{directory.isError ? <p className="text-xs text-destructive">Справочник временно недоступен.</p> : null}</>
+        : field.type === 'select' || field.type === 'checkbox' ? <SampleSelect id={id} value={value} disabled={disabled} className={selectClass} emptyLabel={!['stage', 'inspection'].includes(field.id) ? 'Выберите значение' : undefined} options={choices.map(choice => ({ value: choice, label: field.type === 'checkbox' ? choice === 'true' ? 'Да' : 'Нет' : choice }))} aria-invalid={Boolean(error) || undefined} aria-describedby={error ? `${id}-error` : undefined} onChange={onChange} />
+          : field.type === 'document' && documents ? <SampleDocumentField field={field} controller={documents} compact={compact} organizationId={organizationId} sampleId={sampleId} disabled={disabled} legacyValue={value} />
+            : field.type === 'text' && ['conditions', 'inspectionNote', 'document'].includes(field.id) ? <Textarea {...props} rows={2} maxLength={field.constraints?.maxLength ?? undefined} />
+              : field.type === 'date' ? <SampleDateField id={id} value={value} disabled={disabled} compact={compact} aria-invalid={Boolean(error) || undefined} aria-describedby={error ? `${id}-error` : undefined} onChange={onChange} />
+                : <Input {...props} className={compact ? 'h-8 bg-card' : 'bg-card'} type={field.type === 'number' ? 'number' : field.type === 'email' ? 'email' : field.type === 'phone' ? 'tel' : 'text'} min={field.constraints?.min ?? undefined} max={field.constraints?.max ?? undefined} step={field.type === 'number' ? field.constraints?.integer ? 1 : field.constraints?.step ?? 'any' : undefined} maxLength={field.constraints?.maxLength ?? undefined} />}
+    {readonly && field.id !== 'code' ? <p className="text-xs text-muted-foreground">{field.constructorFieldId || values['constructor-root-node'] ? 'Обновляется из конструктора БД' : 'Унаследовано от исходной пробы'}</p> : null}
+    {error ? <p id={`${id}-error`} role="alert" className="text-xs text-destructive">{error}</p> : null}
+  </div>
+}

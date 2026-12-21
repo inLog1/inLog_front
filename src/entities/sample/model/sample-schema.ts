@@ -1,0 +1,66 @@
+import { sampleTypeOf } from './origin'
+import type { Sample } from './types'
+import { registrationSteps, sampleNumericId, type SampleRegistryConfig, type SampleRegistryField } from './registry-config'
+
+export type SampleSchemaValues = Record<string, string>
+export const AUTO_FIELDS = ['code', 'photo']
+export const ORIGIN_FIELDS = ['sampleType', 'field', 'well', 'formation', 'interval', 'collectedAt', 'material']
+
+export function sampleSchemaGroups(config: SampleRegistryConfig) {
+  return registrationSteps(config).map(step => ({ id: step.id.slice('sample-'.length), stepId: step.id, label: step.label, fields: config.fields.filter(field => field.section === step.id.slice('sample-'.length)) }))
+}
+
+export function schemaFieldRequired(field: SampleRegistryField, values: SampleSchemaValues): boolean {
+  if (AUTO_FIELDS.includes(field.id) || field.sourceState === 'archived' || field.sourceState === 'missing') return false
+  if (field.id === 'inspectionNote' && ['С ограничениями', 'Не соответствует'].includes(values.inspection)) return true
+  if (values.stage === 'Запланирован отбор' && ['receivedAt', 'location'].includes(field.id)) return false
+  return field.requiredOverride ?? Boolean(field.required)
+}
+
+export function schemaFieldReadonly(field: SampleRegistryField, values: SampleSchemaValues, inherited = false): boolean {
+  return field.id === 'code' || Boolean(field.constructorFieldId) || Boolean((values['constructor-root-node'] || inherited) && ORIGIN_FIELDS.includes(field.id))
+}
+
+export function initialSchemaValues(sample?: Sample, custom: SampleSchemaValues = {}): SampleSchemaValues {
+  if (!sample) return { stage: 'Поступила', inspection: 'Не проведён', ...custom }
+  return { ...Object.fromEntries(Object.entries(sample).filter((entry): entry is [string, string] => typeof entry[1] === 'string')), sampleType: sampleTypeOf(sample) === 'Не указан' ? '' : sampleTypeOf(sample), code: sampleNumericId(sample) || sample.code, stage: sample.stage || 'Поступила', inspection: sample.inspection || 'Не проведён', ...custom, ...sample.documentFieldValues }
+}
+
+export function validateSampleSchema(config: SampleRegistryConfig, values: SampleSchemaValues): Record<string, string> {
+  const errors: Record<string, string> = {}
+  for (const field of config.fields) {
+    if (field.sourceState === 'archived' || field.sourceState === 'missing' || AUTO_FIELDS.includes(field.id)) continue
+    const value = (values[field.id] ?? '').trim()
+    if (schemaFieldRequired(field, values) && !value) { errors[field.id] = `Заполните поле «${field.label}»`; continue }
+    if (!value || field.constructorFieldId) continue
+    if (field.type === 'number') {
+      const numeric = Number(value)
+      if (!Number.isFinite(numeric)) errors[field.id] = 'Введите число'
+      else if (field.constraints?.integer && !Number.isInteger(numeric)) errors[field.id] = 'Введите целое число'
+      else if (field.constraints?.min != null && numeric < field.constraints.min) errors[field.id] = `Минимум: ${field.constraints.min}`
+      else if (field.constraints?.max != null && numeric > field.constraints.max) errors[field.id] = `Максимум: ${field.constraints.max}`
+    }
+    if (field.type === 'date') {
+      const timestamp = Date.parse(`${value}T00:00:00Z`)
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(timestamp) || new Date(timestamp).toISOString().slice(0, 10) !== value) errors[field.id] = 'Укажите корректную дату'
+      else if (field.constraints?.minDate && value < field.constraints.minDate) errors[field.id] = `Не раньше ${field.constraints.minDate}`
+      else if (field.constraints?.maxDate && value > field.constraints.maxDate) errors[field.id] = `Не позже ${field.constraints.maxDate}`
+    }
+    if (field.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) errors[field.id] = 'Укажите корректную почту'
+    if (field.constraints?.maxLength && value.length > field.constraints.maxLength) errors[field.id] = `Не более ${field.constraints.maxLength} символов`
+  }
+  return errors
+}
+
+export function schemaRequiredSystemFields(config: SampleRegistryConfig, values: SampleSchemaValues): string[] {
+  return config.fields.filter(field => field.system && field.type !== 'document' && schemaFieldRequired(field, values)).map(field => field.id)
+}
+
+export function schemaCustomValues(config: SampleRegistryConfig, values: SampleSchemaValues): SampleSchemaValues {
+  const ids = new Set(config.fields.filter(field => !field.system).map(field => field.id))
+  return Object.fromEntries(Object.entries(values).filter(([key]) => ids.has(key) || key.startsWith('constructor-')))
+}
+
+export function schemaSystemValues(config: SampleRegistryConfig, values: SampleSchemaValues, inherited = false): SampleSchemaValues {
+  return Object.fromEntries(config.fields.filter(field => field.system && field.type !== 'document' && !AUTO_FIELDS.includes(field.id) && !schemaFieldReadonly(field, values, inherited)).map(field => [field.id, values[field.id] ?? '']))
+}

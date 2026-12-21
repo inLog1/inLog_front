@@ -81,7 +81,7 @@ const ReportTreeTab = ({
             </h4>
             <div className="grid gap-1">
                 {connectionTabs.map((conn) => (
-                    <Badge key={conn.id} className=" text-xs py-1 px-2 rounded-lg">
+                    <Badge key={conn.id} className="bg-accent text-accent-foreground text-xs py-1 px-2 rounded-lg">
                         {currentLang === 'ru' ? conn.name_ru : conn.name_en}
                     </Badge>
                 ))}
@@ -92,18 +92,18 @@ const ReportTreeTab = ({
     const TriggerContent = (
         <div 
             className={cn(
-                "flex items-center gap-2 cursor-pointer w-fit p-2 rounded-lg transition-colors hover:bg-accent",
-                disabledTab ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
+                "flex w-full min-w-0 items-center gap-2 cursor-pointer rounded-lg p-2 transition-colors hover:bg-accent",
+                disabledTab ? "cursor-not-allowed opacity-50" : "cursor-pointer"
             )}
             onClick={(e) => disabledTab ? undefined : onTabSelect(tab, !isSelected, e)}
         >
             <Checkbox
-                className='cursor-pointer'
+                className='shrink-0 cursor-pointer'
                 checked={isSelected}
                 disabled={disabledTab}
             />
-            <NotebookTabs className="h-3 w-3 text-muted-foreground" />
-            <span className="text-sm font-medium">
+            <NotebookTabs className="h-3 w-3 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 truncate text-sm font-medium" title={tabName}>
                 {tabName}
             </span>
         </div>
@@ -125,7 +125,8 @@ const ReportTreeTab = ({
             )}
 
             {orphanColumns && orphanColumns.length > 0 && (
-                <div className="ml-4 mt-2 space-y-1 border-border border rounded-lg p-2 bg-card/50">
+                <div className="mt-2 min-w-0 ps-4">
+                <div className="space-y-1 rounded-lg border border-border bg-card/50 p-2">
                     <h6 className="text-[10px] uppercase tracking-wider font-bold text-muted-foreground mb-2 flex items-center gap-1 opacity-70">
                         {t('admin-page.columns')}
                     </h6>
@@ -140,6 +141,7 @@ const ReportTreeTab = ({
                             />
                         ))}
                     </div>
+                </div>
                 </div>
             )}
         </div>

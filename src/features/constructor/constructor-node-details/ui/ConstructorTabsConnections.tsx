@@ -6,15 +6,18 @@ import type { AdminPanelNode, AdminPanelNodeTab } from "../../../../entities/adm
 import { Card, CardContent, CardHeader, CardTitle } from "../../../../shared/ui/card"
 import { MultiSelect } from "../../../../shared/ui/multiple-select"
 import { findAllRelativeTabs, getConnectionTabsOptions } from "../../constructor-tree/utils"
+import { tabRelationLinks } from "../model/relation-links"
+import { ConstructorRelationLinks } from "./ConstructorRelationLinks"
 
 interface Props {
     node?: AdminPanelNode
     tab: AdminPanelNodeTab
     organizationId: number
     onChange: (tab: AdminPanelNodeTab) => void
+    onOpen?: (nodeId: number, tabId?: number) => void
 }
 
-const ConstructorTabsConnections = ({ node, tab, organizationId, onChange }: Props) => {
+const ConstructorTabsConnections = ({ node, tab, organizationId, onChange, onOpen }: Props) => {
     const { t, i18n } = useTranslation()
     const currentLang = i18n.language === 'ru' ? 'ru' : 'en'
     const [connectionTabs, setConnectionTabs] = useState<AdminPanelNodeTab[]>([])
@@ -48,6 +51,12 @@ const ConstructorTabsConnections = ({ node, tab, organizationId, onChange }: Pro
                     placeholder={t('admin-page.choose-related-tabs')}
                     onValueChange={handleChangeConnections}
                 />
+                {onOpen && (
+                    <ConstructorRelationLinks
+                        links={tabRelationLinks(tab, nodes, currentLang)}
+                        onOpen={(link) => onOpen(link.nodeId, link.tabId)}
+                    />
+                )}
 
             </CardContent>
         </Card>

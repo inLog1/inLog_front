@@ -33,7 +33,7 @@ export const useRelatedTabsOptions = (data:RelatedTabsOptionsData)=> {
                             label: `${item[`name_${currentLang}`]} — ${
                                 tab[`name_${currentLang}`]
                             }`,
-                            value: tab.id!.toString(),
+                            value: String(tab.id ?? ''),
                         })
                     })
                 }
@@ -47,7 +47,7 @@ export const useRelatedTabsOptions = (data:RelatedTabsOptionsData)=> {
             })
         }
         return result
-    }, [relativeNodes,isCreating, i18n.language])
+    }, [relativeNodes, isCreating, currentLang, node?.pre_made_structure_elements])
 
     return tabConnectionOptions
 }

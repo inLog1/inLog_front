@@ -56,8 +56,9 @@ export const findRelativeNodesInNodes = (
         //возвращает массив дочерних узлов
     })
 
-    if (targetNode && targetNode.nestLevel && result.length > 0) {
-        return result.filter(item => item.nestLevel && item.nestLevel <= targetNode?.nestLevel!)
+    const nestLevel = targetNode?.nestLevel
+    if (targetNode && nestLevel && result.length > 0) {
+        return result.filter(item => item.nestLevel != null && item.nestLevel <= nestLevel)
     } else return []
 
    //эта функция возвращает массив узлов, которые находятся на одном уровне или ниже, чем узел с id nodeId
