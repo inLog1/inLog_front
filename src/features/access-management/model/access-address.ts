@@ -73,10 +73,13 @@ export function useScrubAccessWorkspaceParams(): void {
   }, [searchParams, setSearchParams])
 }
 
-export function accessListHref(options: { owner?: 'corporation'; tab?: 'users' } = {}): string {
+export function accessListHref(options: { owner?: 'corporation'; tab?: 'users'; role?: string; assignRole?: string; organization?: number } = {}): string {
   const params = new URLSearchParams()
   if (options.owner === 'corporation') params.set('owner', 'corporation')
   if (options.tab === 'users') params.set('tab', 'users')
+  if (options.role) params.set('role', options.role)
+  if (options.assignRole) params.set('assignRole', options.assignRole)
+  if (options.organization) params.set('organization', String(options.organization))
   const query = params.toString()
   return query ? `${routes.settings.access()}?${query}` : routes.settings.access()
 }

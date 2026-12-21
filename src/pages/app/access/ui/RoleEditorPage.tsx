@@ -32,9 +32,11 @@ function MockRoleEditor() {
   const organizationId = readStoredAccessOrganizationId()
   const roleId = params.roleId ?? null
   const listHref = accessListHref(owner === 'corporation' ? { owner: 'corporation' } : {})
-  const usersHref = accessListHref(owner === 'corporation' ? { owner: 'corporation', tab: 'users' } : { tab: 'users' })
+  const usersContext = { owner: owner === 'corporation' ? 'corporation' : undefined, tab: 'users' } as const
+  const usersHref = accessListHref({ ...usersContext, role: roleId ?? undefined })
+  const assignHref = roleId ? accessListHref({ ...usersContext, assignRole: roleId }) : undefined
 
-  if (owner === 'organization' && organizationId == null) {
+  if (!roleId && owner === 'organization' && organizationId == null) {
     return (
       <WorkPage>
         <PageState kind="empty" description={t('access.choose-organization')} />
@@ -49,6 +51,7 @@ function MockRoleEditor() {
       organizationId={organizationId}
       listHref={listHref}
       usersHref={usersHref}
+      assignHref={assignHref}
     />
   )
 }

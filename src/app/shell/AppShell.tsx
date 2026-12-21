@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Bell, BookOpen, Building2, ClipboardList, FileText, LayoutDashboard, ListTodo, Network, PanelsTopLeft, PieChart, Shield, TestTubes, Users, Wrench } from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
+import { Building2, LayoutDashboard } from 'lucide-react'
+import { SECTION_ICONS } from '../navigation/section-icons'
 import { useTranslation } from 'react-i18next'
 import { matchPath, Outlet, useLocation } from 'react-router-dom'
 import { sectionPath } from '../../entities/section'
@@ -24,23 +24,6 @@ import { useGetMeQuery } from '../../entities/user/model/userSlice'
 import { PageActionSlotProvider, PageHeadingProvider, usePageHeading, type PageCrumb } from '../../shared/ui/page'
 import { Header } from '../../widgets/header'
 import { Sidebar, SidebarDrawer, type SidebarGroupModel, type SidebarLinkModel } from '../../widgets/sidebar'
-
-const ICONS: Record<string, LucideIcon> = {
-  home: LayoutDashboard,
-  tasks: ListTodo,
-  requests: ClipboardList,
-  samples: TestTubes,
-  constructor: Wrench,
-  forms: FileText,
-  reports: PieChart,
-  notifications: Bell,
-  access: Shield,
-  sections: PanelsTopLeft,
-  'organizations-settings': Building2,
-  'organization-personnel': Users,
-  'organization-org-structure': Network,
-  'organization-reference': BookOpen,
-}
 
 function modulePath(sectionId: string, organizationId: number): string {
   if (sectionId === 'organization-personnel') return routes.settings.organizationPersonnel(organizationId)
@@ -94,7 +77,7 @@ function Shell() {
       id: section.id,
       label: t(section.labelKey),
       to: href(section.path, linkScope(section)),
-      icon: ICONS[section.id] ?? LayoutDashboard,
+      icon: SECTION_ICONS[section.id] ?? LayoutDashboard,
       end: section.id === 'home',
     })
     const primary = sections.filter((section) => section.group === 'primary')
@@ -110,7 +93,7 @@ function Shell() {
       id: section.id,
       label: t(section.labelKey),
       to: href(modulePath(section.id, organizationId), 'organization'),
-      icon: ICONS[section.id] ?? Building2,
+      icon: SECTION_ICONS[section.id] ?? Building2,
       end: true,
     }))
     const settings: SidebarLinkModel[] = []

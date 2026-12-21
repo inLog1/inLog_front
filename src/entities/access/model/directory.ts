@@ -31,6 +31,8 @@ export type AccessRoleView = {
   canRead: boolean
   canEdit: boolean
   canDelete: boolean
+  /** There is at least one area where the caller may assign this role to an eligible user. */
+  canAssign: boolean
   /** Copy is allowed when this caller may inspect the source. The new role still needs a creatable area. */
   canDuplicate: boolean
   /**
@@ -69,6 +71,11 @@ export type AccessChangeView = {
   roleId: string | null
   roleName: string | null
   assignmentId: string | null
+  permissionChanges?: Array<{
+    kind: 'operational' | 'delegation'
+    change: 'added' | 'removed'
+    grant: AccessGrantView
+  }>
 }
 
 /** An area where this caller may create a role, with the grants they may hand on there. */
@@ -168,7 +175,9 @@ export type AssignmentWrite = {
 
 export type AccessUserStatus = 'active' | 'blocked'
 
-export type AccessUserAssignment = AccessAssignmentView
+export type AccessUserAssignment = AccessAssignmentView & {
+  roleArea: 'organization' | 'corporation' | null
+}
 
 export type AccessUserRow = {
   id: number
@@ -185,6 +194,8 @@ export type AccessUsersQueryEcho = {
   q: string
   page: number
   pageSize: number
+  role?: string
+  unassigned?: boolean
 }
 
 /**
@@ -201,17 +212,28 @@ export type AccessUsersPage = {
   query: AccessUsersQueryEcho
   count: number
   users: AccessUserRow[]
+  canAssign: boolean
+  roleOptions: Array<{ id: string; displayName: string }>
 }
 
 export type AccessUserRoleChoice = {
   id: string
   displayName: string
+  description: string
   ownerScope: AccessScope
   /** Empty when the role covers the corporation. */
   organizationIds: number[]
   operational: AccessGrantView[]
   hasDelegation: boolean
   scopes: Array<{ scope: AccessScope; assignable: boolean; reason: 'invalid_scope' | 'forbidden' | 'self_elevation' | 'scope_expansion' | null }>
+}
+
+export type AccessUserPermissionSource = {
+  kind: 'system' | 'role' | 'restricted'
+  roleId?: string
+  roleName?: string
+  roleArea?: 'organization' | 'corporation' | null
+  grants: Array<{ resource: string; action: string }>
 }
 
 export type AccessUserDetail = {
@@ -223,4 +245,12 @@ export type AccessUserDetail = {
   user: AccessUserRow
   canAssign: boolean
   roleChoices: AccessUserRoleChoice[]
+  effectiveAccess: Array<{ scope: AccessScope; sources: AccessUserPermissionSource[] }>
+}
+
+export type AccessBatchAssignmentOptions = Pick<AccessUserDetail, 'accessVersion' | 'organizations' | 'projects' | 'roleChoices'>
+
+export type BatchAssignmentWrite = Omit<AssignmentWrite, 'userId' | 'expectedAccessVersion'> & {
+  userIds: number[]
+  expectedAccessVersion: number
 }

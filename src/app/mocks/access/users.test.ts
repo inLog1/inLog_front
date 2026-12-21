@@ -6,7 +6,7 @@ import { PUBLIC_FIXTURE_PASSWORD } from '../db/constants'
 import { createSeed } from '../db/seed'
 import type { MockState } from '../db/types'
 import { createAssignment, createRole, readDirectory, revokeAssignment } from './service'
-import { readUser, readUsers } from './users'
+import { createBatchAssignment, readBatchAssignmentOptions, readBatchUserIds, readUser, readUsers } from './users'
 
 const org = (organizationId: number) => ({ type: 'organization' as const, organizationId, corporationId: 1 })
 const project = { type: 'project' as const, projectId: 1001, organizationId: 101, corporationId: 1 }
@@ -273,5 +273,96 @@ describe('access user directory', () => {
     const missing = readUsers(state, token, { organization: '101', q: '', page: '0', pageSize: '2' })
     expect(missing.status).toBe(400)
     expect(missing.body).toEqual({ code: 'invalid_page' })
+  })
+
+  it('filters the visible user set by role before pagination', () => {
+    const { state, token } = sessionFor(createSeed(), 'owner@example.test', 1)
+    const query = { organization: 'all', q: '', page: '1', pageSize: '1' }
+    const filtered = page(readUsers(state, token, { ...query, role: 'role-employee' }))
+    expect(filtered.count).toBeGreaterThan(1)
+    expect(filtered.users).toHaveLength(1)
+    expect(filtered.users[0]?.assignments.some(({ roleId }) => roleId === 'role-employee')).toBe(true)
+    expect(filtered.query.role).toBe('role-employee')
+    const unassigned = page(readUsers(state, token, { ...query, pageSize: '20', unassigned: true }))
+    expect(unassigned.count).toBeGreaterThan(0)
+    expect(unassigned.users.every((user) => user.assignments.length === 0)).toBe(true)
+  })
+
+  it('unions effective rights within the reviewed scope and redacts out-of-area role sources', () => {
+    const seed = createSeed()
+    const read = grantId(seed, 'constructor.schema', 'read')
+    const update = grantId(seed, 'constructor.schema', 'update')
+    const owner = sessionFor(seed, 'owner@example.test', 1)
+    const corp = { type: 'corporation' as const, corporationId: 1 }
+    const broadRole = createRole(owner.state, owner.token, {
+      displayName: 'Скрытая корпоративная роль',
+      description: '',
+      grantIds: [read],
+      delegationGrantIds: [],
+      ownerScope: corp,
+    })
+    const broadId = broadRole.state.roles.find((role) => role.displayName === 'Скрытая корпоративная роль')?.id ?? ''
+    const broad = createAssignment(broadRole.state, owner.token, { userId: 3, roleId: broadId, scope: corp })
+    expect(broad.status).toBe(201)
+    const localRole = createRole(broad.state, owner.token, {
+      displayName: 'Правка схемы проекта',
+      description: '',
+      grantIds: [update],
+      delegationGrantIds: [],
+      ownerScope: org(101),
+    })
+    const localId = localRole.state.roles.find((role) => role.displayName === 'Правка схемы проекта')?.id ?? ''
+    const local = createAssignment(localRole.state, owner.token, { userId: 3, roleId: localId, scope: project })
+    expect(local.status).toBe(201)
+    const admin = sessionFor(withDirectoryRead(local.state), 'admin.a@example.test', 2)
+    const card = detail(readUser(admin.state, admin.token, 3))
+    const organization = card.effectiveAccess.find(({ scope }) => scope.type === 'organization')
+    const projectAccess = card.effectiveAccess.find(({ scope }) => scope.type === 'project' && scope.projectId === project.projectId)
+    expect(organization?.sources).toContainEqual({
+      kind: 'restricted',
+      grants: [{ resource: 'constructor.schema', action: 'read' }],
+    })
+    expect(organization?.sources.some(({ roleId }) => roleId === localId)).toBe(false)
+    expect(projectAccess?.sources.some(({ roleId }) => roleId === localId)).toBe(true)
+    expect(JSON.stringify(card)).not.toContain('Скрытая корпоративная роль')
+    expect(card.effectiveAccess.some(({ scope }) => scope.type === 'corporation')).toBe(false)
+  })
+
+  it('validates recipients together and rolls back when a later assignment fails', () => {
+    const seed = createSeed()
+    const tasksRead = grantId(seed, 'tasks', 'read')
+    const owner = sessionFor(seed, 'owner@example.test', 1)
+    const created = createRole(owner.state, owner.token, {
+      displayName: 'Чтение задач',
+      description: '',
+      grantIds: [tasksRead],
+      delegationGrantIds: [],
+      ownerScope: org(101),
+    })
+    const roleId = created.state.roles.find((role) => role.displayName === 'Чтение задач')?.id ?? ''
+    const admin = sessionFor(withDirectoryRead(created.state, { delegation: [tasksRead] }), 'admin.a@example.test', 2)
+    const write = { userIds: [3, 2], roleId, scope: org(101), expectedAccessVersion: admin.state.accessVersion }
+    const options = readBatchAssignmentOptions(admin.state, admin.token, write.userIds)
+    expect(options.body).toMatchObject({ roleChoices: expect.not.arrayContaining([expect.objectContaining({ id: roleId })]) })
+    expect(createAssignment(admin.state, admin.token, { ...write, userId: 3 }).status).toBe(201)
+    const result = createBatchAssignment(admin.state, admin.token, write)
+    expect(result.body).toEqual({ code: 'self_elevation' })
+    expect(result.state).toBe(admin.state)
+    expect(readBatchUserIds([3, 3])).toBeNull()
+    expect(readBatchUserIds(Array.from({ length: 21 }, (_, index) => index + 1))).toBeNull()
+  })
+
+  it('applies permitted batch assignments and keeps retries idempotent', () => {
+    const { state, token } = sessionFor(createSeed(), 'owner@example.test', 1)
+    const write = { userIds: [2, 3], roleId: 'role-customer', scope: org(101), expectedAccessVersion: state.accessVersion }
+    const first = createBatchAssignment(state, token, write)
+    expect(first.body).toEqual({ assigned: 2, unchanged: 0 })
+    expect(first.state.accessVersion).toBe(state.accessVersion + 2)
+    const stale = createBatchAssignment(first.state, token, write)
+    expect(stale.body).toEqual({ code: 'stale_write' })
+    expect(stale.state).toBe(first.state)
+    const repeated = createBatchAssignment(first.state, token, { ...write, expectedAccessVersion: first.state.accessVersion })
+    expect(repeated.body).toEqual({ assigned: 0, unchanged: 2 })
+    expect(repeated.state).toBe(first.state)
   })
 })

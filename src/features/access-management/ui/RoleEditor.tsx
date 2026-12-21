@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useBeforeUnload, useLocation, useNavigate } from 'react-router-dom'
+import { Plus, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { setUnsavedSource, useUnsavedSource } from '../../../shared/session/unsaved-work'
 import {
@@ -12,7 +13,6 @@ import {
   type AccessCreatableScope,
   type AccessGrantView,
   type AccessRoleView,
-  type AccessScope,
 } from '../../../entities/access'
 import { routes } from '../../../shared/lib/routes'
 import { Button } from '../../../shared/ui/button'
@@ -20,12 +20,16 @@ import { Input } from '../../../shared/ui/input'
 import { Textarea } from '../../../shared/ui/textarea'
 import { PageHeader, PageState, WorkPage } from '../../../shared/ui/page'
 import { accessErrorKey, accessFailure } from '../model/errors'
+import { ACCESS_SECTIONS, sectionAccessLevel } from '../model/section-access'
+import { AccessLevelBadge } from './AccessLevelBadge'
 import { PermissionSets } from './PermissionSets'
 import { RoleAvailabilityField } from './RoleAvailabilityField'
 import { RoleDeleteDialog } from './RoleDeleteDialog'
 import { RoleDuplicateDialog } from './RoleDuplicateDialog'
+import { RoleImpactDialog } from './RoleImpactDialog'
+import { RoleTemplateField } from './RoleTemplateField'
 import { availabilityLimits, areaFromOwner, areaKey, preferredArea, writeArea, type RoleArea } from './role-area'
-import { roleDefinitionLabel, scopeLabel } from './scope-label'
+import { roleDefinitionLabel, scopeKey, scopeLabel } from './scope-label'
 
 type RoleEditorProps = {
   roleId: string | null
@@ -33,10 +37,11 @@ type RoleEditorProps = {
   organizationId: number | null
   listHref: string
   usersHref: string
+  assignHref?: string
 }
 
-export function RoleEditor({ roleId, owner, organizationId, listHref, usersHref }: RoleEditorProps) {
-  if (roleId) return <ExistingRole roleId={roleId} organizationId={organizationId} listHref={listHref} usersHref={usersHref} />
+export function RoleEditor({ roleId, owner, organizationId, listHref, usersHref, assignHref }: RoleEditorProps) {
+  if (roleId) return <ExistingRole roleId={roleId} organizationId={organizationId} listHref={listHref} usersHref={usersHref} assignHref={assignHref} />
   return <NewRole owner={owner} organizationId={organizationId} listHref={listHref} usersHref={usersHref} />
 }
 
@@ -62,7 +67,7 @@ function NewRole({ owner, organizationId, listHref, usersHref }: { owner: 'organ
       scopeLocked={false}
       creatableScopes={directory.data.creatableScopes}
       accessVersion={directory.data.accessVersion}
-      source={null}
+      templates={directory.data.roles.filter((role) => role.canDuplicate)}
       organizations={directory.data.organizations}
       projects={directory.data.projects}
       offered={directory.data.offeredGrants}
@@ -74,29 +79,31 @@ function NewRole({ owner, organizationId, listHref, usersHref }: { owner: 'organ
   )
 }
 
-function ExistingRole({ roleId, organizationId, listHref, usersHref }: { roleId: string; organizationId: number | null; listHref: string; usersHref: string }) {
+function ExistingRole({ roleId, organizationId, listHref, usersHref, assignHref }: Omit<RoleEditorProps, 'owner' | 'roleId'> & { roleId: string }) {
   const role = useGetAccessRoleQuery(roleId)
-  if (role.isLoading || !role.data) {
+  const detail = role.currentData
+  if (!detail) {
     return <EditorStatus error={role.isError ? role.error : null} />
   }
   return (
     <RoleForm
+      key={roleId}
       listHref={listHref}
       usersHref={usersHref}
+      assignHref={assignHref}
       onRefresh={() => void role.refetch()}
-      initialArea={areaFromOwner(role.data.role.ownerScope, role.data.role.organizationIds)}
+      initialArea={areaFromOwner(detail.role.ownerScope, detail.role.organizationIds)}
       organizationId={organizationId}
-      scopeLocked={role.data.role.assignmentCount > 0}
-      creatableScopes={role.data.creatableScopes}
-      accessVersion={role.data.accessVersion}
-      source={role.data.role}
-      organizations={role.data.organizations}
-      projects={role.data.projects}
-      offered={role.data.offeredGrants}
-      delegableIds={role.data.delegableGrantIds}
-      canDelegateFurther={role.data.canDelegateFurther}
-      canEdit={role.data.role.canEdit}
-      initial={role.data.role}
+      scopeLocked={detail.role.assignmentCount > 0}
+      creatableScopes={detail.creatableScopes}
+      accessVersion={detail.accessVersion}
+      organizations={detail.organizations}
+      projects={detail.projects}
+      offered={detail.offeredGrants}
+      delegableIds={detail.delegableGrantIds}
+      canDelegateFurther={detail.canDelegateFurther}
+      canEdit={detail.role.canEdit}
+      initial={detail.role}
     />
   )
 }
@@ -124,13 +131,14 @@ function EditorStatus({ error }: { error: unknown }) {
 function RoleForm({
   listHref,
   usersHref,
+  assignHref,
   onRefresh,
   initialArea,
   organizationId,
   scopeLocked,
   creatableScopes,
   accessVersion,
-  source,
+  templates = [],
   organizations,
   projects,
   offered,
@@ -141,33 +149,25 @@ function RoleForm({
 }: {
   listHref: string
   usersHref: string
+  assignHref?: string
   onRefresh?: () => void
   initialArea: RoleArea
   organizationId: number | null
   scopeLocked: boolean
   creatableScopes: readonly AccessCreatableScope[]
   accessVersion: number
-  source: AccessRoleView | null
+  templates?: readonly AccessRoleView[]
   organizations: Array<{ id: number; shortName: string }>
   projects: Array<{ id: number; name: string; organizationId: number }>
   offered: AccessGrantView[]
   delegableIds: string[]
   canDelegateFurther: boolean
   canEdit: boolean
-  initial: {
-    id: string
-    displayName: string
-    description: string
-    operational: AccessGrantView[]
-    delegation: AccessGrantView[]
-    assignmentCount: number
-    affectedUserCount: number
-    affectedScopes: AccessScope[]
-    canDelete: boolean
-  } | null
+  initial: AccessRoleView | null
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const { hash } = useLocation()
   const [name, setName] = useState(initial?.displayName ?? '')
   const [description, setDescription] = useState(initial?.description ?? '')
   const [area, setArea] = useState(initialArea)
@@ -177,22 +177,33 @@ function RoleForm({
   const [failure, setFailure] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [confirmImpact, setConfirmImpact] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [leaveClean, setLeaveClean] = useState(false)
   const [createRole, createState] = useCreateAccessRoleMutation()
   const [updateRole, updateState] = useUpdateAccessRoleMutation()
   const [deleteRole, deleteState] = useDeleteAccessRoleMutation()
-  const sameIds = (left: string[], right: string[]) => left.length === right.length && left.every((id, index) => id === right[index])
   const initialOperational = initial?.operational.map((item) => item.id) ?? []
   const initialDelegation = initial?.delegation.map((item) => item.id) ?? []
+  const operationalChanged = !sameIds(operationalIds, initialOperational)
+  const delegationChanged = !sameIds(delegationIds, initialDelegation)
   const dirty = !leaveClean && (
     name !== (initial?.displayName ?? '')
     || description !== (initial?.description ?? '')
     || areaKey(area) !== areaKey(initialArea)
-    || !sameIds(operationalIds, initialOperational)
-    || !sameIds(delegationIds, initialDelegation)
+    || operationalChanged
+    || delegationChanged
   )
   useUnsavedSource(initial ? `role-editor:${initial.id}` : 'role-editor:new', dirty)
+  useBeforeUnload((event) => {
+    if (!dirty) return
+    event.preventDefault()
+    event.returnValue = ''
+  })
+  const confirmLeave = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    if (dirty && !window.confirm(t('access.role-discard-confirm'))) event.preventDefault()
+  }
   const pending = createState.isLoading || updateState.isLoading || deleteState.isLoading
   const returnToList = () => {
     setLeaveClean(true)
@@ -200,15 +211,15 @@ function RoleForm({
     navigate(listHref, { replace: true })
   }
   useEffect(() => {
-    if (window.location.hash !== '#role-permissions') return
+    if (hash !== '#role-permissions') return
     document.getElementById('role-permissions')?.scrollIntoView({ block: 'start' })
-  }, [])
+  }, [hash])
   const offeredIds = new Set(offered.map((item) => item.id))
   const preservedOperational = (initial?.operational ?? []).filter((item) => !item.offered && !offeredIds.has(item.id))
   const preservedDelegation = (initial?.delegation ?? []).filter((item) => !item.offered && !offeredIds.has(item.id))
 
-  const save = async () => {
-    if (pending) return
+  const save = async (confirmed = false) => {
+    if (!canEdit || pending || !dirty) return
     setFailure(null)
     setNotice(null)
     const displayName = name.trim()
@@ -223,6 +234,10 @@ function RoleForm({
       const message = t('access.availability.choose-at-least-one')
       setFailure(message)
       toast.error(message)
+      return
+    }
+    if (!confirmed && initial && initial.assignmentCount > 0 && (operationalChanged || delegationChanged)) {
+      setConfirmImpact(true)
       return
     }
     const body = {
@@ -240,6 +255,7 @@ function RoleForm({
       toast.success(t('access.role-saved'))
       returnToList()
     } catch (error) {
+      setConfirmImpact(false)
       const parsed = accessFailure(error)
       const message = t(accessErrorKey(parsed.code), { count: parsed.assignmentCount ?? 0 })
       setFailure(message)
@@ -300,11 +316,27 @@ function RoleForm({
   }
   const busy = !canEdit || pending
   const knownInUse = (initial?.assignmentCount ?? 0) > 0 || conflict
+  const operationalById = new Map([...offered, ...(initial?.operational ?? [])].map((grant) => [grant.id, grant]))
+  const changedOperational = operationalIds.flatMap((id) => {
+    const grant = operationalById.get(id)
+    return grant ? [grant] : []
+  })
+  const affectedScopes = [...new Map(initial?.affectedScopes.map((scope) => [scopeKey(scope), scope])).values()]
   const actionButtons = () => (
     <>
-      <Button asChild variant="outline">
-        <Link to={listHref}>{t('access.cancel')}</Link>
-      </Button>
+      {initial ? (
+        <Button asChild variant="outline">
+          <Link to={usersHref} onClick={confirmLeave}>
+            <Users />
+            {t('access.role-users-action', { count: initial.affectedUserCount })}
+          </Link>
+        </Button>
+      ) : null}
+      {initial?.canAssign && assignHref ? (
+        <Button asChild variant="outline">
+          <Link to={assignHref} onClick={confirmLeave}><Plus />{t('access.assign-title')}</Link>
+        </Button>
+      ) : null}
       {initial?.canDelete ? (
         <Button
           type="button"
@@ -318,80 +350,103 @@ function RoleForm({
           {t('access.delete-role')}
         </Button>
       ) : null}
-      <Button type="button" disabled={busy} onClick={() => void save()}>
-        {t('access.save-changes')}
-      </Button>
     </>
   )
   return (
     <WorkPage>
       <PageHeader
-        title={initial ? t('access.edit-title') : t('access.create-role')}
-        description={t('access.edit-lead')}
+        title={initial?.displayName ?? t('access.create-role')}
+        description={t(canEdit ? 'access.edit-lead' : 'access.edit-denied')}
         breadcrumbs={[
-          { label: t('nav.access'), to: listHref },
+          { label: t('nav.access'), to: listHref, onClick: confirmLeave },
           { label: initial ? initial.displayName : t('access.create-role') },
         ]}
         actions={actionButtons()}
       />
       {initial && knownInUse && initial.canDelete ? <p className="text-sm text-foreground">{t('access.delete-blocked')}</p> : null}
       {notice ? <p className="text-sm" role="status">{notice}</p> : null}
-      {failure ? <p className="text-sm text-destructive" role="alert">{failure}</p> : null}
-      <div id="role-permissions" className="grid scroll-mt-6 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_16rem]">
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_16rem]">
         <PermissionSets
           offered={offered}
           delegableIds={activeDelegable}
           canDelegateFurther={activeFurther}
           operationalIds={operationalIds}
           delegationIds={delegationIds}
+          initialOperationalIds={initialOperational}
+          initialDelegationIds={initialDelegation}
           preservedOperational={preservedOperational}
           preservedDelegation={preservedDelegation}
-          editable={canEdit}
+          editable={!busy}
           onOperational={setOperationalIds}
           onDelegation={setDelegationIds}
-          generalPanel={(
+          generalPanel={canEdit ? (
             <div className="max-w-xl rounded-lg border border-border bg-card p-4">
               <div className="grid gap-3">
-              <label className="grid min-w-0 gap-1 text-sm">
-                {t('access.name')}
-                <Input
-                  value={name}
-                  disabled={!canEdit}
-                  onChange={(event) => setName(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
-                    event.preventDefault()
-                    void save()
-                  }}
-                  maxLength={80}
+                <label className="grid min-w-0 gap-1 text-sm">
+                  {t('access.name')}
+                  <Input
+                    value={name}
+                    disabled={busy}
+                    onChange={(event) => setName(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+                      event.preventDefault()
+                      void save()
+                    }}
+                    maxLength={80}
+                  />
+                </label>
+                <RoleAvailabilityField
+                  scopes={creatableScopes}
+                  organizations={organizations}
+                  value={area}
+                  preferredOrganizationId={organizationId}
+                  onChange={applyArea}
+                  disabled={busy}
+                  locked={scopeLocked}
                 />
-              </label>
-              <RoleAvailabilityField
-                scopes={creatableScopes}
-                organizations={organizations}
-                value={area}
-                preferredOrganizationId={organizationId}
-                onChange={applyArea}
-                disabled={!canEdit || pending}
-                locked={scopeLocked}
-              />
-              {scopeLocked && source?.canDuplicate && creatableScopes.length > 0 ? (
-                <Button type="button" variant="outline" onClick={() => setDuplicateOpen(true)}>
-                  {t('access.duplicate')}
-                </Button>
-              ) : null}
-              <label className="grid min-w-0 gap-1 text-sm">
-                {t('access.description')}
-                <Textarea value={description} disabled={!canEdit} onChange={(event) => setDescription(event.target.value)} maxLength={500} />
-              </label>
-              {!canEdit ? <p className="text-sm text-foreground">{t('access.edit-denied')}</p> : null}
+                {scopeLocked && initial?.canDuplicate && creatableScopes.length > 0 ? (
+                  <Button type="button" variant="outline" disabled={busy || dirty} onClick={() => setDuplicateOpen(true)}>
+                    {t('access.duplicate')}
+                  </Button>
+                ) : null}
+                <label className="grid min-w-0 gap-1 text-sm">
+                  {t('access.description')}
+                  <Textarea value={description} disabled={busy} onChange={(event) => setDescription(event.target.value)} maxLength={500} />
+                </label>
+                {templates.length > 0 ? (
+                  <RoleTemplateField
+                    roles={templates}
+                    delegableGrantIds={activeDelegable}
+                    canDelegateFurther={activeFurther}
+                    disabled={busy}
+                    onApply={(plan) => {
+                      setOperationalIds(plan.operational)
+                      setDelegationIds(plan.delegation)
+                      setNotice(t('access.role-template-applied'))
+                    }}
+                  />
+                ) : null}
               </div>
             </div>
+          ) : (
+            <dl className="space-y-2 rounded-lg border border-border bg-card p-4 text-sm">
+              <div>
+                <dt className="font-medium">{t('access.availability.title')}</dt>
+                <dd className="text-muted-foreground">{scopeText}</dd>
+              </div>
+              {description ? (
+                <div>
+                  <dt className="font-medium">{t('access.description')}</dt>
+                  <dd className="whitespace-pre-wrap text-muted-foreground">{description}</dd>
+                </div>
+              ) : null}
+            </dl>
           )}
         />
         <RoleSummary
           scopeText={scopeText}
-          operationalCount={operationalIds.length}
+          operational={changedOperational}
           delegationCount={delegationIds.length}
           people={initial?.affectedUserCount ?? 0}
           assigned={initial != null}
@@ -401,16 +456,27 @@ function RoleForm({
         <div className="rounded-lg border border-border bg-card p-4 text-sm" role="status">
           <p>{t('access.impact', { users: initial.affectedUserCount, count: initial.assignmentCount })}</p>
           <ul className="mt-2 list-disc pl-5">
-            {initial.affectedScopes.map((scope, index) => (
-              <li key={`${scope.type}-${index}`}>{scopeLabel(scope, organizations, projects, t)}</li>
+            {affectedScopes.map((scope) => (
+              <li key={scopeKey(scope)}>{scopeLabel(scope, organizations, projects, t)}</li>
             ))}
           </ul>
         </div>
       ) : null}
-      {source && duplicateOpen ? (
+      {canEdit ? (
+        <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 rounded-t-lg border border-border bg-card px-3 py-3 shadow-sm">
+          {failure ? <p className="mr-auto text-sm text-destructive" role="alert">{failure}</p> : null}
+          <Button asChild variant="outline">
+            <Link to={listHref} onClick={confirmLeave}>{t('access.cancel')}</Link>
+          </Button>
+          <Button type="button" disabled={busy || !dirty} onClick={() => void save()}>
+            {t('access.save-changes')}
+          </Button>
+        </div>
+      ) : null}
+      {initial && duplicateOpen ? (
         <RoleDuplicateDialog
           open
-          role={source}
+          role={initial}
           creatableScopes={creatableScopes}
           organizations={organizations}
           preferredOrganizationId={organizationId}
@@ -439,28 +505,52 @@ function RoleForm({
           onConfirm={() => void remove()}
         />
       ) : null}
+      {initial && confirmImpact ? (
+        <RoleImpactDialog
+          open
+          pending={pending}
+          users={initial.affectedUserCount}
+          assignments={initial.assignmentCount}
+          before={initial.operational}
+          after={changedOperational}
+          delegationChanged={delegationChanged}
+          onOpenChange={setConfirmImpact}
+          onConfirm={() => void save(true)}
+        />
+      ) : null}
     </WorkPage>
   )
 }
 
+function sameIds(left: readonly string[], right: readonly string[]): boolean {
+  const selected = new Set(left)
+  return left.length === right.length && right.every((id) => selected.has(id))
+}
+
 function RoleSummary({
   scopeText,
-  operationalCount,
+  operational,
   delegationCount,
   people,
   assigned,
 }: {
   scopeText: string
-  operationalCount: number
+  operational: readonly AccessGrantView[]
   delegationCount: number
   people: number
   assigned: boolean
 }) {
   const { t } = useTranslation()
+  const levels = ACCESS_SECTIONS.map((section) => sectionAccessLevel(section, operational))
   const body = (
     <div className="space-y-3 text-sm">
       <p><span className="text-muted-foreground">{t('access.availability.title')}: </span>{scopeText}</p>
-      <p>{t('access.summary-operational', { count: operationalCount })}</p>
+      <div className="flex flex-wrap gap-1.5">
+        {(['full', 'read', 'custom', 'none'] as const).map((level) => {
+          const count = levels.filter((item) => item === level).length
+          return count > 0 ? <AccessLevelBadge key={level} level={level} count={count} /> : null
+        })}
+      </div>
       <p>{delegationCount > 0 ? t('access.summary-delegation', { count: delegationCount }) : t('access.summary-none-delegation')}</p>
       <p>{assigned ? t('access.summary-people', { count: people }) : t('access.summary-unassigned')}</p>
       <p className="text-muted-foreground">{t('access.summary-role-note')}</p>

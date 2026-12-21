@@ -196,6 +196,7 @@ function TasksRoadmap({ projectId, organizationId }: { projectId: number; organi
                                     start={ganttRange.start}
                                     end={ganttRange.end}
                                     taskTypes={safeTaskTypes}
+                                    readonly={!operations.update}
                                     onUpdateTask={handleUpdateTask}
                                 />
                             </GanttWrapper>

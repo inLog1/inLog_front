@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { indexedDB } from 'fake-indexeddb'
-import { accessManagementMode } from '../../../entities/access'
+import { accessManagementMode, type AccessDirectory } from '../../../entities/access'
 import { isOfferedPermission } from '../../../entities/access/model/permission-catalog'
 import {
   can,
@@ -463,7 +463,13 @@ describe('access management service', () => {
     expect(blocked.state.systemCapabilities).toEqual(assigned.state.systemCapabilities)
 
     const reader = sessionFor(withActor([grantId(created.state, 'roles', 'read')]), 'pending@example.test', 6)
-    expect(readDirectory(reader.state, reader.token, { scope: null, organization: '101' }).status).toBe(200)
+    const readerDirectory = readDirectory(reader.state, reader.token, { scope: null, organization: '101' })
+    expect(readerDirectory.status).toBe(200)
+    expect((readerDirectory.body as AccessDirectory).roles.find((role) => role.id === roleId)).toMatchObject({
+      canRead: true,
+      canEdit: false,
+      canAssign: false,
+    })
     const editor = sessionFor(withActor([grantId(created.state, 'roles', 'update')]), 'pending@example.test', 6)
     expect(readDirectory(editor.state, editor.token, { scope: null, organization: '102' }).status).toBe(403)
     expect(readDirectory(editor.state, editor.token, { scope: null, organization: '101' }).status).toBe(200)
@@ -874,6 +880,8 @@ describe('access management service', () => {
         : role),
     }
     const admin = adminSession(prepared)
+    const assignableRoles = readDirectory(admin.state, admin.token, { scope: null, organization: '101' })
+    expect((assignableRoles.body as AccessDirectory).roles.find((role) => role.id === sharedId)?.canAssign).toBe(true)
     const shared = createAssignment(admin.state, admin.token, { userId: 3, roleId: sharedId, scope: org(101) })
     expect(shared.status).toBe(201)
     expect(can(toSnapshot(shared.state), 3, 'reports', 'read', org(101))).toBe(true)

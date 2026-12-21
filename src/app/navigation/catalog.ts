@@ -1,5 +1,6 @@
 import { grantAllows } from '../../entities/access/model/grants'
 import {
+  CORPORATION_OVERVIEW_PERMISSIONS,
   SYSTEM_REGISTRIES,
   registryRecordsResource,
   registrySchemaResource,
@@ -319,19 +320,6 @@ function sectionsDesk(input: NavigationInput): SectionAccess {
   return 'unavailable'
 }
 
-const ORGANIZATION_PERMISSIONS = [
-  ['organizations', 'read'],
-  ['organizations', 'create'],
-  ['organizations', 'update'],
-] as const
-
-const PERSONNEL_SCREEN_PERMISSIONS = [
-  ['personnel', 'read'],
-  ['personnel', 'create'],
-  ['personnel', 'update'],
-  ['personnel', 'archive'],
-] as const
-
 const PROJECT_PERMISSIONS = [
   ['projects', 'read'],
   ['projects', 'create'],
@@ -354,9 +342,8 @@ function organizationsSection(input: NavigationInput): SectionAccess {
   if (!input.enforceGrants) return 'not-enforced'
   if (input.grantsPending) return 'unavailable'
   if (input.systemCapabilities.includes('corporate_superadmin')) return 'allowed'
-  const screenPermissions = [...ORGANIZATION_PERMISSIONS, ...PERSONNEL_SCREEN_PERMISSIONS]
   const allowed = input.grants.some((grant) =>
-    screenPermissions.some(([resource, action]) => grant.resource === resource && grant.action === action)
+    CORPORATION_OVERVIEW_PERMISSIONS.some(([resource, action]) => grant.resource === resource && grant.action === action)
     && (grant.scope.type === 'project' || grant.scope.type === 'organization' || grant.scope.type === 'corporation'),
   )
   return allowed ? 'allowed' : 'unavailable'

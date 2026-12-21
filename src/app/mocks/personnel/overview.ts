@@ -1,4 +1,5 @@
-import { can } from '../../../entities/access/model/grants'
+import { can, effectiveGrants } from '../../../entities/access/model/grants'
+import { CORPORATION_OVERVIEW_PERMISSIONS } from '../../../entities/access/model/permission-catalog'
 import { organizationRequestTotal } from '../../../entities/request/model/count'
 import type { PersonnelConfig, PersonnelValue } from '../../../entities/personnel/model/types'
 import { principal, toSnapshot, type FlowResult } from '../auth/flow'
@@ -21,6 +22,12 @@ export function readCorporateOverview(state: MockState, token: string | null): F
   if (corporationId == null) return problem(state, 403, 'forbidden')
   const organizations = state.organizations.filter((item) => item.corporationId === corporationId)
   const userId = who.user.id
+  const snapshot = toSnapshot(state)
+  const mayEnter = effectiveGrants(snapshot, userId).some((grant) =>
+    grant.scope.type !== 'own' && grant.scope.corporationId === corporationId
+      && CORPORATION_OVERVIEW_PERMISSIONS.some(([resource, action]) => grant.resource === resource && grant.action === action),
+  )
+  if (!mayEnter) return problem(state, 403, 'forbidden')
   const cards = []
   const createTargets = []
   const personnel = []
@@ -65,7 +72,7 @@ export function readCorporateOverview(state: MockState, token: string | null): F
   personnel.sort((left, right) => left.name.localeCompare(right.name, 'ru') || left.organizationId - right.organizationId)
   return done(state, 200, {
     corporationEmpty: organizations.length === 0,
-    createOrganization: can(toSnapshot(state), userId, 'organizations', 'create', { type: 'corporation', corporationId }),
+    createOrganization: can(snapshot, userId, 'organizations', 'create', { type: 'corporation', corporationId }),
     organizationCount: cards.length,
     personnelCount: personnel.filter((row) => !row.archived).length,
     organizations: cards,

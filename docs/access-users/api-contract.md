@@ -16,6 +16,8 @@ Live (`VITE_API_MODE` не `mock`) эти запросы не отправляе
 | `q` | подстрока имени или рабочей почты, до 200 символов |
 | `page` | с 1, по умолчанию 1 |
 | `pageSize` | по умолчанию 20, максимум 50 |
+| `role` | ID роли для фильтрации по видимым назначениям |
+| `unassigned` | `1` для пользователей без видимых назначений в выбранной области. Используется отдельно от `role` |
 
 Ошибки: `400 invalid_organization`, `400 invalid_query`, `400 invalid_page`, `404 not_found` для неизвестной организации этой корпорации, `403 forbidden` без count, если организацию нельзя читать или читать справочник негде.
 
@@ -30,25 +32,32 @@ Live (`VITE_API_MODE` не `mock`) эти запросы не отправляе
   "projects": [{ "id": 1001, "name": "Проект А-1", "organizationId": 101 }],
   "query": { "organization": "all", "q": "", "page": 1, "pageSize": 20 },
   "count": 1,
-  "users": []
+  "users": [],
+  "roleOptions": [],
+  "canAssign": true
 }
 ```
 
-`coverage` — `corporation` у суперадминистратора установки и `granted` у остальных. `count` — размер видимого набора до страницы. `query` повторяет разобранные аргументы. Один пользователь — один элемент, даже при нескольких назначениях. Пользователь без назначений остаётся в списке.
+`coverage` принимает значение `corporation` у суперадминистратора установки и `granted` у остальных. `count` включает только видимых пользователей после всех фильтров и до разбивки на страницы. `query` повторяет разобранные аргументы. Один пользователь появляется один раз даже при нескольких назначениях. `roleOptions` содержит роли из видимых назначений в выбранной области. `canAssign` определяет доступность выбора сотрудников для назначения.
 
-Поля строки: `id`, `fullName`, `email`, `status` (`active` | `blocked`), `corporateSuperadmin`, `organizations` (только читаемые membership), `assignments` (только читаемые области: `id`, роль, область, `canRevoke`).
+Строка включает `id`, `fullName`, `email`, `status` (`active` | `blocked`), `corporateSuperadmin`, видимые `organizations` и `assignments`. У назначения в читаемой области есть `id`, роль, область и `canRevoke`. Поле `roleArea` задаёт ссылку на определение роли при наличии права её чтения.
 
 ## `GET /mock-api/access/users/:userId/`
 
 `userId` — положительное целое. Иначе и для скрытого человека: `404 { "code": "not_found" }`.
 
-`200` добавляет к полям списка `canAssign` и `roleChoices`. Выбор роли: `id`, `displayName`, `ownerScope`, краткий `operational`, `hasDelegation`, `scopes[]` с `assignable` и `reason` (`forbidden`, `scope_expansion`, `self_elevation`, `invalid_scope`). Области выбора — только те, где актор может управлять назначением и получатель допустим.
+`200` добавляет к полям списка `canAssign`, `roleChoices` и `effectiveAccess`. Вариант назначения включает `id`, `displayName`, `description`, `ownerScope`, `operational`, `hasDelegation` и `scopes[]` с `assignable` и `reason`. В список областей попадают те, где актор может управлять назначением и получатель допустим.
+
+`effectiveAccess` группирует действующие операционные права по читаемым областям. Каждая группа содержит пары ресурса и действия от применимых ролей и системных полномочий. Для назначения за пределами видимой области возвращаются пары без названия и идентификатора роли. Для заблокированного пользователя области содержат пустые наборы.
+
+## `GET /mock-api/access/assignment-options/?users=2,3`
+
+Запрос принимает от одного до двадцати уникальных идентификаторов видимых пользователей. Ответ содержит `accessVersion`, каталоги областей и `roleChoices` с парами роли и области, доступными для назначения всем выбранным пользователям.
 
 ## Запись
 
-Новых команд записи нет. Карточка вызывает прежние:
-
 - `POST /mock-api/access/assignments/` с `{ userId, roleId, scope, expectedAccessVersion }`
 - `DELETE /mock-api/access/assignments/:assignmentId/?expectedAccessVersion=`
+- `POST /mock-api/access/assignments/batch/` с `{ userIds, roleId, scope, expectedAccessVersion }`. Сервер применяет проверки обычного назначения к каждому получателю. При отказе любое изменение в этой операции отменяется. При успехе ответ содержит `{ assigned, unchanged }`.
 
 `409 stale_write` не меняет назначения и capability. Идемпотентный повтор отвечает `200` и не создаёт вторую строку. `403` на создании или снятии оставляет уже существующие назначения.

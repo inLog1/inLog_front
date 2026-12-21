@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, type MouseEventHandler, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { cn } from '../../lib/utils'
 import {
@@ -10,7 +10,7 @@ import {
   BreadcrumbSeparator,
 } from '../breadcrumb'
 
-export type PageCrumb = { label: string; to?: string }
+export type PageCrumb = { label: string; to?: string; onClick?: MouseEventHandler<HTMLAnchorElement> }
 
 export function PageHeader({
   title,
@@ -55,7 +55,7 @@ export function PageCrumbs({ items, tone = 'inline' }: { items: PageCrumb[]; ton
                   )}>{item.label}</BreadcrumbPage>
                 ) : (
                   <BreadcrumbLink asChild>
-                    <Link to={item.to} className="max-w-[10rem] truncate sm:max-w-[14rem]">{item.label}</Link>
+                    <Link to={item.to} onClick={item.onClick} className="max-w-[10rem] truncate sm:max-w-[14rem]">{item.label}</Link>
                   </BreadcrumbLink>
                 )}
               </BreadcrumbItem>

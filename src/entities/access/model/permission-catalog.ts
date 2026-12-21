@@ -27,6 +27,17 @@ export type PermissionGroupId =
 export const SYSTEM_REGISTRIES = ['departments', 'workplaces'] as const
 export type SystemRegistryId = (typeof SYSTEM_REGISTRIES)[number]
 
+/** Any of these rights can open the overview. Individual records stay scope-checked. */
+export const CORPORATION_OVERVIEW_PERMISSIONS = [
+  ['organizations', 'read'],
+  ['organizations', 'create'],
+  ['organizations', 'update'],
+  ['personnel', 'read'],
+  ['personnel', 'create'],
+  ['personnel', 'update'],
+  ['personnel', 'archive'],
+] as const
+
 export function registryRecordsResource(registry: SystemRegistryId): string {
   return `registry.${registry}.records`
 }

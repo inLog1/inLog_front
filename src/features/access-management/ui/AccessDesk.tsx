@@ -9,12 +9,12 @@ import {
   type AccessDirectory,
   type AccessRoleView,
 } from '../../../entities/access'
-import { routes } from '../../../shared/lib/routes'
 import { Button } from '../../../shared/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../../../shared/ui/dropdown-menu'
 import { Input } from '../../../shared/ui/input'
@@ -23,9 +23,11 @@ import { PageState, WorkPage } from '../../../shared/ui/page'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../shared/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../../shared/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../shared/ui/tabs'
-import type { AccessDeskScope, AccessOrganizationFilter } from '../model/access-address'
+import { accessListHref, type AccessDeskScope, type AccessOrganizationFilter } from '../model/access-address'
 import { accessErrorKey, accessFailure } from '../model/errors'
-import { permissionPreview } from './permission-summary'
+import { ACCESS_SECTIONS, sectionAccessLevel } from '../model/section-access'
+import { AccessLevelBadge } from './AccessLevelBadge'
+import { AccessRoleReview } from './AccessRoleReview'
 import { RoleDeleteDialog } from './RoleDeleteDialog'
 import { RoleDuplicateDialog } from './RoleDuplicateDialog'
 import { roleDefinitionLabel } from './scope-label'
@@ -102,7 +104,7 @@ export function AccessDesk({
                 organizationOptions={organizationOptions}
                 onOrganizationChange={onOrganizationChange}
                 roleHref={roleHref}
-                usersHref={usersTabHref(search)}
+                deskScope={deskScope}
                 organizationId={organizationId}
                 onRefresh={() => void directory.refetch()}
               />
@@ -112,6 +114,7 @@ export function AccessDesk({
         <TabsContent value="users" className="mt-4 min-w-0">
           <UserDirectory
             userHref={userHref}
+            roleHref={roleHref}
             area={deskScope}
             roles={directoryView?.roles ?? NO_ROLES}
           />
@@ -178,18 +181,15 @@ function DirectoryGate({
   return children
 }
 
-function usersTabHref(search: URLSearchParams): string {
-  const copy = new URLSearchParams(search)
-  copy.set('tab', 'users')
-  return `${routes.settings.access()}?${copy.toString()}`
-}
+const roleLinkClass = 'rounded-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+const activeLevels = ['full', 'read', 'custom'] as const
 
 function RoleList({
   directory,
   organizationOptions,
   onOrganizationChange,
   roleHref,
-  usersHref,
+  deskScope,
   organizationId,
   onRefresh,
 }: {
@@ -197,7 +197,7 @@ function RoleList({
   organizationOptions: readonly { id: number; shortName: string }[]
   onOrganizationChange: (organizationId: AccessOrganizationFilter) => void
   roleHref: (roleId: string | 'new') => string
-  usersHref: string
+  deskScope: AccessDeskScope
   organizationId: AccessOrganizationFilter | null
   onRefresh: () => void
 }) {
@@ -206,6 +206,9 @@ function RoleList({
   const [pendingRole, setPendingRole] = useState<AccessRoleView | null>(null)
   const [duplicateRole, setDuplicateRole] = useState<AccessRoleView | null>(null)
   const [query, setQuery] = useState('')
+  const [sectionFilter, setSectionFilter] = useState('all')
+  const [levelFilter, setLevelFilter] = useState('all')
+  const [assignmentFilter, setAssignmentFilter] = useState('all')
   const [conflict, setConflict] = useState(false)
   const [deleteRole, deleteState] = useDeleteAccessRoleMutation()
   const remove = async () => {
@@ -229,12 +232,26 @@ function RoleList({
     : directory.scope === 'all'
       ? t('access.roles-heading-all')
       : t('access.roles-heading')
-    const needle = query.trim().toLowerCase()
-  const visibleRoles = directory.roles.filter((role) => {
+  const needle = query.trim().toLocaleLowerCase()
+  const visibleRoles = directory.roles.map((role) => ({
+    role,
+    levels: ACCESS_SECTIONS.map((section) => ({ section, level: sectionAccessLevel(section, role.operational) })),
+  })).filter(({ role, levels }) => {
+    if (assignmentFilter === 'assigned' && role.affectedUserCount === 0) return false
+    if (assignmentFilter === 'unassigned' && role.affectedUserCount > 0) return false
+    if ((sectionFilter !== 'all' || levelFilter !== 'all') && !levels.some(({ section, level }) => (
+      (sectionFilter === 'all' || section.id === sectionFilter)
+      && (levelFilter === 'all' ? level !== 'none' : level === levelFilter)
+    ))) return false
     if (!needle) return true
     const scope = roleDefinitionLabel(role.ownerScope, directory.organizations, t, role.organizationIds)
-    return `${role.displayName} ${role.description} ${scope}`.toLowerCase().includes(needle)
+    return `${role.displayName} ${role.description} ${scope}`.toLocaleLowerCase().includes(needle)
   })
+  const usersContext = {
+    owner: deskScope === 'corporation' ? 'corporation' as const : undefined,
+    tab: 'users' as const,
+    organization: deskScope === 'organization' && typeof organizationId === 'number' ? organizationId : undefined,
+  }
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
@@ -247,7 +264,7 @@ function RoleList({
             <p className="text-sm text-muted-foreground">{t('access.create-denied')}</p>
           )}
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <div className="relative min-w-0 sm:w-64">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
             <Input
@@ -281,6 +298,40 @@ function RoleList({
           ) : null}
         </div>
       </div>
+      <div className="flex flex-col flex-wrap gap-2 sm:flex-row">
+        <Select value={sectionFilter} onValueChange={setSectionFilter}>
+          <SelectTrigger className="w-full sm:w-52" aria-label={t('access.roles-filter.section')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{t('access.roles-filter.all-sections')}</SelectItem>
+            {ACCESS_SECTIONS.map((section) => (
+              <SelectItem key={section.id} value={section.id}>{t(section.labelKey)}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={levelFilter} onValueChange={setLevelFilter}>
+          <SelectTrigger className="w-full sm:w-48" aria-label={t('access.roles-filter.level')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{t('access.roles-filter.all-levels')}</SelectItem>
+            {activeLevels.map((level) => (
+              <SelectItem key={level} value={level}>{t(`access.levels.${level}`)}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={assignmentFilter} onValueChange={setAssignmentFilter}>
+          <SelectTrigger className="w-full sm:w-52" aria-label={t('access.roles-filter.assignments')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{t('access.roles-filter.all-assignments')}</SelectItem>
+            <SelectItem value="assigned">{t('access.roles-filter.assigned')}</SelectItem>
+            <SelectItem value="unassigned">{t('access.roles-filter.unassigned')}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
       <section className="min-w-0 overflow-hidden rounded-xl border border-border bg-card">
         <div className="flex items-center gap-2 border-b border-border px-4 py-3">
           <Shield className="size-4 text-muted-foreground" aria-hidden />
@@ -303,74 +354,112 @@ function RoleList({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {visibleRoles.map((role) => {
+                {visibleRoles.map(({ role, levels }) => {
                   const scope = roleDefinitionLabel(role.ownerScope, directory.organizations, t, role.organizationIds)
-                  const preview = permissionPreview(role.operational, t)
+                  const canOpen = role.canRead
+                  const canDuplicate = role.canDuplicate && directory.creatableScopes.length > 0
                   const permissionsHref = `${roleHref(role.id)}#role-permissions`
+                  const accessSummary = (
+                    <span className="flex flex-wrap gap-1.5">
+                      {activeLevels.map((level) => {
+                        const sections = levels.filter((entry) => entry.level === level)
+                        if (sections.length === 0) return null
+                        return (
+                          <AccessLevelBadge
+                            key={level}
+                            level={level}
+                            count={sections.length}
+                            title={sections.map(({ section }) => t(section.labelKey)).join(', ')}
+                          />
+                        )
+                      })}
+                      {levels.every(({ level }) => level === 'none') ? (
+                        <span className="text-muted-foreground">
+                          {t(role.operational.length > 0 ? 'access.preserved-item' : 'access.no-permissions')}
+                        </span>
+                      ) : null}
+                    </span>
+                  )
                   return (
                     <TableRow key={role.id}>
                       <TableCell className="pl-4">
-                        <p className="font-medium">{role.displayName}</p>
-                        {role.description ? <p className="text-xs text-primary">{role.description}</p> : null}
+                        {canOpen
+                          ? <Link to={roleHref(role.id)} className={roleLinkClass}>{role.displayName}</Link>
+                          : <p className="font-medium">{role.displayName}</p>}
+                        {role.description ? <p className="mt-0.5 max-w-sm whitespace-normal text-xs text-muted-foreground">{role.description}</p> : null}
                       </TableCell>
                       <TableCell className="text-sm">{scope}</TableCell>
                       <TableCell>
-                        <span className="inline-flex items-center gap-1.5 text-sm">
-                          <Users className="size-3.5 text-muted-foreground" aria-hidden />
+                        <Link
+                          to={accessListHref({ ...usersContext, role: role.id })}
+                          className={`inline-flex items-center gap-1.5 text-sm ${roleLinkClass}`}
+                          aria-label={t('access.roles-users-link', { name: role.displayName, count: role.affectedUserCount })}
+                        >
+                          <Users className="size-4 text-muted-foreground" aria-hidden />
                           {role.affectedUserCount}
-                        </span>
+                        </Link>
                       </TableCell>
-                      <TableCell className="max-w-xs text-sm text-muted-foreground">
-                        {preview.lead || t('access.no-permissions')}
-                        {preview.extra > 0 ? <span className="ml-1 font-medium text-primary">+{preview.extra}</span> : null}
+                      <TableCell className="max-w-xs text-sm">
+                        {canOpen ? (
+                          <Link
+                            to={permissionsHref}
+                            aria-label={t('access.roles-permissions-link', { name: role.displayName })}
+                            className={`${roleLinkClass} inline-block`}
+                          >
+                            {accessSummary}
+                          </Link>
+                        ) : accessSummary}
                       </TableCell>
                       <TableCell className="pr-4 text-right">
-                        <DropdownMenu>
+                        {canOpen || canDuplicate || role.canDelete || role.canAssign ? <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button
                               type="button"
                               variant="ghost"
                               size="icon"
-                              aria-label={t('access.row-actions')}
+                              aria-label={t('access.role-row-actions', { name: role.displayName })}
                             >
                               <MoreHorizontal className="h-4 w-4" />
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            {role.canRead ? (
+                            {canOpen ? (
                               <DropdownMenuItem asChild>
-                                <Link to={roleHref(role.id)}>{t('access.view-role')}</Link>
+                                <Link to={roleHref(role.id)}>{t(role.canEdit ? 'access.edit-role' : 'access.view-role')}</Link>
                               </DropdownMenuItem>
                             ) : null}
-                            {role.canEdit ? (
-                              <DropdownMenuItem asChild>
-                                <Link to={roleHref(role.id)}>{t('access.edit-role')}</Link>
-                              </DropdownMenuItem>
-                            ) : null}
-                            {role.canRead ? (
+                            {canOpen ? (
                               <DropdownMenuItem asChild>
                                 <Link to={permissionsHref}>{t('access.open-permissions')}</Link>
                               </DropdownMenuItem>
                             ) : null}
-                            {role.canDuplicate && directory.creatableScopes.length > 0 ? (
+                            {role.canAssign ? (
+                              <DropdownMenuItem asChild>
+                                <Link to={accessListHref({ ...usersContext, assignRole: role.id })}>{t('access.assign-title')}</Link>
+                              </DropdownMenuItem>
+                            ) : null}
+                            {canDuplicate ? (
                               <DropdownMenuItem onSelect={() => setDuplicateRole(role)}>
                                 {t('access.duplicate')}
                               </DropdownMenuItem>
                             ) : null}
                             {role.canDelete ? (
-                              <DropdownMenuItem
-                                className="text-destructive focus:text-destructive"
-                                disabled={deleteState.isLoading}
-                                onSelect={() => {
-                                  setConflict(false)
-                                  setPendingRole(role)
-                                }}
-                              >
-                                {t('access.delete')}
-                              </DropdownMenuItem>
+                              <>
+                                {canOpen || role.canAssign || canDuplicate ? <DropdownMenuSeparator /> : null}
+                                <DropdownMenuItem
+                                  className="text-destructive focus:text-destructive"
+                                  disabled={deleteState.isLoading}
+                                  onSelect={() => {
+                                    setConflict(false)
+                                    setPendingRole(role)
+                                  }}
+                                >
+                                  {t('access.delete')}
+                                </DropdownMenuItem>
+                              </>
                             ) : null}
                           </DropdownMenuContent>
-                        </DropdownMenu>
+                        </DropdownMenu> : null}
                       </TableCell>
                     </TableRow>
                   )
@@ -380,12 +469,13 @@ function RoleList({
           </div>
         )}
       </section>
+      <AccessRoleReview roles={directory.roles} changes={directory.recentChanges} />
       <RoleDeleteDialog
         open={pendingRole != null}
         name={pendingRole?.displayName ?? ''}
         pending={deleteState.isLoading}
         blocked={(pendingRole?.assignmentCount ?? 0) > 0 || conflict}
-        usersHref={usersHref}
+        usersHref={accessListHref({ ...usersContext, role: pendingRole?.id })}
         onOpenChange={(open) => {
           if (open) return
           setPendingRole(null)

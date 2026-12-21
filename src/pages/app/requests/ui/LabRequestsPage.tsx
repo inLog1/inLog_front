@@ -4,6 +4,7 @@ import { Plus, Settings2, RefreshCw, Search, ChevronLeft, ChevronRight } from 'l
 import { useLabWorkspaceQuery } from '../../../../entities/request/model/lab-request-api'
 import { useGetRequestsQuery } from '../../../../entities/request'
 import { labStageLabel, type LabRequest } from '../../../../entities/request/model/lab-request'
+import { WorkspaceStatus } from '../../../../features/org-project-selector'
 import { Button } from '../../../../shared/ui/button'
 import { Input } from '../../../../shared/ui/input'
 import { LabRequestSettings } from './LabRequestSettings'
@@ -38,6 +39,7 @@ export function LabRequestsPage({organizationId}: {organizationId: number}) {
   if (!data) return <div className="space-y-3 p-6">{query.isError ? <><p role="alert">Не удалось загрузить заявки лаборатория. Проверьте доступ к пробам и конструктору БД.</p><Button variant="outline" onClick={() => void query.refetch()}>Повторить</Button></> : <p role="status">Загрузка заявок…</p>}</div>
   const selected = data.requests.find(row => row.id === selectedId) ?? (opened?.id === selectedId ? opened : undefined)
   if (selectedId) {
+    if (selectedId === 'new' && !data.permissions.create) return <WorkspaceStatus status="forbidden" reason="missing-permission" />
     if (selectedId !== 'new' && !selected) return <div className="space-y-3 p-6"><p>Заявка недоступна или не найдена.</p><Button onClick={() => changePage()}>Вернуться в реестр</Button></div>
     return <LabRequestForm key={selected ? `${selected.id}:${selected.revision}` : 'new'} data={data} request={selected} onBack={() => changePage()} onSaved={row => changePage(row)} />
   }

@@ -53,6 +53,36 @@ function twoOrganizations() {
 }
 
 describe('corporate personnel overview', () => {
+  it('requires overview access and shows organization readers their assigned organizations', () => {
+    const opened = twoOrganizations()
+    const scope = { type: 'organization' as const, organizationId: opened.firstId, corporationId: 1 }
+    const prepared = {
+      ...opened.state,
+      users: [
+        ...opened.state.users,
+        { id: 8, email: 'reader@lab.test', name: 'Лев', patronymic: '', surname: 'Читатель', position: '', legacyRole: 'member' as const, status: 'active' as const },
+      ],
+      roles: [
+        ...opened.state.roles,
+        { id: 'role-reader', displayName: 'Читатель', grantIds: ['g-organizations-read'], delegationGrantIds: [], ownerScope: scope },
+      ],
+    }
+    const signedIn = tokenFor(prepared, 8)
+    expect(readCorporateOverview(signedIn.state, signedIn.token).status).toBe(403)
+    const assigned = {
+      ...signedIn.state,
+      assignments: [...signedIn.state.assignments, { id: 'asg-read', userId: 8, roleId: 'role-reader', scope }],
+    }
+    const overview = readCorporateOverview(assigned, signedIn.token)
+    expect(overview.status).toBe(200)
+    expect(overview.body).toMatchObject({
+      createOrganization: false,
+      organizationCount: 1,
+      organizations: [{ id: opened.firstId, canUpdate: false, canDelete: false }],
+      personnel: [],
+    })
+  })
+
   it('separates organization creation from personnel creation and hides another organization', () => {
     const opened = twoOrganizations()
     const scope = { type: 'organization' as const, organizationId: opened.firstId, corporationId: 1 }

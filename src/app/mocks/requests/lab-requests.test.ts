@@ -47,6 +47,29 @@ it('uses existing registered samples, stores assignments without changing the sa
   expect(restored.requests[0].assignments[0].sampleIds).toEqual([sample.id])
 })
 
+it('lets a laboratory request reader view requests without access to the sample registry', () => {
+  const { state, token, command } = fixture()
+  const saved = saveLabRequest(state, token, 102, command)
+  expect(saved.status).toBe(201)
+  const scope = { type: 'organization' as const, organizationId: 102, corporationId: 1 }
+  const login = loginWithPassword({
+    ...saved.state,
+    roles: [...saved.state.roles, { id: 'role-request-reader', displayName: 'Читатель заявок', grantIds: ['g-requests-read'], delegationGrantIds: [], ownerScope: scope }],
+    assignments: [...saved.state.assignments, { id: 'asg-request-reader', userId: 4, roleId: 'role-request-reader', scope }],
+  }, 'employee.b@example.test', PUBLIC_FIXTURE_PASSWORD)
+  const readerToken = (login.body as { access_token: string }).access_token
+  const workspace = readLabWorkspace(login.state, readerToken, 102)
+  expect(workspace.status).toBe(200)
+  expect(workspace.body).toMatchObject({
+    requests: [{ id: (saved.body as LabRequest).id, values: command.values }],
+    records: [],
+    samples: [],
+    directories: {},
+    permissions: { create: false, update: false, configure: false },
+  })
+  expect(saveLabRequest(login.state, readerToken, 102, command).status).toBe(403)
+})
+
 it('commits referenced new objects atomically and skips removed drafts', () => {
   const { state, token, command, node, field } = fixture()
   command.objects = [{ nodeId: node('Заготовка или слиток').id, recordId: -2 }]

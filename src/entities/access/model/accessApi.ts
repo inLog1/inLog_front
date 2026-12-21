@@ -1,5 +1,5 @@
 import { platformApi } from '../../../shared/api/platformApi'
-import type { AccessDirectory, AccessRoleDetail, AccessRoleView, AccessUserDetail, AccessUsersPage, AssignmentWrite, RoleDuplicateWrite, RoleWrite } from './directory'
+import type { AccessBatchAssignmentOptions, AccessDirectory, AccessRoleDetail, AccessRoleView, AccessUserDetail, AccessUsersPage, AccessUsersQueryEcho, AssignmentWrite, BatchAssignmentWrite, RoleDuplicateWrite, RoleWrite } from './directory'
 import type { SessionAccess } from './types'
 
 export type InstallationPhase = 'uninitialized' | 'owner-assigned' | 'configuring' | 'ready'
@@ -43,7 +43,7 @@ export const accessApi = platformApi.injectEndpoints({
     /**
      * Proposed mock contract. The page calls these hooks only when apiMode is mock.
      */
-    getAccessUsers: build.query<AccessUsersPage, { organization: number | 'all'; q: string; page: number; pageSize: number }>({
+    getAccessUsers: build.query<AccessUsersPage, AccessUsersQueryEcho>({
       query: (arg) => {
         const params = new URLSearchParams({
           organization: String(arg.organization),
@@ -51,12 +51,18 @@ export const accessApi = platformApi.injectEndpoints({
           page: String(arg.page),
           pageSize: String(arg.pageSize),
         })
+        if (arg.role) params.set('role', arg.role)
+        if (arg.unassigned) params.set('unassigned', '1')
         return `access/users/?${params.toString()}`
       },
       providesTags: ['AccessControl'],
     }),
     getAccessUser: build.query<AccessUserDetail, number>({
       query: (userId) => `access/users/${userId}/`,
+      providesTags: ['AccessControl'],
+    }),
+    getAccessBatchAssignmentOptions: build.query<AccessBatchAssignmentOptions, number[]>({
+      query: (userIds) => `access/assignment-options/?users=${userIds.join(',')}`,
       providesTags: ['AccessControl'],
     }),
     getAccessDirectory: build.query<AccessDirectory, { scope: 'organization'; organizationId: number | 'all' } | { scope: 'corporation' }>({
@@ -94,6 +100,10 @@ export const accessApi = platformApi.injectEndpoints({
       query: (body) => ({ url: 'access/assignments/', method: 'POST', body }),
       invalidatesTags: ['AccessControl', 'SessionAccess', { type: 'Personnel', id: 'overview' }, { type: 'Personnel', id: 'list' }],
     }),
+    createAccessBatchAssignment: build.mutation<{ assigned: number; unchanged: number }, BatchAssignmentWrite>({
+      query: (body) => ({ url: 'access/assignments/batch/', method: 'POST', body }),
+      invalidatesTags: ['AccessControl', 'SessionAccess', { type: 'Personnel', id: 'overview' }, { type: 'Personnel', id: 'list' }],
+    }),
     revokeAccessAssignment: build.mutation<{ revoked: string }, { assignmentId: string; expectedAccessVersion?: number }>({
       query: ({ assignmentId, expectedAccessVersion }) => ({
         url: expectedAccessVersion == null
@@ -112,6 +122,7 @@ export const {
   useGetAuthCapabilitiesQuery,
   useGetAccessDirectoryQuery,
   useGetAccessUserQuery,
+  useGetAccessBatchAssignmentOptionsQuery,
   useGetAccessUsersQuery,
   useGetAccessRoleQuery,
   useCreateAccessRoleMutation,
@@ -119,5 +130,6 @@ export const {
   useUpdateAccessRoleMutation,
   useDeleteAccessRoleMutation,
   useCreateAccessAssignmentMutation,
+  useCreateAccessBatchAssignmentMutation,
   useRevokeAccessAssignmentMutation,
 } = accessApi

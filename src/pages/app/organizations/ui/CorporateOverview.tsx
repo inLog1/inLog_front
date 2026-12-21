@@ -37,6 +37,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '../../../../shared/ui/alert-dialog'
+import { Badge } from '../../../../shared/ui/badge'
 import { Button } from '../../../../shared/ui/button'
 import {
   DropdownMenu,
@@ -177,6 +178,9 @@ function MockCorporation() {
   const personnel = data.personnel.filter((item) => !item.archived && personnelVisible(item, location.query, location.kind))
   const showCreate = location.tab === 'organizations' && data.createOrganization
   const showAdd = location.tab === 'personnel' && data.createTargets.length > 0 && !editorOpen
+  const readOnly = location.tab === 'organizations'
+    ? !data.createOrganization && !data.organizations.some((item) => item.canUpdate || item.canDelete)
+    : data.createTargets.length === 0 && !data.personnel.some((row) => row.actions.update || row.actions.archive)
 
   const tabAction = showCreate ? (
     <Button type="button" className="shrink-0" onClick={() => setCreateOpen(true)}>
@@ -202,7 +206,9 @@ function MockCorporation() {
             {t('corporation.tab-personnel', { count: data.personnelCount })}
           </TabButton>
         </div>
-        {tabAction ? <div className="pb-2">{tabAction}</div> : null}
+        {tabAction || readOnly ? (
+          <div className="pb-2">{tabAction ?? <Badge variant="secondary">{t('access.levels.read')}</Badge>}</div>
+        ) : null}
       </div>
       <FilterBar
         query={location.query}

@@ -21,6 +21,7 @@ import { useRequestOrganizations } from "../../../../features/org-project-select
 import { useConstructorAccess, useWorkspaceSection } from "../../../../features/org-project-selector/model/useWorkspaceSection"
 import { errorsHandler } from "../../../../shared/lib/errors-handler"
 import { useMatchMedia } from "../../../../shared/lib/use-match-media"
+import { Badge } from "../../../../shared/ui/badge"
 import { Button } from "../../../../shared/ui/button"
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "../../../../shared/ui/resizable"
 import { SchemaWorkspaceBar } from "../../ui/SchemaWorkspaceBar"
@@ -38,6 +39,8 @@ const AdminConstructorPage = () => {
     const currentOrgId = section.kind === 'ready' ? section.organizationId : null
     const access = useConstructorAccess(currentOrgId)
     const canReadRecords = access.recordsRead
+    const readOnly = !access.schemaCreate && !access.schemaUpdate && !access.schemaDelete
+        && !access.recordsCreate && !access.recordsUpdate && !access.recordsDelete
     const nodeParam = Number(searchParams.get('node')) || null
 
     const nodesQuery = useGetAdminPanelNodesQuery(
@@ -292,7 +295,7 @@ const AdminConstructorPage = () => {
         <SchemaWorkspaceBar
             active="constructor"
             organizationId={currentOrgId}
-            actions={templateActions}
+            actions={readOnly ? <Badge variant="secondary">{t('access.levels.read')}</Badge> : templateActions}
         />
     )
 

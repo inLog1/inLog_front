@@ -1,11 +1,6 @@
 import type { AccessScope, AccessUsersQueryEcho } from '../../../entities/access'
 
-export type UsersRequest = {
-  organization: number | 'all'
-  q: string
-  page: number
-  pageSize: number
-}
+export type UsersRequest = AccessUsersQueryEcho
 
 /** A late response belongs to the screen only when its echoed query is the one on screen. */
 export function usersRequestMatches(loaded: AccessUsersQueryEcho | null | undefined, requested: UsersRequest): boolean {
@@ -14,6 +9,8 @@ export function usersRequestMatches(loaded: AccessUsersQueryEcho | null | undefi
     && loaded.q === requested.q
     && loaded.page === requested.page
     && loaded.pageSize === requested.pageSize
+    && loaded.role === requested.role
+    && Boolean(loaded.unassigned) === Boolean(requested.unassigned)
 }
 
 export function scopeKey(scope: AccessScope): string {

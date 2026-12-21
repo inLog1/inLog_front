@@ -16,9 +16,11 @@ import {
   createTab,
   deleteField,
   deleteNode,
+  deleteRecord,
   deleteTab,
   listFields,
   listNodes,
+  listRecordOptions,
   updateField,
   updateNode,
   updateRecord,
@@ -154,6 +156,36 @@ describe('constructor and report mocks', () => {
     expect(saved.status).toBe(201)
     const report = combinedConstructorData(saved.state, recorder.token, 101, [{ group: nodeId, fields: [(field.body as { id: number }).id] }])
     expect(report.status).toBe(200)
+  })
+
+  it('lets a constructor reader open the schema and records of the assigned organization', () => {
+    const admin = session('admin.a@example.test')
+    const draft = { name_en: 'Inspection', name_ru: 'Проверка' }
+    const node = createNode(admin.state, admin.token, 101, draft)
+    const nodeId = (node.body as { id: number }).id
+    const data = { group: nodeId, data: {} }
+    const record = createRecord(node.state, admin.token, 101, data)
+    const recordId = (record.body as { id: number }).id
+    expect(record.status).toBe(201)
+    const reader = session('constructor.reader@example.test', record.state)
+    expect(listNodes(reader.state, reader.token, 101).status).toBe(200)
+    expect(listRecordOptions(reader.state, reader.token, 101, nodeId, null).body)
+      .toContainEqual(expect.objectContaining({ id: recordId }))
+    expect(listNodes(reader.state, reader.token, 102).status).toBe(403)
+
+    const writes = [
+      createNode(reader.state, reader.token, 101, draft),
+      updateNode(reader.state, reader.token, 101, nodeId, draft),
+      deleteNode(reader.state, reader.token, 101, nodeId),
+      createRecord(reader.state, reader.token, 101, data),
+      updateRecord(reader.state, reader.token, 101, recordId, data),
+      deleteRecord(reader.state, reader.token, 101, recordId),
+    ]
+    for (const denied of writes) {
+      expect(denied.status).toBe(403)
+      expect(denied.state.constructorNodes).toEqual(reader.state.constructorNodes)
+      expect(denied.state.constructorRecords).toEqual(reader.state.constructorRecords)
+    }
   })
 
   it('rolls back a multiple tab update when one relation is outside the organization', () => {

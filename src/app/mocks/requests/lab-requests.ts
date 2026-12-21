@@ -20,10 +20,32 @@ function availableActions(state: MockState, userId: number, row: LabRequest): La
 const fail = (state: MockState, detail: string, status = 400) => ({ state, status, body: { code: 'invalid_lab_request', detail } })
 
 export function readLabWorkspace(state: MockState, token: string | null, organizationId: number) {
+  return labWorkspace(state, token, organizationId, 'read')
+}
+
+function labWorkspace(state: MockState, token: string | null, organizationId: number, mode: 'read' | 'write') {
   const gate = enter(state, token, organizationId, 'requests', 'read')
   if (!gate.ok) return gate.result
   if (!steelWorkspace(state, organizationId)) return fail(state, 'Металлургические заявки недоступны для этой структуры.', 404)
-  if (!allows(state, gate.user.id, organizationId, 'samples', 'read')) return fail(state, 'Нет доступа к пробам.', 403)
+  const requests = ((state as LabState).labRequests ?? [])
+    .filter(row => row.organizationId === organizationId)
+    .map(row => ({ ...row, authorId: initiatorId(state, row) }))
+  const storedSettings = (state as LabState).labRequestSettings?.[organizationId]
+  if (!allows(state, gate.user.id, organizationId, 'samples', 'read')) {
+    if (mode === 'write') return fail(state, 'Нет доступа к пробам.', 403)
+    const data: LabWorkspace = {
+      organizationId,
+      settings: storedSettings ?? defaultLabSettings([], []),
+      requests,
+      nodes: [],
+      fields: [],
+      records: [],
+      samples: [],
+      directories: {},
+      permissions: { create: false, update: false, configure: false, createObjects: false },
+    }
+    return { state, status: 200, body: data }
+  }
   const nodesResult = listNodes(state, token, organizationId)
   const fieldsResult = listFields(state, token, organizationId, {})
   if (nodesResult.status !== 200) return nodesResult
@@ -32,10 +54,10 @@ export function readLabWorkspace(state: MockState, token: string | null, organiz
   const records: LabRecord[] = nodes.flatMap(node => (listRecordOptions(state, token, organizationId, node.id, null).body as Omit<LabRecord, 'nodeId'>[]).map(row => ({ ...row, nodeId: node.id })))
   const data: LabWorkspace = {
     organizationId, registryFields: registryConfig(state, organizationId).fields, nodes, fields, records,
-    settings: (state as LabState).labRequestSettings?.[organizationId] ?? defaultLabSettings(nodes, fields),
-    requests: ((state as LabState).labRequests ?? []).filter(row => row.organizationId === organizationId).map(row => ({ ...row, authorId: initiatorId(state, row) })),
-    actions: Object.fromEntries(((state as LabState).labRequests ?? []).filter(row => row.organizationId === organizationId).map(row => [row.id, availableActions(state, gate.user.id, row)])),
-    editableRequestIds: ((state as LabState).labRequests ?? []).filter(row => row.organizationId === organizationId && !labRequestClosed(row) && allows(state, gate.user.id, organizationId, 'requests', 'update') && (row.stageId !== 'rework' || initiatorId(state, row) === gate.user.id)).map(row => row.id),
+    settings: storedSettings ?? defaultLabSettings(nodes, fields),
+    requests,
+    actions: Object.fromEntries(requests.map(row => [row.id, availableActions(state, gate.user.id, row)])),
+    editableRequestIds: requests.filter(row => !labRequestClosed(row) && allows(state, gate.user.id, organizationId, 'requests', 'update') && (row.stageId !== 'rework' || initiatorId(state, row) === gate.user.id)).map(row => row.id),
     samples: sampleProjection(state, token, organizationId, (state.samples ?? []).filter(row => row.organizationId === organizationId && !row.deletedAt)).map(row => ({ id: row.id, code: row.code, marking: row.externalCode ?? '', stage: row.stage ?? 'Поступила', recordId: row.constructorBinding?.recordId, nodeId: row.constructorBinding?.nodeId, source: { ...row, photo: undefined } })),
     directories: Object.fromEntries(state.directoryDefinitions.filter(dir => dir.organizationId === organizationId && !dir.archived).map(dir => [dir.id, state.directoryEntries.filter(entry => entry.organizationId === organizationId && entry.directoryId === dir.id && !entry.archived).map(entry => ({ value: '@directory:' + entry.id, label: Object.values(entry.values).filter(Boolean).join(' · ') }))])),
     permissions: { create: allows(state, gate.user.id, organizationId, 'requests', 'create'), update: allows(state, gate.user.id, organizationId, 'requests', 'update'), configure: allows(state, gate.user.id, organizationId, 'constructor.schema', 'update'), createObjects: allows(state, gate.user.id, organizationId, 'constructor.records', 'create') },
@@ -61,7 +83,7 @@ function settingsIssue(settings: LabSettings, data: LabWorkspace): string | null
 }
 
 export function saveLabSettings(state: MockState, token: string | null, organizationId: number, body: Record<string, unknown>) {
-  const dataResult = readLabWorkspace(state, token, organizationId)
+  const dataResult = labWorkspace(state, token, organizationId, 'write')
   if (dataResult.status !== 200) return dataResult
   const data = dataResult.body as LabWorkspace
   if (!data.permissions.configure) return fail(state, 'Настройка доступна администратору.', 403)
@@ -74,7 +96,7 @@ export function saveLabSettings(state: MockState, token: string | null, organiza
 }
 
 export function saveLabRequest(state: MockState, token: string | null, organizationId: number, command: LabSave) {
-  const dataResult = readLabWorkspace(state, token, organizationId)
+  const dataResult = labWorkspace(state, token, organizationId, 'write')
   if (dataResult.status !== 200) return dataResult
   const data = dataResult.body as LabWorkspace
   if (!command || typeof command !== 'object') return fail(state, 'Некорректные данные заявки.')

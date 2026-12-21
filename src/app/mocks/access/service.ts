@@ -329,6 +329,12 @@ function roleView(
   const users = new Set(assignments.map((item) => item.userId))
   const allows = (action: 'read' | 'update' | 'delete') => homes.some((scope) => can(snapshot, actorId, 'roles', action, scope))
   const allowsEvery = (action: 'update' | 'delete') => homes.length > 0 && homes.every((scope) => can(snapshot, actorId, 'roles', action, scope))
+  const corporationId = installationCorporationId(snapshot)
+  const assignmentScopes: AccessScope[] = [
+    ...(corporationId == null ? [] : [{ type: 'corporation' as const, corporationId }]),
+    ...state.organizations.map(({ id, corporationId }) => ({ type: 'organization' as const, organizationId: id, corporationId })),
+    ...state.projects.map(({ id, organizationId, corporationId }) => ({ type: 'project' as const, projectId: id, organizationId, corporationId })),
+  ]
   return {
     id: role.id,
     displayName: role.displayName,
@@ -343,6 +349,9 @@ function roleView(
     canRead: allows('read'),
     canEdit: allowsEvery('update'),
     canDelete: allowsEvery('delete'),
+    canAssign: assignmentScopes.some((scope) =>
+      assignmentInView(scope, view) && rolePlacementDenial(snapshot, actorId, role, scope, -1) == null,
+    ),
     canDuplicate: role.origin == null && homes.some((scope) => canInspectRole(snapshot, actorId, scope)),
     system: role.origin != null,
   }
@@ -560,6 +569,27 @@ function candidatesFor(state: MockState, area: 'organization' | 'corporation' | 
     .sort((left, right) => left.fullName.localeCompare(right.fullName, 'ru'))
 }
 
+function storedGrantIds(snapshot: unknown, key: 'grantIds' | 'delegationGrantIds'): string[] {
+  if (typeof snapshot !== 'object' || snapshot == null || !(key in snapshot)) return []
+  const ids: unknown = (snapshot as Record<string, unknown>)[key]
+  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []
+}
+
+function auditedPermissions(state: MockState, entry: AccessAuditEntry) {
+  if (entry.action !== 'role.update') return []
+  return (['grantIds', 'delegationGrantIds'] as const).flatMap((key) => {
+    const before = storedGrantIds(entry.before, key)
+    const after = storedGrantIds(entry.after, key)
+    const kind = key === 'grantIds' ? 'operational' as const : 'delegation' as const
+    return [
+      ...viewsFor(state, after.filter((id) => !before.includes(id)))
+        .map((grant) => ({ kind, change: 'added' as const, grant })),
+      ...viewsFor(state, before.filter((id) => !after.includes(id)))
+        .map((grant) => ({ kind, change: 'removed' as const, grant })),
+    ]
+  })
+}
+
 function recentChanges(
   state: MockState,
   actorId: number,
@@ -582,6 +612,7 @@ function recentChanges(
       roleId: entry.roleId,
       roleName: role?.displayName ?? null,
       assignmentId: entry.assignmentId,
+      permissionChanges: auditedPermissions(state, entry),
     }
   })
 }
