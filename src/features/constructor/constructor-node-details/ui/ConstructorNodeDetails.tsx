@@ -93,6 +93,7 @@ const ConstructorNodeDetails = (props: Props) => {
     }
 
     const [readyNodeId, setReadyNodeId] = useState<number | null>(null)
+    const [tableAddRowSlot, setTableAddRowSlot] = useState<HTMLDivElement | null>(null)
 
     useEffect(() => {
         if (currentNode?.id === nodeId && !isFetching && !isGroupsFetching) {
@@ -143,12 +144,17 @@ const ConstructorNodeDetails = (props: Props) => {
                 defaultValue={['table', 'tabs', 'relatives']}
             >
                 <AccordionItem value="table">
-                    <AccordionTrigger>{t('admin-page.table')}</AccordionTrigger>
+                    <AccordionTrigger
+                        actions={<div ref={setTableAddRowSlot} className="flex shrink-0 items-center pr-2" />}
+                    >
+                        {t('admin-page.table')}
+                    </AccordionTrigger>
                     <AccordionContent>
                         <ConstructorTableWrapper
                             groups={groups || []}
                             access={access}
                             isShowTitle={false}
+                            addRowButtonContainer={tableAddRowSlot}
                             data={
                                 {
                                     entityId: currentNode?.id || 0,

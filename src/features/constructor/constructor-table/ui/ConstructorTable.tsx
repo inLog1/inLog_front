@@ -17,6 +17,7 @@ import {
   X as XIcon
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import type { AdminPanelGroup, AdminPanelRowRequest } from '../../../../entities/admin/model/types'
@@ -120,6 +121,7 @@ interface Props {
   }
   organizationId?: number | null
   directoryHref?: (directoryId: string) => string
+  addRowButtonContainer?: HTMLElement | null
 }
 
 function columnOptionsKey(column: ColumnConfig): string {
@@ -143,6 +145,7 @@ const ConstructorTable = (props: Props) => {
     permissions,
     organizationId = null,
     directoryHref,
+    addRowButtonContainer = null,
   } = props
   const columnCreate = permissions?.columnCreate !== false
   const columnUpdate = permissions?.columnUpdate !== false
@@ -802,9 +805,24 @@ const ConstructorTable = (props: Props) => {
   }
 
   const isEditing = (key: string) => editingKey === key
+  const addRowDisabled = !rowCreate || columns.length === 0 || !!editingKey
+  const addRowButton = (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={addRow}
+      disabled={addRowDisabled}
+      title={rowCreate ? undefined : t('admin-page.no-records-create')}
+    >
+      <Plus className="h-3 w-3" />
+      {t('buttons.add-row')}
+    </Button>
+  )
 
   return (
-    <div className="w-full">
+    <div className="w-full min-w-0">
+      {addRowButtonContainer ? createPortal(addRowButton, addRowButtonContainer) : null}
       <div className="rounded-md border border-border/50 overflow-x-auto">
         <Table className="w-max min-w-full">
           <TableHeader>

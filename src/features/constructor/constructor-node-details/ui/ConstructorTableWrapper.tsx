@@ -45,6 +45,7 @@ interface Props {
         type: 'group' | 'structure_element'
     }
     isShowTitle?: boolean
+    addRowButtonContainer?: HTMLElement | null
     access: {
         schemaCreate: boolean
         schemaUpdate: boolean
@@ -58,7 +59,8 @@ interface Props {
     onRecordsChanged?: () => void
 }
 
-const ConstructorTableWrapper = ({ groups, data, isShowTitle = true, access, onRecordsChanged }: Props) => {
+const ConstructorTableWrapper = ({ groups, data, isShowTitle = true, addRowButtonContainer = null, access, onRecordsChanged }: Props) => {
+    const [titleAddRowSlot, setTitleAddRowSlot] = useState<HTMLDivElement | null>(null)
     const { t } = useTranslation()
     const directoryList = useGetDirectoriesQuery({ organizationId: data.organizationId })
     const directoryHref = directoryList.data?.permissions.read
@@ -324,11 +326,17 @@ const ConstructorTableWrapper = ({ groups, data, isShowTitle = true, access, onR
                     />
                 ) : null
             ))}
-            {isShowTitle && <h4 className="text-sm font-semibold mb-2">{t('admin-page.table')}</h4>}
+            {isShowTitle && (
+                <div className="mb-2 flex items-center justify-between gap-2">
+                    <h4 className="min-w-0 text-sm font-semibold">{t('admin-page.table')}</h4>
+                    <div ref={setTitleAddRowSlot} className="flex shrink-0 items-center" />
+                </div>
+            )}
             {!access.recordsRead && (
                 <p className="mb-2 text-sm text-muted-foreground">{t('admin-page.no-records-read')}</p>
             )}
             <ConstructorTable
+                addRowButtonContainer={isShowTitle ? titleAddRowSlot : addRowButtonContainer}
                 initialColumns={columnsWithOptions}
                 initialRows={access.recordsRead ? tableRows : []}
                 organizationId={data.organizationId}
