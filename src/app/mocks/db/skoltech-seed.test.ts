@@ -7,6 +7,7 @@ import { APP_SECTIONS, sectionAccess, visibleNavigation } from '../../navigation
 import { effectiveGrants } from '../../../entities/access/model/grants'
 import { toSnapshot } from '../auth/flow'
 import { PUBLIC_FIXTURE_PASSWORD } from './constants'
+import { migrateMockDocument } from './migrate'
 import { createSeed } from './seed'
 import { SKOLTECH_ADMIN_USER_ID, SKOLTECH_LAB_USER_ID, SKOLTECH_ORGANIZATION_ID, skoltechGrantIds } from './skoltech-seed'
 
@@ -25,6 +26,14 @@ describe('Skoltech demonstration seed', () => {
       'skoltech.admin@example.test',
       'skoltech.lab@example.test',
     ]))
+    expect(seed.users.find((user) => user.email === 'skoltech.admin@example.test')).toMatchObject({
+      name: 'Павел',
+      surname: 'Гришин',
+    })
+    expect(seed.users.find((user) => user.email === 'skoltech.lab@example.test')).toMatchObject({
+      name: 'Александр',
+      surname: 'Борисов',
+    })
     expect(skoltechGrantIds().some((id) => id.includes('constructor'))).toBe(false)
     expect(seed.roles.find((role) => role.id === 'role-skoltech-lab')?.ownerScope).toEqual({
       type: 'organization',
@@ -64,5 +73,33 @@ describe('Skoltech demonstration seed', () => {
       expect(readLabWorkspace(session.state, session.token, SKOLTECH_ORGANIZATION_ID).status).toBe(200)
       expect(listSamples(session.state, session.token, SKOLTECH_ORGANIZATION_ID).status).toBe(200)
     }
+  })
+
+  it('renames stored Skoltech fixture people that still have the previous names', () => {
+    const seed = createSeed()
+    const stored = {
+      ...seed,
+      users: seed.users.map((user) => {
+        if (user.email === 'skoltech.admin@example.test') {
+          return { ...user, name: 'Марина', patronymic: 'Олеговна', surname: 'Савельева' }
+        }
+        if (user.email === 'skoltech.lab@example.test') {
+          return { ...user, name: 'Дмитрий', patronymic: 'Андреевич', surname: 'Котов' }
+        }
+        return user
+      }),
+    }
+    const migrated = migrateMockDocument(stored)
+    expect(migrated?.changed).toBe(true)
+    expect(migrated?.state.users.find((user) => user.email === 'skoltech.admin@example.test')).toMatchObject({
+      name: 'Павел',
+      patronymic: '',
+      surname: 'Гришин',
+    })
+    expect(migrated?.state.users.find((user) => user.email === 'skoltech.lab@example.test')).toMatchObject({
+      name: 'Александр',
+      patronymic: '',
+      surname: 'Борисов',
+    })
   })
 })

@@ -7,6 +7,7 @@ import { APP_SECTIONS, sectionAccess, visibleNavigation } from '../../navigation
 import { effectiveGrants } from '../../../entities/access/model/grants'
 import { toSnapshot } from '../auth/flow'
 import { PUBLIC_FIXTURE_PASSWORD } from './constants'
+import { migrateMockDocument } from './migrate'
 import { createSeed } from './seed'
 import { NTC_TMK_ADMIN_USER_ID, NTC_TMK_LAB_USER_ID, NTC_TMK_ORGANIZATION_ID, ntcTmkGrantIds } from './ntc-tmk-seed'
 
@@ -25,6 +26,10 @@ describe('NTC TMK demonstration seed', () => {
       'ntc.tmk.admin@example.test',
       'ntc.tmk.lab@example.test',
     ]))
+    expect(seed.users.find((user) => user.email === 'ntc.tmk.admin@example.test')).toMatchObject({
+      name: 'Радмир',
+      surname: 'Мухамеджанов',
+    })
     expect(ntcTmkGrantIds().some((id) => id.includes('constructor'))).toBe(false)
     expect(seed.roles.find((role) => role.id === 'role-ntc-tmk-lab')?.ownerScope).toEqual({
       type: 'organization',
@@ -64,5 +69,24 @@ describe('NTC TMK demonstration seed', () => {
       expect(listRequests(session.state, session.token, NTC_TMK_ORGANIZATION_ID).status).toBe(200)
       expect(listSamples(session.state, session.token, NTC_TMK_ORGANIZATION_ID).status).toBe(200)
     }
+  })
+
+  it('renames the stored NTC TMK head that still has the previous name', () => {
+    const seed = createSeed()
+    const stored = {
+      ...seed,
+      users: seed.users.map((user) => (
+        user.email === 'ntc.tmk.admin@example.test'
+          ? { ...user, name: 'Анна', patronymic: 'Павловна', surname: 'Беляева' }
+          : user
+      )),
+    }
+    const migrated = migrateMockDocument(stored)
+    expect(migrated?.changed).toBe(true)
+    expect(migrated?.state.users.find((user) => user.email === 'ntc.tmk.admin@example.test')).toMatchObject({
+      name: 'Радмир',
+      patronymic: '',
+      surname: 'Мухамеджанов',
+    })
   })
 })

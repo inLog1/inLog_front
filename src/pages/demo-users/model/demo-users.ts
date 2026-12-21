@@ -21,11 +21,15 @@ export const DEMO_INSTALLATION_USERS: readonly DemoUserRow[] = [
   { id: 'project-only', fullName: 'Марк Викторович Белов', status: 'active', roleKey: 'demo-users.roles.project-only', login: 'project.only@example.test', password: DEMO_FIXTURE_PASSWORD },
   { id: 'constructor-reader', fullName: 'Вера Игоревна Крылова', status: 'active', roleKey: 'demo-users.roles.constructor-reader', login: 'constructor.reader@example.test', password: DEMO_FIXTURE_PASSWORD },
   { id: 'forms-switch', fullName: 'Ирина Павловна Седова', status: 'active', roleKey: 'demo-users.roles.forms-switch', login: 'forms.switch@example.test', password: DEMO_FIXTURE_PASSWORD },
-  { id: 'skoltech-admin', fullName: 'Марина Олеговна Савельева', status: 'active', roleKey: 'demo-users.roles.skoltech-admin', login: 'skoltech.admin@example.test', password: DEMO_FIXTURE_PASSWORD },
-  { id: 'skoltech-lab', fullName: 'Дмитрий Андреевич Котов', status: 'active', roleKey: 'demo-users.roles.skoltech-lab', login: 'skoltech.lab@example.test', password: DEMO_FIXTURE_PASSWORD },
-  { id: 'ntc-tmk-admin', fullName: 'Анна Павловна Беляева', status: 'active', roleKey: 'demo-users.roles.ntc-tmk-admin', login: 'ntc.tmk.admin@example.test', password: DEMO_FIXTURE_PASSWORD },
+  { id: 'skoltech-admin', fullName: 'Павел Гришин', status: 'active', roleKey: 'demo-users.roles.skoltech-admin', login: 'skoltech.admin@example.test', password: DEMO_FIXTURE_PASSWORD },
+  { id: 'skoltech-lab', fullName: 'Александр Борисов', status: 'active', roleKey: 'demo-users.roles.skoltech-lab', login: 'skoltech.lab@example.test', password: DEMO_FIXTURE_PASSWORD },
+  { id: 'ntc-tmk-admin', fullName: 'Радмир Мухамеджанов', status: 'active', roleKey: 'demo-users.roles.ntc-tmk-admin', login: 'ntc.tmk.admin@example.test', password: DEMO_FIXTURE_PASSWORD },
   { id: 'ntc-tmk-lab', fullName: 'Игорь Сергеевич Данилов', status: 'active', roleKey: 'demo-users.roles.ntc-tmk-lab', login: 'ntc.tmk.lab@example.test', password: DEMO_FIXTURE_PASSWORD },
 ]
+
+export function canQuickLogin(user: DemoUserRow) {
+  return user.status === 'active' && Boolean(user.password)
+}
 
 export const PERSONAL_INSTALLATION_USERS: readonly DemoUserRow[] = [
   { id: 'resident-kuznetsov', fullName: 'Андрей Кириллович Кузнецов', status: 'active', roleKey: 'demo-users.roles.none', login: 'resident.kuznetsov@example.test', password: null },

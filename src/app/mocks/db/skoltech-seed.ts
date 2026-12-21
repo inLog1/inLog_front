@@ -167,9 +167,9 @@ function withDirectoryData(state: MockState): MockState {
         sourceId: null,
         externalId: null,
         values: {
-          [personnelFieldId(organizationId, 'last-name')]: 'Савельева',
-          [personnelFieldId(organizationId, 'first-name')]: 'Марина',
-          [personnelFieldId(organizationId, 'patronymic')]: 'Олеговна',
+          [personnelFieldId(organizationId, 'last-name')]: 'Гришин',
+          [personnelFieldId(organizationId, 'first-name')]: 'Павел',
+          [personnelFieldId(organizationId, 'patronymic')]: '',
           [personnelFieldId(organizationId, 'email')]: 'skoltech.admin@example.test',
           [personnelFieldId(organizationId, 'department')]: 'dept-skoltech-lab',
           [personnelFieldId(organizationId, 'position')]: 'de:401:positions:head',
@@ -187,9 +187,9 @@ function withDirectoryData(state: MockState): MockState {
         sourceId: null,
         externalId: null,
         values: {
-          [personnelFieldId(organizationId, 'last-name')]: 'Котов',
-          [personnelFieldId(organizationId, 'first-name')]: 'Дмитрий',
-          [personnelFieldId(organizationId, 'patronymic')]: 'Андреевич',
+          [personnelFieldId(organizationId, 'last-name')]: 'Борисов',
+          [personnelFieldId(organizationId, 'first-name')]: 'Александр',
+          [personnelFieldId(organizationId, 'patronymic')]: '',
           [personnelFieldId(organizationId, 'email')]: 'skoltech.lab@example.test',
           [personnelFieldId(organizationId, 'department')]: 'dept-skoltech-mech',
           [personnelFieldId(organizationId, 'position')]: 'de:401:positions:engineer',
@@ -323,8 +323,8 @@ export function withSkoltechDemo(state: MockState): MockState {
     ...state,
     users: [
       ...state.users,
-      { id: SKOLTECH_ADMIN_USER_ID, email: 'skoltech.admin@example.test', name: 'Марина', patronymic: 'Олеговна', surname: 'Савельева', position: 'Заведующий лабораторией', legacyRole: 'member', status: 'active', fixturePassword: true },
-      { id: SKOLTECH_LAB_USER_ID, email: 'skoltech.lab@example.test', name: 'Дмитрий', patronymic: 'Андреевич', surname: 'Котов', position: 'Инженер-испытатель', legacyRole: 'member', status: 'active', fixturePassword: true },
+      { id: SKOLTECH_ADMIN_USER_ID, email: 'skoltech.admin@example.test', name: 'Павел', patronymic: '', surname: 'Гришин', position: 'Заведующий лабораторией', legacyRole: 'member', status: 'active', fixturePassword: true },
+      { id: SKOLTECH_LAB_USER_ID, email: 'skoltech.lab@example.test', name: 'Александр', patronymic: '', surname: 'Борисов', position: 'Инженер-испытатель', legacyRole: 'member', status: 'active', fixturePassword: true },
     ],
     identities: [
       ...state.identities,

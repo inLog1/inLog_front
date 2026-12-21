@@ -6,6 +6,7 @@ import { ROLE_GRANT_DEFINITIONS } from './role-grants'
 import { SECTION_GRANT_DEFINITIONS } from './section-grants'
 import { TABLE_VIEW_GRANT_DEFINITIONS } from './table-view-grants'
 import { mergeSystemStructure, systemDirectories } from '../../../entities/personnel/model/system-records'
+import { personnelFieldId } from '../../../entities/personnel/model/template'
 import { MOCK_SCHEMA_VERSION } from './constants'
 import { DIRECTORY_CATALOG_GRANTS } from './organization-grants'
 import { LABORATORY_FIXTURE_BASE_GRANT_IDS, LABORATORY_WITH_PERSONNEL_GRANT_IDS, ORG_STRUCTURE_FIXTURE_GRANT_IDS, PERSONNEL_FIXTURE_GRANT_IDS, PERSONNEL_GRANT_DEFINITIONS } from './personnel-grants'
@@ -160,17 +161,84 @@ export function migrateMockDocument(record: MockState): { state: MockState; chan
   const personnelRecordsChanged = withPersonnelRecords !== withSchemeLayouts
   const withReportTemplates = ensureReportTemplates(withPersonnelRecords)
   const reportTemplatesChanged = withReportTemplates !== withPersonnelRecords
-  if (!rolesChanged && !revisionChanged && !versionChanged && !tasksChanged && !constructorChanged && !auditChanged && !formsChanged && !viewsChanged && !daysChanged && !sectionsChanged && !roleGrantsChanged && !installationChanged && !revisionsChanged && !personnelChanged && !adminStaffChanged && !residentsChanged && !requestsChanged && !requestBodiesChanged && !requestFilesChanged && !samplesChanged && !sampleGrantsChanged && !programRolesChanged && !sampleRolesChanged && !fixturePersonnelChanged && !fixtureOrgChanged && !templatesChanged && !dropdownsChanged && !semanticKeysChanged && !orgConfigsChanged && !schemeLayoutsChanged && !personnelRecordsChanged && !reportTemplatesChanged) {
+  const withFixturePeople = renameFixturePeople(withReportTemplates)
+  const fixturePeopleChanged = withFixturePeople !== withReportTemplates
+  if (!rolesChanged && !revisionChanged && !versionChanged && !tasksChanged && !constructorChanged && !auditChanged && !formsChanged && !viewsChanged && !daysChanged && !sectionsChanged && !roleGrantsChanged && !installationChanged && !revisionsChanged && !personnelChanged && !adminStaffChanged && !residentsChanged && !requestsChanged && !requestBodiesChanged && !requestFilesChanged && !samplesChanged && !sampleGrantsChanged && !programRolesChanged && !sampleRolesChanged && !fixturePersonnelChanged && !fixtureOrgChanged && !templatesChanged && !dropdownsChanged && !semanticKeysChanged && !orgConfigsChanged && !schemeLayoutsChanged && !personnelRecordsChanged && !reportTemplatesChanged && !fixturePeopleChanged) {
     return { state: record, changed: false }
   }
   return {
     changed: true,
     state: {
-      ...withReportTemplates,
+      ...withFixturePeople,
       schemaVersion: MOCK_SCHEMA_VERSION,
       recordRevision,
       roles: fixtureOrg.roles,
     },
+  }
+}
+
+type FixturePersonName = { name: string; patronymic: string; surname: string }
+
+const FIXTURE_PEOPLE_RENAMES: Record<string, { from: FixturePersonName; to: FixturePersonName }> = {
+  'skoltech.admin@example.test': {
+    from: { name: 'Марина', patronymic: 'Олеговна', surname: 'Савельева' },
+    to: { name: 'Павел', patronymic: '', surname: 'Гришин' },
+  },
+  'skoltech.lab@example.test': {
+    from: { name: 'Дмитрий', patronymic: 'Андреевич', surname: 'Котов' },
+    to: { name: 'Александр', patronymic: '', surname: 'Борисов' },
+  },
+  'ntc.tmk.admin@example.test': {
+    from: { name: 'Анна', patronymic: 'Павловна', surname: 'Беляева' },
+    to: { name: 'Радмир', patronymic: '', surname: 'Мухамеджанов' },
+  },
+}
+
+function sameFixturePerson(person: FixturePersonName, expected: FixturePersonName) {
+  return person.name === expected.name && person.patronymic === expected.patronymic && person.surname === expected.surname
+}
+
+/** Rewrites known demonstration people by email when the stored names are still the previous fixtures. */
+function renameFixturePeople(state: MockState): MockState {
+  let usersChanged = false
+  const users = state.users.map((user) => {
+    const rename = FIXTURE_PEOPLE_RENAMES[user.email]
+    if (!rename || !sameFixturePerson(user, rename.from)) return user
+    usersChanged = true
+    return { ...user, ...rename.to }
+  })
+  let employeesChanged = false
+  const employees = Array.isArray(state.employees)
+    ? state.employees.map((employee) => {
+      const email = employee.values[personnelFieldId(employee.organizationId, 'email')]
+      const rename = typeof email === 'string' ? FIXTURE_PEOPLE_RENAMES[email] : undefined
+      if (!rename) return employee
+      const lastKey = personnelFieldId(employee.organizationId, 'last-name')
+      const firstKey = personnelFieldId(employee.organizationId, 'first-name')
+      const patronymicKey = personnelFieldId(employee.organizationId, 'patronymic')
+      const stored: FixturePersonName = {
+        name: typeof employee.values[firstKey] === 'string' ? employee.values[firstKey] as string : '',
+        patronymic: typeof employee.values[patronymicKey] === 'string' ? employee.values[patronymicKey] as string : '',
+        surname: typeof employee.values[lastKey] === 'string' ? employee.values[lastKey] as string : '',
+      }
+      if (!sameFixturePerson(stored, rename.from)) return employee
+      employeesChanged = true
+      return {
+        ...employee,
+        values: {
+          ...employee.values,
+          [lastKey]: rename.to.surname,
+          [firstKey]: rename.to.name,
+          [patronymicKey]: rename.to.patronymic,
+        },
+      }
+    })
+    : state.employees
+  if (!usersChanged && !employeesChanged) return state
+  return {
+    ...state,
+    ...(usersChanged ? { users } : {}),
+    ...(employeesChanged && employees ? { employees } : {}),
   }
 }
 

@@ -157,9 +157,9 @@ function withDirectoryData(state: MockState): MockState {
         sourceId: null,
         externalId: null,
         values: {
-          [personnelFieldId(organizationId, 'last-name')]: 'Беляева',
-          [personnelFieldId(organizationId, 'first-name')]: 'Анна',
-          [personnelFieldId(organizationId, 'patronymic')]: 'Павловна',
+          [personnelFieldId(organizationId, 'last-name')]: 'Мухамеджанов',
+          [personnelFieldId(organizationId, 'first-name')]: 'Радмир',
+          [personnelFieldId(organizationId, 'patronymic')]: '',
           [personnelFieldId(organizationId, 'email')]: 'ntc.tmk.admin@example.test',
           [personnelFieldId(organizationId, 'department')]: 'dept-ntc-tmk-lab',
           [personnelFieldId(organizationId, 'position')]: 'de:402:positions:head',
@@ -315,7 +315,7 @@ export function withNtcTmkDemo(state: MockState): MockState {
     ...state,
     users: [
       ...state.users,
-      { id: NTC_TMK_ADMIN_USER_ID, email: 'ntc.tmk.admin@example.test', name: 'Анна', patronymic: 'Павловна', surname: 'Беляева', position: 'Заведующий лабораторией', legacyRole: 'member', status: 'active', fixturePassword: true },
+      { id: NTC_TMK_ADMIN_USER_ID, email: 'ntc.tmk.admin@example.test', name: 'Радмир', patronymic: '', surname: 'Мухамеджанов', position: 'Заведующий лабораторией', legacyRole: 'member', status: 'active', fixturePassword: true },
       { id: NTC_TMK_LAB_USER_ID, email: 'ntc.tmk.lab@example.test', name: 'Игорь', patronymic: 'Сергеевич', surname: 'Данилов', position: 'Инженер-исследователь', legacyRole: 'member', status: 'active', fixturePassword: true },
     ],
     identities: [

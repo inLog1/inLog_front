@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEMO_FIXTURE_PASSWORD, DEMO_INSTALLATION_USERS, PERSONAL_INSTALLATION_USERS } from './demo-users'
+import { canQuickLogin, DEMO_FIXTURE_PASSWORD, DEMO_INSTALLATION_USERS, PERSONAL_INSTALLATION_USERS } from './demo-users'
 
 describe('demo users catalog', () => {
   it('lists the demonstration accounts with the public fixture password', () => {
@@ -20,11 +20,19 @@ describe('demo users catalog', () => {
     ])
     expect(DEMO_INSTALLATION_USERS.every((user) => user.password === DEMO_FIXTURE_PASSWORD)).toBe(true)
     expect(DEMO_INSTALLATION_USERS.every((user) => user.status === 'active')).toBe(true)
+    expect(DEMO_INSTALLATION_USERS.find((user) => user.id === 'skoltech-admin')?.fullName).toBe('Павел Гришин')
+    expect(DEMO_INSTALLATION_USERS.find((user) => user.id === 'skoltech-lab')?.fullName).toBe('Александр Борисов')
+    expect(DEMO_INSTALLATION_USERS.find((user) => user.id === 'ntc-tmk-admin')?.fullName).toBe('Радмир Мухамеджанов')
   })
 
   it('lists personal residents without the shared fixture password', () => {
     expect(PERSONAL_INSTALLATION_USERS).toHaveLength(10)
     expect(PERSONAL_INSTALLATION_USERS.every((user) => user.login.startsWith('resident.'))).toBe(true)
     expect(PERSONAL_INSTALLATION_USERS.every((user) => user.password === null)).toBe(true)
+  })
+
+  it('allows quick login only for active demonstration accounts with a fixture password', () => {
+    expect(DEMO_INSTALLATION_USERS.every(canQuickLogin)).toBe(true)
+    expect(PERSONAL_INSTALLATION_USERS.every((user) => canQuickLogin(user) === false)).toBe(true)
   })
 })

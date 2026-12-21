@@ -1,4 +1,4 @@
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy, Loader2, LogIn } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -6,7 +6,8 @@ import { Badge } from '../../../shared/ui/badge'
 import { Button } from '../../../shared/ui/button'
 import { Card, CardContent } from '../../../shared/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../../shared/ui/table'
-import type { DemoUserRow } from '../model/demo-users'
+import { canQuickLogin, type DemoUserRow } from '../model/demo-users'
+import { useQuickDemoLogin } from '../model/use-quick-demo-login'
 
 type DemoUsersTableProps = {
   users: readonly DemoUserRow[]
@@ -16,6 +17,7 @@ type DemoUsersTableProps = {
 export function DemoUsersTable({ users, caption }: DemoUsersTableProps) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState<string | null>(null)
+  const { signIn, pendingId } = useQuickDemoLogin()
 
   const copyValue = async (key: string, value: string) => {
     try {
@@ -65,12 +67,18 @@ export function DemoUsersTable({ users, caption }: DemoUsersTableProps) {
                   {t('demo-users.password-none')}
                 </p>
               )}
+              <QuickLoginButton
+                user={user}
+                pending={pendingId === user.id}
+                disabled={Boolean(pendingId)}
+                onSignIn={() => void signIn(user)}
+              />
             </CardContent>
           </Card>
         ))}
       </div>
 
-      <div className="hidden overflow-hidden rounded-xl border border-border bg-card md:block">
+      <div className="hidden overflow-x-auto rounded-xl border border-border bg-card md:block">
         <Table>
           <caption className="sr-only">{caption}</caption>
           <TableHeader>
@@ -80,6 +88,7 @@ export function DemoUsersTable({ users, caption }: DemoUsersTableProps) {
               <TableHead className="px-4">{t('demo-users.col-role')}</TableHead>
               <TableHead className="px-4">{t('demo-users.col-login')}</TableHead>
               <TableHead className="px-4">{t('demo-users.col-password')}</TableHead>
+              <TableHead className="sticky right-0 z-10 bg-card px-4 text-right">{t('demo-users.col-sign-in')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -119,6 +128,14 @@ export function DemoUsersTable({ users, caption }: DemoUsersTableProps) {
                       <span className="text-sm text-muted-foreground">{t('demo-users.password-none')}</span>
                     )}
                   </TableCell>
+                  <TableCell className="sticky right-0 bg-card px-4 text-right">
+                    <QuickLoginButton
+                      user={user}
+                      pending={pendingId === user.id}
+                      disabled={Boolean(pendingId)}
+                      onSignIn={() => void signIn(user)}
+                    />
+                  </TableCell>
                 </TableRow>
               )
             })}
@@ -126,6 +143,35 @@ export function DemoUsersTable({ users, caption }: DemoUsersTableProps) {
         </Table>
       </div>
     </>
+  )
+}
+
+function QuickLoginButton({
+  user,
+  pending,
+  disabled,
+  onSignIn,
+}: {
+  user: DemoUserRow
+  pending: boolean
+  disabled: boolean
+  onSignIn: () => void
+}) {
+  const { t } = useTranslation()
+  const available = canQuickLogin(user)
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      disabled={!available || disabled}
+      title={available ? undefined : t('demo-users.sign-in-unavailable')}
+      aria-label={t('demo-users.sign-in')}
+      onClick={onSignIn}
+    >
+      {pending ? <Loader2 className="animate-spin" /> : <LogIn />}
+      {t('demo-users.sign-in')}
+    </Button>
   )
 }
 
