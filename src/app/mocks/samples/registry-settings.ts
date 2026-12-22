@@ -1,3 +1,4 @@
+import { directoryBelongsToSection } from '../../../entities/personnel/model/directory-sections'
 import { synchronizeSampleCatalog } from '../../../entities/sample/model/catalog-sync'
 import type { MockState } from '../db/types'
 import { enter, done, problem } from '../personnel/gate'
@@ -37,9 +38,16 @@ export function saveRegistryConfig(state: MockState, token: string | null, organ
   if (config.fields.some(field => field.constructorFieldId != null && !state.constructorFields.some(source => source.id === field.constructorFieldId && source.organizationId === organizationId && source.nodeId === field.constructorNodeId))) return bad()
   if (!current.constructorEnabled && (config.constructorRegistration || config.fields.some(field => field.constructorFieldId))) return bad()
   if (config.constructorRegistration && (!Array.isArray(config.constructorRegistration.nodeIds) || config.constructorRegistration.nodeIds.some(id => !state.constructorNodes.some(node => node.id === id && node.organizationId === organizationId)))) return bad()
+  const previousFields = new Map(current.fields.map((field) => [field.id, field]))
   for (const field of config.fields) {
     const directoryId = field.attributeDirectoryId ?? field.directoryId
-    if (directoryId && !state.directoryDefinitions.some(dir => dir.id === directoryId && dir.organizationId === organizationId && !dir.archived && (!field.attributeId || dir.fields.some(attr => attr.id === field.attributeId && !attr.archived)))) return bad()
+    if (!directoryId) continue
+    const definition = state.directoryDefinitions.find(dir => dir.id === directoryId && dir.organizationId === organizationId && !dir.archived && (!field.attributeId || dir.fields.some(attr => attr.id === field.attributeId && !attr.archived)))
+    if (!definition) return bad()
+    const previous = previousFields.get(field.id)
+    const previousDirectoryId = previous?.attributeDirectoryId ?? previous?.directoryId
+    const bindingChanged = previousDirectoryId !== directoryId || previous?.attributeId !== field.attributeId
+    if (bindingChanged && !directoryBelongsToSection(definition, 'samples')) return bad()
   }
   const next = {...config, revision: (current.revision ?? 0) + 1, constructorEnabled: current.constructorEnabled}
   return done({...state, sampleRegistrySettings: {...state.sampleRegistrySettings, [organizationId]: next}}, 200, next)

@@ -143,7 +143,7 @@ export type DirectoryDefinition = {
   revision: number
   fields: DirectoryField[]
   source: DirectorySource
-  /** When set, overrides starter key → section mapping in the reference UI. */
+  /** When set, overrides starter key → section mapping for catalog, pickers and mock checks. */
   sections?: DirectoryCatalogSection[]
   archived: boolean
 }

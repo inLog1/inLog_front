@@ -2,6 +2,7 @@ import { can } from '../../../entities/access/model/grants'
 import { changedTabLinkError, tabTargetAllowed, type TabLinkNode, type TabLinkTab } from '../../../entities/admin/model/constructor-tab-links'
 import { isDecimalText, parseDirectoryRef, parseRecordRef, dependentRecordIds, deletionToken } from '../../../entities/admin/model/constructor-refs'
 import { ruleMatchesDirectoryValue } from '../../../entities/admin/model/constructor-rule-keys'
+import { directoryBelongsToSection } from '../../../entities/personnel/model/directory-sections'
 import { principal, toSnapshot, type FlowResult } from '../auth/flow'
 import type {
   ConstructorFieldType,
@@ -675,7 +676,7 @@ function duplicateLabel(fields: MockConstructorField[], nameEn: string, nameRu: 
 function constructorDirectory(state: MockState, organizationId: number, directoryId: string) {
   const definition = state.directoryDefinitions.find((item) => item.id === directoryId && item.organizationId === organizationId)
   if (!definition || definition.archived) return null
-  if (!(definition.sections ?? []).includes('constructor')) return null
+  if (!directoryBelongsToSection(definition, 'constructor')) return null
   return definition
 }
 
