@@ -7,7 +7,8 @@ import {
   useCreateDirectoryRecordMutation,
   useGetDirectoriesQuery,
 } from '../../../../entities/personnel'
-import type { CatalogAttributeType, DirectoryCatalogSection } from '../../../../entities/personnel/model/types'
+import { directoryBelongsToSection } from '../../../../entities/personnel/model/directory-sections'
+import type { CatalogAttributeType } from '../../../../entities/personnel/model/types'
 import { runCreateAgain } from '../model/create-again'
 import { Button } from '../../../../shared/ui/button'
 import {
@@ -123,7 +124,7 @@ const ConstructorTableFormDialog = ({
 
   const constructorDirectories = useMemo(() => {
     return (directories.data?.directories ?? []).filter((item) =>
-      (item.sections ?? []).includes('constructor' as DirectoryCatalogSection) && !item.archived,
+      directoryBelongsToSection(item, 'constructor') && !item.archived,
     )
   }, [directories.data])
 

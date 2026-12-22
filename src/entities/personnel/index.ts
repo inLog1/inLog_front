@@ -1,4 +1,9 @@
 export { COLUMN_FIO, COLUMN_STATE, PERSONNEL_GROUPS } from './model/types'
+export {
+  directoryBelongsToSection,
+  directoryCatalogSections,
+  directorySections,
+} from './model/directory-sections'
 export { personnelMode } from './model/availability'
 export type { PersonnelConfig, PersonnelField, PersonnelGroup, PersonnelPermissions, PersonnelValue } from './model/types'
 export { personnelError } from './model/personnelApi'

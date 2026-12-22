@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DirectoryDefinition } from '../../../entities/personnel/model/types'
 import {
+  directoryBelongsToSection,
   directorySections,
   filterDirectoriesBySection,
   sectionCounts,
@@ -38,5 +39,18 @@ describe('directorySections', () => {
     expect(directorySections(custom)).toEqual(['equipment'])
     expect(filterDirectoriesBySection([custom], 'equipment')).toHaveLength(1)
     expect(filterDirectoriesBySection([custom], 'other')).toHaveLength(0)
+  })
+
+  it('lets stored sections override the starter key mapping', () => {
+    const departments = { ...definition('departments'), sections: ['constructor' as const] }
+    expect(directorySections(departments)).toEqual(['constructor'])
+    expect(directoryBelongsToSection(departments, 'constructor')).toBe(true)
+    expect(directoryBelongsToSection(departments, 'personnel')).toBe(false)
+  })
+
+  it('does not treat starter dictionaries without stored sections as constructor or samples catalogs', () => {
+    expect(directoryBelongsToSection(definition('departments'), 'constructor')).toBe(false)
+    expect(directoryBelongsToSection(definition('positions'), 'samples')).toBe(false)
+    expect(directoryBelongsToSection(definition('custom'), 'other')).toBe(true)
   })
 })

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { directoryBelongsToSection } from '../../../../entities/personnel/model/directory-sections'
 import { useGetDirectoriesQuery } from '../../../../entities/personnel/model/personnelApi'
 import type { CatalogAttributeType } from '../../../../entities/personnel/model/types'
 import { sampleFieldType } from '../model/catalog-fields'
@@ -18,7 +19,7 @@ export function SampleFieldSourceForm({ organizationId, config, existing, onSave
   const [directoryId, setDirectoryId] = useState(existing?.directoryId ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const directories = (query.data?.directories ?? []).filter(directory => !directory.archived && directory.sections?.includes('samples'))
+  const directories = (query.data?.directories ?? []).filter(directory => !directory.archived && directoryBelongsToSection(directory, 'samples'))
   const attributes = directories.flatMap(directory => directory.fields.filter(field => !field.archived).map(field => ({ directory, field })))
   const attribute = attributes.find(item => item.field.id === attributeId)
   const directory = directories.find(item => item.id === directoryId)

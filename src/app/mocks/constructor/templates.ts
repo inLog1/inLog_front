@@ -14,6 +14,7 @@ import { directorySemanticKey } from '../../../entities/admin/model/constructor-
 import { STEEL_PIPE_TEMPLATE, STEEL_PIPE_TEMPLATE_ID } from '../../../entities/admin/model/constructor-steel-template'
 import { changedTabLinkError, type TabLinkNode, type TabLinkTab } from '../../../entities/admin/model/constructor-tab-links'
 import { directoryFieldId, directoryId } from '../../../entities/personnel/model/template'
+import { directoryBelongsToSection } from '../../../entities/personnel/model/directory-sections'
 import type { DirectoryDefinition, DirectoryEntry } from '../../../entities/personnel/model/types'
 import { principal, toSnapshot, type FlowResult } from '../auth/flow'
 import type { MockConstructorField, MockConstructorNode, MockConstructorTab, MockConstructorTemplate, MockState } from '../db/types'
@@ -596,7 +597,7 @@ export function saveConstructorTemplate(
     if (field.organizationId !== organizationId || !field.directoryId || usedDirectoryIds.has(field.directoryId)) continue
     usedDirectoryIds.add(field.directoryId)
     const definition = state.directoryDefinitions.find((item) => item.id === field.directoryId && item.organizationId === organizationId)
-    if (!definition || !(definition.sections ?? []).includes('constructor')) {
+    if (!definition || !directoryBelongsToSection(definition, 'constructor')) {
       omittedDirectories.push(field.directoryId)
       continue
     }
@@ -645,7 +646,7 @@ export function saveConstructorTemplate(
           const directory = field.directoryId
             ? state.directoryDefinitions.find((item) => item.id === field.directoryId)
             : null
-          const copied = directory != null && (directory.sections ?? []).includes('constructor')
+          const copied = directory != null && directoryBelongsToSection(directory, 'constructor')
           return {
             key: fieldKeyOf(field.id),
             tabKey: field.tabId ? tabKeyOf(field.tabId) : null,
