@@ -69,6 +69,7 @@ export const sampleApi = platformApi.injectEndpoints({
   endpoints: (build) => ({
     getSampleRegistryConfig: build.query<SampleRegistryConfig, number>({ query: organizationId => `sample-registry/${organizationId}/`, providesTags: (_r, _e, id) => [organizationTag(id), 'Directories'] }),
     saveSampleRegistryConfig: build.mutation<SampleRegistryConfig, { organizationId: number; config: SampleRegistryConfig }>({ query: ({organizationId, config}) => ({ url: `sample-registry/${organizationId}/`, method: 'PUT', body: config }), invalidatesTags: changedTags }),
+    applySampleRegistryStructure: build.mutation<SampleRegistryConfig, { organizationId: number; expectedRevision: number; operation: import('./section-schema').SampleStructureOperation }>({ query: ({ organizationId, expectedRevision, operation }) => ({ url: `sample-registry/${organizationId}/structure/`, method: 'POST', body: { expectedRevision, operation } }), invalidatesTags: changedTags }),
     getSamples: build.query<SampleListResponse, { organizationId: number; includeDeleted?: boolean }>({
       query: ({ organizationId, includeDeleted }) => {
         const deleted = includeDeleted ? '&includeDeleted=1' : ''
@@ -151,6 +152,7 @@ export const sampleApi = platformApi.injectEndpoints({
 export const {
   useGetSampleRegistryConfigQuery,
   useSaveSampleRegistryConfigMutation,
+  useApplySampleRegistryStructureMutation,
   useGetSamplesQuery,
   useGetSampleQuery,
   useGetSampleHistoryQuery,

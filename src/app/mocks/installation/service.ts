@@ -4,6 +4,7 @@ import { withResidentUsers } from '../db/resident-users'
 import { toSnapshot } from '../auth/flow'
 import { withOrganizationAdministrator } from '../organizations/organization-admin-role'
 import { ensureOrganizationWorkspace } from '../personnel/workspace'
+import { ensureSampleRegistrySchema } from '../samples/registry-settings'
 
 export class InstallationSetupError extends Error {
   readonly code: 'already_configured' | 'invalid_setup'
@@ -106,8 +107,9 @@ export function createOrganization(
   const drafted: MockState = { ...state, organizations: [...state.organizations, organization] }
   const next = withOrganizationAdministrator(drafted, organization, userId)
   if (!next) return { error: 'invalid_organization' }
-  const ready = ensureOrganizationWorkspace(next, organization.id)
-  if (!ready) return { error: 'invalid_organization' }
+  const workspace = ensureOrganizationWorkspace(next, organization.id)
+  if (!workspace) return { error: 'invalid_organization' }
+  const ready = ensureSampleRegistrySchema(workspace, organization.id)
   const administratorRole = ready.roles.find((role) =>
     role.origin?.template === 'organization-administrator'
     && role.ownerScope?.type === 'organization'

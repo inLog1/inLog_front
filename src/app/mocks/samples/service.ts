@@ -556,11 +556,11 @@ function validateExtraFields(state: MockState, token: string | null, org: number
   const projected = sampleProjection(state, token, org, [sample])[0]
   const config = registryConfig(state, org)
   const values = {...projected.customValues, ...projected.documentFieldValues, stage: projected.stage ?? '', inspection:projected.inspection}
-  const fields = config.fields.filter(f => !f.system || f.id === 'sampleDocuments')
+  const fields = config.fields.filter(f => (!f.system || f.id === 'sampleDocuments') && !f.archived)
   return Object.keys(validateSampleSchema({...config,fields}, values))[0]
 }
 function cleanCustomValues(config: ReturnType<typeof registryConfig>, input?: Record<string,string>) {
-  return Object.fromEntries(config.fields.filter(f => !f.system && f.type !== 'document' && f.source !== 'constructor' && typeof input?.[f.id] === 'string').map(f => [f.id, input![f.id].slice(0,5000)]))
+  return Object.fromEntries(config.fields.filter(f => !f.system && !f.archived && f.type !== 'document' && f.source !== 'constructor' && typeof input?.[f.id] === 'string').map(f => [f.id, input![f.id].slice(0,5000)]))
 }
 
 function validSamplePhoto(value: unknown): value is string {

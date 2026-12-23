@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useGetOrganizationByIdQuery } from '../../../../entities/organization/model/organizationSlice'
 import { ReferenceSection } from '../../../../features/reference'
+import { useHasOrganizationGrant } from '../../../../features/org-project-selector/model/useWorkspaceSection'
 import { getApiMode } from '../../../../shared/config/runtime'
 import { OrgStructureSection, PersonnelSection } from '../../../../features/personnel'
 import { parseRouteId } from '../../../../features/org-project-selector/model/workspace-context'
@@ -128,7 +129,7 @@ export function OrganizationModulePage({ module }: { module: ModuleId }) {
   if (module === 'reference') {
     return (
       <WorkPage>
-        <ReferenceSection organizationId={loaded.id} />
+        <ReferenceSectionWithSamples organizationId={loaded.id} />
       </WorkPage>
     )
   }
@@ -172,4 +173,9 @@ export function OrganizationModulePage({ module }: { module: ModuleId }) {
       </AlertDialog>
     </WorkPage>
   )
+}
+
+function ReferenceSectionWithSamples({ organizationId }: { organizationId: number }) {
+  const canConfigureSamples = useHasOrganizationGrant('constructor.schema', 'update', organizationId)
+  return <ReferenceSection organizationId={organizationId} canConfigureSamples={canConfigureSamples} />
 }
