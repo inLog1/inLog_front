@@ -25,6 +25,8 @@ export type SampleRegistryField = {
   sourceState?: 'active' | 'archived' | 'missing'
   constraints?: DirectoryAttributeConstraints
   system?: boolean
+  /** User attribute removed from the active card, registration and table. Historical values stay. */
+  archived?: boolean
   visible: boolean
   filterable: boolean
   sortable: boolean
@@ -96,6 +98,22 @@ export const defaultSampleRegistryConfig = (): SampleRegistryConfig => ({
   stages: ['Поступила', 'На хранении', 'На исследовании', 'Утилизирована'],
   registrationSteps: DEFAULT_REGISTRATION_STEPS.map(step => ({ ...step })),
 })
+
+export function compatibleSampleRegistryConfig(stored?: SampleRegistryConfig): SampleRegistryConfig {
+  const defaults = defaultSampleRegistryConfig()
+  if (!stored) return { ...defaults, revision: 0 }
+  const storedFields = Array.isArray(stored.fields) ? stored.fields : []
+  const storedIds = new Set(storedFields.map((field) => field.id))
+  const missingSystem = defaults.fields.filter((field) => !storedIds.has(field.id)).map((field) => ({ ...field }))
+  return {
+    ...defaults,
+    ...stored,
+    fields: [...storedFields, ...missingSystem],
+    stages: Array.isArray(stored.stages) && stored.stages.length ? stored.stages : defaults.stages,
+    registrationSteps: registrationSteps({ ...defaults, ...stored, fields: storedFields }),
+    revision: stored.revision ?? 0,
+  }
+}
 
 export function sampleFieldValue(sample: Record<string, unknown>, field: SampleRegistryField): string {
   const value = sample[field.id]

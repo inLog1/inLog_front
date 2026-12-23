@@ -55,6 +55,14 @@ describe('shared sample card and registration schema', () => {
     expect(schemaCustomValues(config, values)).toEqual({ 'constructor-root-node': '2', 'constructor-value-10': '@directory:steel', 'custom-constructor-10': 'Сталь' })
   })
 
+  it('hides archived user fields from the active card and registration groups', () => {
+    const config = defaultSampleRegistryConfig()
+    config.fields.push({ id: 'custom-batch', label: 'Номер партии', type: 'text', section: 'origin', source: 'card', visible: true, filterable: true, sortable: true, archived: true })
+    expect(sampleSchemaGroups(config).flatMap(group => group.fields).some(field => field.id === 'custom-batch')).toBe(false)
+    expect(sampleSchemaGroups(config, true).flatMap(group => group.fields).some(field => field.id === 'custom-batch')).toBe(true)
+    expect(validateSampleSchema(config, { 'custom-batch': '' })).not.toHaveProperty('custom-batch')
+  })
+
   it('checks required answers and numeric constraints without rejecting false or zero', () => {
     const config = defaultSampleRegistryConfig()
     config.fields = [{ ...config.fields[0], id: 'custom-check', system: false, type: 'checkbox', required: true }, { ...config.fields[1], id: 'custom-count', system: false, required: true, constraints: { min: 0, max: 2, integer: true } }]

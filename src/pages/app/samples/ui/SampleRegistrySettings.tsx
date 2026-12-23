@@ -61,12 +61,23 @@ function SampleRegistrySettingsEditor({ organizationId, open, onOpenChange, init
               {([-1, 1] as const).map(direction => <Button key={direction} type="button" variant="ghost" size="icon" aria-label={`${direction === -1 ? 'Поднять' : 'Опустить'} этап ${step.label}`} disabled={index + direction < 0 || index + direction >= steps.length} onClick={() => { const next = [...steps]; [next[index], next[index + direction]] = [next[index + direction], next[index]]; update({ ...config, registrationSteps: next }) }}>{direction === -1 ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}</Button>)}
             </div>)}
             <div className="flex gap-2"><Input aria-label="Название новой группы" placeholder="Название новой группы" value={newGroup} onChange={event => setNewGroup(event.target.value)} /><Button type="button" variant="outline" disabled={!newGroup.trim()} onClick={() => { update({ ...config, registrationSteps: [...registrationSteps(config), { id: `sample-group-${crypto.randomUUID()}`, label: newGroup.trim() }] }); setNewGroup('') }}>Добавить группу</Button></div>
+            {registrationSteps(config).filter(step => !['sample-origin', 'sample-receipt', 'sample-documents'].includes(step.id)).map(step => <div key={`delete-${step.id}`} className="flex flex-wrap items-center gap-2"><Button type="button" variant="outline" size="sm" onClick={() => {
+              const groupId = step.id.slice('sample-'.length)
+              const occupants = config.fields.filter(field => field.section === groupId)
+              if (occupants.length) {
+                const transfer = registrationSteps(config).find(item => item.id !== step.id)
+                if (!transfer || !window.confirm(`В группе «${step.label}» есть поля. Перенести их в «${transfer.label}» и удалить группу?`)) return
+                update({ ...config, fields: config.fields.map(field => field.section === groupId ? { ...field, section: transfer.id.slice('sample-'.length) } : field), registrationSteps: registrationSteps(config).filter(item => item.id !== step.id) })
+                return
+              }
+              if (window.confirm(`Удалить пустую группу «${step.label}»?`)) update({ ...config, registrationSteps: registrationSteps(config).filter(item => item.id !== step.id) })
+            }}>Удалить группу {step.label}</Button></div>)}
           </div> : section === 'fields' ? <>
             <div className="mb-4 flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-base font-semibold">Карточка пробы</h3><p className="mt-1 text-sm text-muted-foreground">Настройте поля по группам. Эти же поля используются при регистрации.</p></div><Button type="button" size="sm" variant="outline" aria-expanded={fieldFormOpen} onClick={() => { setEditing(undefined); setFieldFormOpen(value => !value) }}><Plus className="mr-1.5 h-4 w-4" />Добавить поле</Button></div>
             {config.constructorEnabled && <ConstructorEntrySettings organizationId={organizationId} config={config} onChange={update} />}
             {fieldFormOpen && <div ref={fieldForm}><SampleFieldSourceForm config={config} key={editing?.id ?? 'new'} organizationId={organizationId} existing={editing} onCancel={() => { setEditing(undefined); setFieldFormOpen(false) }} onSave={field => { const current = config; update({ ...current, fields: editing ? current.fields.map(item => item.id === field.id ? field : item) : [...current.fields, field] }); setEditing(undefined); setFieldFormOpen(false) }} /></div>}
             <SampleSchemaSettings config={config} onChange={update} onEditSource={field => { setEditing(field); setFieldFormOpen(true) }} />
-          </> : <RegistryColumnSettings config={config} onChange={update} />}
+          </> : <RegistryColumnSettings organizationId={organizationId} config={config} onChange={update} />}
         </div>
       </div>
       <div className="flex justify-end gap-2 border-t p-4"><Button variant="outline" onClick={() => onOpenChange(false)}>Отмена</Button><Button disabled={saving.isLoading || fieldFormOpen} onClick={() => void persist()}>Сохранить</Button></div>

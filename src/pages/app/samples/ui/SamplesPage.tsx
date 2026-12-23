@@ -90,7 +90,7 @@ function SamplesDesk({ organizationId }: { organizationId: number }) {
   const config = useSampleSchema(organizationId)
   const canConfigure = useHasOrganizationGrant('constructor.schema', 'update', organizationId)
   const [saveConfig] = useSaveSampleRegistryConfigMutation()
-  const registryFields = useMemo(() => orderedRegistryFields(config.fields, config.columnOrder), [config])
+  const registryFields = useMemo(() => orderedRegistryFields(config.fields.filter(field => !field.archived), config.columnOrder), [config])
   const data = query.currentData
   const directoryRevision = useSampleDirectoryLabels(organizationId, registryFields)
   const samples = useMemo(() => (data?.samples ?? []).filter((item) => !item.deletedAt), [data, directoryRevision])

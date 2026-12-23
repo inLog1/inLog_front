@@ -15,6 +15,7 @@
 - Организации и проекты: [organizations-projects/model.md](organizations-projects/model.md), [organizations-projects/permissions.md](organizations-projects/permissions.md), [organizations-projects/api-contract.md](organizations-projects/api-contract.md)
 - Первый вход: [first-run/model.md](first-run/model.md), [first-run/mock-contracts.md](first-run/mock-contracts.md), [migration/10-corporate-login.md](migration/10-corporate-login.md)
 - Персонал и справочники: [personnel-directories/model.md](personnel-directories/model.md)
+- Реестр проб: [sample-registry/model.md](sample-registry/model.md)
 - Конструктор: [constructor-v2/README.md](constructor-v2/README.md), [constructor-v2/model.md](constructor-v2/model.md), [constructor-v2/api-contract.md](constructor-v2/api-contract.md)
 - Формы: [stage-3b/form-model.md](stage-3b/form-model.md), [stage-3b/api-contract.md](stage-3b/api-contract.md), [forms-ux-v2/00-SAFETY.md](forms-ux-v2/00-SAFETY.md)
 - Таблицы: [stage-3v/table-view-model.md](stage-3v/table-view-model.md), [stage-3v/api-contract.md](stage-3v/api-contract.md)

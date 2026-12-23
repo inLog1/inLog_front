@@ -20,7 +20,7 @@ import { DirectoriesWorkspace } from './DirectoriesWorkspace'
 import { DirectoryEditorPanel } from './DirectoryEditorPanel'
 import { CreateDirectoryDialog, StructureDialog } from './directory-dialogs'
 
-export function ReferenceSection({ organizationId }: { organizationId: number }) {
+export function ReferenceSection({ organizationId, canConfigureSamples = false }: { organizationId: number; canConfigureSamples?: boolean }) {
   const { t } = useTranslation()
   const [search, setSearch] = useSearchParams()
   const list = useGetDirectoriesQuery({ organizationId })
@@ -190,6 +190,7 @@ export function ReferenceSection({ organizationId }: { organizationId: number })
               directories={directories}
               permissions={permissions}
               bindAddAttribute={bindAddAttribute}
+              canConfigureSamples={canConfigureSamples}
             />
           )}
         </div>

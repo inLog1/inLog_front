@@ -21,7 +21,7 @@
 
 ## Хранилище
 
-- Документ mock: `schemaVersion` = `MOCK_SCHEMA_VERSION` в `src/app/mocks/db/constants.ts` (сейчас 26).
+- Документ mock: `schemaVersion` = `MOCK_SCHEMA_VERSION` в `src/app/mocks/db/constants.ts` (сейчас 27).
 - IndexedDB: `MOCK_DB_VERSION` = 1. Это не версия документа.
 - Демонстрационный namespace: `inlog:mock:corporate-v2`. Личная установка: `inlog:mock:personal-v1`. Сценарий: `inlog:mock:scenario`.
 - Миграции: `src/app/mocks/db/migrate.ts`. Неизвестную новую версию не сбрасывать. Logout не очищает базу.
@@ -37,4 +37,4 @@
 - `steelWorkspace` в `src/app/mocks/samples/registry-settings.ts`: организация — лаборатория и шаблон конструктора `STEEL_PIPE_TEMPLATE_ID`. От этого флага зависят `constructorEnabled` реестра проб и лабораторный режим заявок.
 - `RequestsPage` при `GET .../lab-requests/:organizationId/availability/` с `enabled: true` показывает лабораторные заявки, иначе обычные заявки заказчика.
 - Новая связь заявки с пробой: `src/app/mocks/requests/sample-links.ts`. Уже сохранённый id остаётся; новый id можно добавить только из своей организации при праве чтения реестра.
-- Настройки реестра проб: `SampleRegistrySettings` со страниц `/samples`. Настройки лабораторных заявок: `LabRequestSettings` на `/requests` в лабораторном режиме.
+- Настройки реестра проб: `SampleRegistrySettings` со страниц `/samples`. Та же структура открывается в «Справочники → Атрибуты → Реестр проб». Контракт: `docs/sample-registry/model.md`. Настройки лабораторных заявок: `LabRequestSettings` на `/requests` в лабораторном режиме.

@@ -1,4 +1,4 @@
-import { readRegistryConfig, saveRegistryConfig } from './registry-settings'
+import { applyRegistryStructure, readRegistryConfig, saveRegistryConfig } from './registry-settings'
 import { http, HttpResponse, type HttpHandler } from 'msw'
 import type {
   ChangeSampleInspectionInput,
@@ -169,6 +169,10 @@ export const sampleHandlers: HttpHandler[] = [
   http.put(`${MOCK_PREFIX}/sample-registry/:organizationId/`, async ({request, params}) => {
     const body = await readJson(request)
     return commit(state => saveRegistryConfig(state, bearer(request), Number(params.organizationId), body))
+  }),
+  http.post(`${MOCK_PREFIX}/sample-registry/:organizationId/structure/`, async ({ request, params }) => {
+    const body = await readJson(request)
+    return commit(state => applyRegistryStructure(state, bearer(request), Number(params.organizationId), body))
   }),
   http.patch(`${MOCK_PREFIX}/samples/:sampleId/schema/`, async ({ request, params }) => {
     const body = await readSchemaBody(request)

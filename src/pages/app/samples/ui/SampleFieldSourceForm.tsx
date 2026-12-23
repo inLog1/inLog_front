@@ -7,9 +7,10 @@ import { type SampleRegistryConfig, type SampleRegistryField, type SampleRegistr
 import { sampleSchemaGroups } from '../model/sample-schema'
 import { Input } from '../../../../shared/ui/input'
 import { Button } from '../../../../shared/ui/button'
+import { Checkbox } from '../../../../shared/ui/checkbox'
 import { SampleSelect } from './SampleSelect'
 
-export function SampleFieldSourceForm({ organizationId, config, existing, onSave, onCancel }: { organizationId: number; config: SampleRegistryConfig; existing?: SampleRegistryField; onSave: (field: SampleRegistryField) => void; onCancel?: () => void }) {
+export function SampleFieldSourceForm({ organizationId, config, existing, onSave, onCancel, allowVisibility = false }: { organizationId: number; config: SampleRegistryConfig; existing?: SampleRegistryField; onSave: (field: SampleRegistryField) => void; onCancel?: () => void; allowVisibility?: boolean }) {
   const query = useGetDirectoriesQuery({ organizationId }, { refetchOnMountOrArgChange: true })
   const [source, setSource] = useState<SampleRegistryFieldSource>(existing?.attributeId ? 'attribute' : existing?.source === 'constructor' ? 'card' : existing?.source ?? 'card')
   const [label, setLabel] = useState(existing?.label ?? '')
@@ -17,6 +18,8 @@ export function SampleFieldSourceForm({ organizationId, config, existing, onSave
   const [group, setGroup] = useState(existing?.section ?? 'receipt')
   const [attributeId, setAttributeId] = useState(existing?.attributeId ?? '')
   const [directoryId, setDirectoryId] = useState(existing?.directoryId ?? '')
+  const [visible, setVisible] = useState(existing?.visible ?? true)
+  const [required, setRequired] = useState(existing?.requiredOverride ?? Boolean(existing?.required))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const directories = (query.data?.directories ?? []).filter(directory => !directory.archived && directoryBelongsToSection(directory, 'samples'))
@@ -32,19 +35,19 @@ export function SampleFieldSourceForm({ organizationId, config, existing, onSave
       let title = label.trim()
       if (source === 'card') {
         if (!title) throw new Error('Введите название поля.')
-        binding = { type: sampleFieldType(type) }
+        binding = { type: existing?.type ?? sampleFieldType(type) }
       } else if (source === 'attribute') {
         if (!attribute) throw new Error('Выберите атрибут реестра проб.')
         title ||= attribute.field.label
-        binding = { attributeId, attributeDirectoryId: attribute.directory.id, type: sampleFieldType(attribute.field.type), required: attribute.field.required, constraints: attribute.field.constraints, sourceName: attribute.field.label, customLabel: title !== attribute.field.label, sourceState: 'active', sourceLabel: `${attribute.directory.title} → ${attribute.field.label}` }
+        binding = { attributeId, attributeDirectoryId: attribute.directory.id, type: existing?.type ?? sampleFieldType(attribute.field.type), required: attribute.field.required, constraints: attribute.field.constraints, sourceName: attribute.field.label, customLabel: title !== attribute.field.label, sourceState: 'active', sourceLabel: `${attribute.directory.title} → ${attribute.field.label}` }
       } else {
         if (!directory) throw new Error('Выберите справочник реестра проб.')
         title ||= directory.title
-        binding = { directoryId, type: 'select', sourceName: directory.title, customLabel: title !== directory.title, sourceState: 'active', constraints: undefined, sourceLabel: `Справочник: ${directory.title}` }
+        binding = { directoryId, type: existing?.type ?? 'select', sourceName: directory.title, customLabel: title !== directory.title, sourceState: 'active', constraints: undefined, sourceLabel: `Справочник: ${directory.title}` }
       }
       const current = config
       if (binding.attributeId && current.fields.some(field => field.id !== existing?.id && field.attributeId === binding.attributeId)) throw new Error('Этот атрибут уже добавлен в карточку пробы.')
-      onSave({ ...existing, id: existing?.id ?? `custom-${crypto.randomUUID()}`, label: title, section: group, type: 'text', source, visible: existing?.visible ?? true, filterable: existing?.filterable ?? true, sortable: existing?.sortable ?? true, attributeId: undefined, attributeDirectoryId: undefined, directoryId: undefined, required: false, ...binding })
+      onSave({ ...existing, id: existing?.id ?? `custom-${crypto.randomUUID()}`, label: title, section: group, type: existing?.type ?? 'text', source, visible: allowVisibility ? visible : existing?.visible ?? true, filterable: existing?.filterable ?? true, sortable: existing?.sortable ?? true, attributeId: undefined, attributeDirectoryId: undefined, directoryId: undefined, archived: existing?.archived ?? false, ...binding, required, requiredOverride: required })
       setLabel(''); setAttributeId(''); setDirectoryId('')
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Не удалось сохранить поле. Проверьте права, доступ к записи и повторите.')
@@ -58,8 +61,10 @@ export function SampleFieldSourceForm({ organizationId, config, existing, onSave
     <div className="grid gap-3 sm:grid-cols-2">
       <label className="space-y-1 text-sm">Источник<SampleSelect aria-label="Источник поля" value={source} options={[{ value: 'card', label: 'Новое поле' }, { value: 'attribute', label: 'Существующий атрибут' }, { value: 'directory', label: 'Справочник' }]} onChange={value => setSource(value as SampleRegistryFieldSource)} /></label>
       <label className="space-y-1 text-sm">Название<Input aria-label="Название поля" value={label} placeholder="Можно оставить название источника" onChange={event => setLabel(event.target.value)} /></label>
-      {source === 'card' ? <label className="space-y-1 text-sm">Тип атрибута<SampleSelect aria-label="Тип атрибута" value={type} options={[{ value: 'text', label: 'Текст' }, { value: 'textarea', label: 'Многострочный текст' }, { value: 'number', label: 'Число' }, { value: 'date', label: 'Дата' }, { value: 'checkbox', label: 'Да / нет' }, { value: 'file', label: 'Документ' }, { value: 'phone', label: 'Телефон' }, { value: 'email', label: 'Электронная почта' }]} onChange={value => setType(value as CatalogAttributeType)} /></label> : source === 'attribute' ? <label className="space-y-1 text-sm">Атрибут<SampleSelect aria-label="Атрибут реестра проб" value={attributeId} emptyLabel="Выберите атрибут" options={attributes.map(item => ({ value: item.field.id, label: `${item.directory.title} → ${item.field.label}` }))} onChange={setAttributeId} /></label> : <label className="space-y-1 text-sm">Справочник<SampleSelect aria-label="Справочник реестра проб" value={directoryId} emptyLabel="Выберите справочник" options={directories.map(item => ({ value: item.id, label: item.title }))} onChange={setDirectoryId} /></label>}
-      <label className="space-y-1 text-sm">Группа карточки<SampleSelect aria-label="Группа поля" value={group} options={sampleSchemaGroups(config).map(item => ({ value: item.id, label: item.label }))} onChange={value => setGroup(value as typeof group)} /></label>
+      {source === 'card' ? <label className="space-y-1 text-sm">Тип атрибута<SampleSelect aria-label="Тип атрибута" value={type} disabled={Boolean(existing)} options={[{ value: 'text', label: 'Текст' }, { value: 'textarea', label: 'Многострочный текст' }, { value: 'number', label: 'Число' }, { value: 'date', label: 'Дата' }, { value: 'checkbox', label: 'Да / нет' }, { value: 'file', label: 'Документ' }, { value: 'phone', label: 'Телефон' }, { value: 'email', label: 'Электронная почта' }]} onChange={value => setType(value as CatalogAttributeType)} /></label> : source === 'attribute' ? <label className="space-y-1 text-sm">Атрибут<SampleSelect aria-label="Атрибут реестра проб" value={attributeId} emptyLabel="Выберите атрибут" options={attributes.map(item => ({ value: item.field.id, label: `${item.directory.title} → ${item.field.label}` }))} onChange={setAttributeId} /></label> : <label className="space-y-1 text-sm">Справочник<SampleSelect aria-label="Справочник реестра проб" value={directoryId} emptyLabel="Выберите справочник" options={directories.map(item => ({ value: item.id, label: item.title }))} onChange={setDirectoryId} /></label>}
+      <label className="space-y-1 text-sm">Группа карточки<SampleSelect aria-label="Группа поля" value={group} options={sampleSchemaGroups(config, true).map(item => ({ value: item.id, label: item.label }))} onChange={value => setGroup(value as typeof group)} /></label>
+      <label className="flex h-9 items-center gap-2 text-sm"><Checkbox aria-label="Обязательное поле" checked={required} onCheckedChange={checked => setRequired(checked === true)} />Обязательное</label>
+      {allowVisibility ? <label className="flex h-9 items-center gap-2 text-sm"><Checkbox aria-label="Показывать колонку" checked={visible} onCheckedChange={checked => setVisible(checked === true)} />Показывать в таблице</label> : null}
     </div>
     {query.isLoading ? <p className="text-xs">Загрузка атрибутов и справочников…</p> : null}
     {query.isError ? <p role="alert" className="text-sm text-destructive">Не удалось загрузить справочники. <Button type="button" variant="link" onClick={() => void query.refetch()}>Повторить</Button></p> : null}
