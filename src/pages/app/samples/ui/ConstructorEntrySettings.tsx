@@ -5,6 +5,7 @@ import type { AdminPanelGroup, AdminPanelNode, AdminPanelNodeTab } from '../../.
 import { selectSession } from '../../../../entities/session'
 import { useConstructorTreeState } from '../../../../features/constructor/constructor-tree/model/use-constructor-tree-state'
 import { ReportTree } from '../../../../features/report/report-tree'
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '../../../../shared/ui/accordion'
 import { Button } from '../../../../shared/ui/button'
 import { constructorEntryConfig } from '../model/constructor-entry'
 import type { SampleRegistryConfig } from '../model/registry-config'
@@ -33,9 +34,14 @@ export function ConstructorEntrySettings({ organizationId, config, onChange }: {
     const next = constructorEntryConfig(config, nodes, fields, selected.columns.map(field => field.id))
     onChange({ ...next, constructorRegistration: { ...next.constructorRegistration!, selection: { nodeIds: selected.nodes.map(node => node.id), tabIds: selected.tabs.flatMap(tab => tab.id != null ? [tab.id] : []), fieldIds: selected.columns.map(field => field.id) } } })
   }
-  return <details className="mb-5 rounded-lg border border-border p-3"><summary className="cursor-pointer text-sm font-semibold">Структура данных регистрации</summary>
-    <p className="my-3 text-sm text-muted-foreground">Выберите сущности, вкладки и поля в дереве. Доступность выбора и связи — как в отчёте. При регистрации выбранные поля заполняются новыми данными.</p>
-    {error && <p role="alert" className="mb-3 text-sm text-destructive">{error}</p>}
-    {nodesQuery.isError || fieldsQuery.isError ? <div role="alert">Не удалось загрузить структуру БД.<Button type="button" variant="link" onClick={() => { void nodesQuery.refetch(); void fieldsQuery.refetch() }}>Повторить</Button></div> : nodesQuery.isLoading || fieldsQuery.isLoading ? <p role="status">Загрузка структуры…</p> : <div className="h-[min(65vh,40rem)] min-h-72 overflow-hidden rounded-md border border-border p-2"><ReportTree nodes={nodes} expandedIds={tree.expandedIds} onExpandedChange={tree.setExpandedIds} selection={selection} createReport={apply} actionLabel="Применить структуру" /></div>}
-  </details>
+  return <Accordion type="single" collapsible className="mb-5 rounded-lg border border-border px-1">
+    <AccordionItem value="constructor-entry" className="border-0">
+      <AccordionTrigger className="text-sm font-semibold">Структура данных регистрации</AccordionTrigger>
+      <AccordionContent>
+        <p className="mb-3 text-sm text-muted-foreground">Выберите сущности, вкладки и поля в дереве. Доступность выбора и связи — как в отчёте. При регистрации выбранные поля заполняются новыми данными.</p>
+        {error && <p role="alert" className="mb-3 text-sm text-destructive">{error}</p>}
+        {nodesQuery.isError || fieldsQuery.isError ? <div role="alert">Не удалось загрузить структуру БД.<Button type="button" variant="link" onClick={() => { void nodesQuery.refetch(); void fieldsQuery.refetch() }}>Повторить</Button></div> : nodesQuery.isLoading || fieldsQuery.isLoading ? <p role="status">Загрузка структуры…</p> : <div className="h-[min(65vh,40rem)] min-h-72 overflow-hidden rounded-md border border-border p-2"><ReportTree nodes={nodes} expandedIds={tree.expandedIds} onExpandedChange={tree.setExpandedIds} selection={selection} createReport={apply} actionLabel="Применить структуру" /></div>}
+      </AccordionContent>
+    </AccordionItem>
+  </Accordion>
 }
