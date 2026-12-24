@@ -3322,6 +3322,17 @@
         "registration": {
             "title": "Register samples",
             "lead": "Choose how to register, depending on how many samples you have.",
+            "dialog-title": "Manual sample registration",
+            "dialog-lead": "Fill in the details by section. The ID is assigned automatically.",
+            "card-placeholder": "New sample",
+            "card-place-placeholder": "Collection place and object will appear here",
+            "photo": "Sample photo",
+            "photo-empty": "No photo added",
+            "photo-add": "Add photo",
+            "photo-replace": "Replace photo",
+            "photo-remove": "Remove photo",
+            "configure": "Configure form and stages",
+            "constructor-pick": "Choose related data from the database constructor",
             "manual": {
                 "title": "Enter manually",
                 "lead": "For one or several samples, including planned collection"

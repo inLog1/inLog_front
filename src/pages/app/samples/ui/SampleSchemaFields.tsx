@@ -17,15 +17,23 @@ import { sampleSchemaGroups, schemaFieldReadonly, schemaFieldRequired, type Samp
 import { SampleDateField } from './SampleDateField'
 import { SampleSelect } from './SampleSelect'
 
-export function SampleSchemaFields({ config, values, organizationId, editable, registration = false, compact = registration, omitPhoto = false, inherited = false, errors = {}, documents, sampleId, onChange }: { config: SampleRegistryConfig; values: SampleSchemaValues; organizationId: number; editable: boolean; registration?: boolean; compact?: boolean; omitPhoto?: boolean; inherited?: boolean; errors?: Record<string, string>; documents?: SampleFieldDocumentsController; sampleId?: string; onChange: (id: string, value: string) => void }) {
+export function SampleSchemaFields({ config, values, organizationId, editable, registration = false, compact = registration, omitPhoto = false, inherited = false, errors = {}, documents, sampleId, activeGroupId, hideGroupTitles = false, onChange }: { config: SampleRegistryConfig; values: SampleSchemaValues; organizationId: number; editable: boolean; registration?: boolean; compact?: boolean; omitPhoto?: boolean; inherited?: boolean; errors?: Record<string, string>; documents?: SampleFieldDocumentsController; sampleId?: string; activeGroupId?: string; hideGroupTitles?: boolean; onChange: (id: string, value: string) => void }) {
   const entry = registration && !!config.constructorRegistration
   const nodes = useGetAdminPanelNodesQuery({ organizationId }, { skip: !entry })
   const render = (field: SampleRegistryField) => <SchemaField key={field.id} field={field} values={values} organizationId={organizationId} editable={editable} registration={registration} compact={compact} newConstructorEntry={entry} inherited={inherited} error={errors[field.id]} documents={documents} sampleId={sampleId} onChange={value => onChange(field.id, value)} />
-  return <div className="space-y-4">{sampleSchemaGroups(config).map((group, index) => <Card key={group.id} className={compact ? 'min-w-0 overflow-hidden p-3 shadow-sm sm:p-4' : 'min-w-0 overflow-hidden p-4 shadow-sm sm:p-5'} id={group.stepId}>
-    <h2 className={compact ? 'mb-2 text-base font-semibold' : 'mb-4 text-base font-semibold'}>{registration ? `${index + 1}. ` : ''}{group.label}</h2>
-    {entry && group.id === 'origin' ? <ConstructorOriginFields fields={group.fields} nodes={nodes.data ?? []} values={values} errors={errors} editable={editable} render={render} onChange={onChange} /> : compact ? <CompactSchemaGroup fields={group.fields.filter(field => !omitPhoto || field.id !== 'photo')} values={values} errors={errors} render={render} /> : <div className="grid items-start gap-4 sm:grid-cols-2">{group.fields.filter(field => !omitPhoto || field.id !== 'photo').map(render)}</div>}
-    {!group.fields.length ? <p className="text-sm text-muted-foreground">В этой группе пока нет полей.</p> : null}
-  </Card>)}</div>
+  const groups = sampleSchemaGroups(config)
+  return <div className="space-y-4">{groups.map((group, index) => {
+    if (activeGroupId && group.id !== activeGroupId) return null
+    const fields = group.fields.filter(field => !omitPhoto || field.id !== 'photo')
+    const body = entry && group.id === 'origin' ? <ConstructorOriginFields fields={group.fields} nodes={nodes.data ?? []} values={values} errors={errors} editable={editable} render={render} onChange={onChange} /> : compact ? <CompactSchemaGroup fields={fields} values={values} errors={errors} render={render} /> : <div className="grid items-start gap-4 sm:grid-cols-2">{fields.map(render)}</div>
+    const empty = !group.fields.length ? <p className="text-sm text-muted-foreground">В этой группе пока нет полей.</p> : null
+    if (hideGroupTitles) return <div key={group.id} className="min-w-0" id={group.stepId}>{body}{empty}</div>
+    return <Card key={group.id} className={compact ? 'min-w-0 overflow-hidden p-3 shadow-sm sm:p-4' : 'min-w-0 overflow-hidden p-4 shadow-sm sm:p-5'} id={group.stepId}>
+      <h2 className={compact ? 'mb-2 text-base font-semibold' : 'mb-4 text-base font-semibold'}>{registration ? `${index + 1}. ` : ''}{group.label}</h2>
+      {body}
+      {empty}
+    </Card>
+  })}</div>
 }
 
 function ConstructorOriginFields({ fields, nodes, values, errors, editable, render, onChange }: {
@@ -95,7 +103,7 @@ function SchemaField({ field, values, organizationId, editable, registration, co
     ...(value && !directory.data?.records.some(row => `@directory:${row.id}` === value) ? [{ value, label: 'Ранее выбранное значение недоступно' }] : []),
     ...(directory.data?.records ?? []).filter(row => !newConstructorEntry || !field.sourceLabel?.endsWith('→ Вид пробы') || row.label === 'Первичная').filter(row => !newConstructorEntry || !field.sourceLabel?.endsWith('→ Тип пробы') || ['Патрубок', 'Фрагмент / темплет', 'Планки'].includes(row.label)).filter(row => !row.archived || `@directory:${row.id}` === value).map(row => ({ value: `@directory:${row.id}`, label: `${row.label}${row.archived ? ' (архив)' : ''}`, disabled: row.archived })),
   ]
-  return <div className={compact ? 'min-w-0 space-y-1' : 'min-w-0 space-y-1.5'} data-schema-field={field.id}>
+  return <div className={compact ? 'min-w-0 space-y-1' : 'min-w-0 space-y-1.5'} data-schema-field={field.id} data-field={field.id}>
     <Label htmlFor={id} className={compact ? 'text-xs font-medium leading-snug' : undefined}>{newConstructorEntry ? sampleCatalogLabel(field).replace(/^[^·]+ · /, '') : sampleCatalogLabel(field)}{required ? <span className="ml-1 text-destructive" aria-hidden="true">*</span> : null}</Label>
     {field.id === 'photo' ? <div className="flex flex-wrap items-center gap-3">
       {value ? <img src={value} alt="Фото пробы" className="h-20 w-20 rounded-lg border border-border object-cover" /> : <span className="flex h-20 w-20 items-center justify-center rounded-lg border border-border bg-muted/30 text-xs text-muted-foreground">Нет фото</span>}

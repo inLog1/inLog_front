@@ -16,6 +16,13 @@ import {
 } from '../../../../shared/ui/alert-dialog'
 import { Button } from '../../../../shared/ui/button'
 import { Card } from '../../../../shared/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '../../../../shared/ui/dialog'
 import { PageHeader, WorkPage } from '../../../../shared/ui/page'
 import { useLeaveGuard } from '../../forms/model/use-leave-guard'
 import { SamplesBoundary } from './SamplesBoundary'
@@ -37,22 +44,22 @@ function RegisterGate() {
   const readyOrg = section.kind === 'ready' ? section.organizationId : null
   const [lockedOrg, setLockedOrg] = useState<number | null>(null)
   const [dirty, setDirty] = useState(false)
-  const [step, setStep] = useState<'choose' | 'manual'>('choose')
+  const [manualOpen, setManualOpen] = useState(false)
   const [localLeave, setLocalLeave] = useState<'choose' | 'list' | null>(null)
   const ignoreDirty = useRef(false)
   if (readyOrg != null && lockedOrg == null) setLockedOrg(readyOrg)
   const urlOrg = Number(search.get('org'))
   const switched = lockedOrg != null && Number.isInteger(urlOrg) && urlOrg > 0 && urlOrg !== lockedOrg
   if (switched && !dirty) setLockedOrg(urlOrg)
-  const leave = useLeaveGuard(dirty && step === 'manual')
+  const leave = useLeaveGuard(dirty && manualOpen)
   const reportDirty = useCallback((value: boolean) => {
     if (ignoreDirty.current) return
     setDirty(value)
   }, [])
-  useUnsavedSource('sample-registration', dirty && step === 'manual')
+  useUnsavedSource('sample-registration', dirty && manualOpen)
   useEffect(() => {
     ignoreDirty.current = false
-  }, [lockedOrg, step])
+  }, [lockedOrg, manualOpen])
 
   if (lockedOrg == null || (!switched && section.kind !== 'ready')) {
     return (
@@ -89,17 +96,21 @@ function RegisterGate() {
     leave.dismiss()
     setLocalLeave(null)
     if (url) navigate(url)
-    else if (local === 'choose') setStep('choose')
+    else if (local === 'choose') setManualOpen(false)
     else if (local === 'list') navigate(listHref)
   }
 
   function ask(action: 'choose' | 'list') {
-    if (!dirty || step !== 'manual') {
-      if (action === 'choose') setStep('choose')
+    if (!dirty || !manualOpen) {
+      if (action === 'choose') setManualOpen(false)
       else navigate(listHref)
       return
     }
     setLocalLeave(action)
+  }
+
+  function closeManual() {
+    ask('choose')
   }
 
   return (
@@ -107,23 +118,33 @@ function RegisterGate() {
       <PageHeader
         breadcrumbs={[{ label: t('samples.page-title'), to: listHref }, { label: t('samples.registration.title') }]}
         title={t('samples.registration.title')}
-        description={step === 'choose' ? t('samples.registration.lead') : undefined}
+        description={t('samples.registration.lead')}
       />
-      {step === 'choose' ? <MethodChoice onManual={() => setStep('manual')} /> : (
-        <RegistrationForm
-          key={lockedOrg}
-          organizationId={lockedOrg}
-          suspended={switched && dirty}
-          onDirty={reportDirty}
-          onBack={() => ask('choose')}
-          onCancel={() => ask('list')}
-          onFinish={() => {
-            ignoreDirty.current = true
-            setDirty(false)
-            navigate(listHref, { replace: true })
-          }}
-        />
-      )}
+      <MethodChoice onManual={() => setManualOpen(true)} />
+      <Dialog open={manualOpen} onOpenChange={(next) => { if (!next) closeManual(); else setManualOpen(true) }}>
+        <DialogContent className="flex h-[min(90vh,920px)] w-[min(1040px,calc(100%-1.5rem))] max-w-[1040px] flex-col gap-0 overflow-hidden p-0">
+          <DialogHeader className="shrink-0 space-y-1 border-b border-border px-6 py-4 pr-12 text-left">
+            <DialogTitle>{t('samples.registration.dialog-title')}</DialogTitle>
+            <DialogDescription className="sr-only">{t('samples.registration.dialog-lead')}</DialogDescription>
+          </DialogHeader>
+          {manualOpen ? (
+            <RegistrationForm
+              key={lockedOrg}
+              organizationId={lockedOrg}
+              suspended={switched && dirty}
+              onDirty={reportDirty}
+              onBack={() => ask('choose')}
+              onCancel={() => ask('list')}
+              onFinish={() => {
+                ignoreDirty.current = true
+                setDirty(false)
+                setManualOpen(false)
+                navigate(listHref, { replace: true })
+              }}
+            />
+          ) : null}
+        </DialogContent>
+      </Dialog>
       <AlertDialog open={leave.nextUrl != null || localLeave != null}>
         <AlertDialogContent>
           <AlertDialogHeader>
