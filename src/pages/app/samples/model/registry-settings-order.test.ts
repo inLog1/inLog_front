@@ -24,4 +24,12 @@ describe('sample registry settings order', () => {
     expect(next.fields.some(field => field.id === 'custom-batch')).toBe(false)
     expect(next.columnOrder).toEqual(['code', 'photo'])
   })
+
+  it('removes a system field from the card list and column order', () => {
+    const config = defaultSampleRegistryConfig()
+    config.columnOrder = ['code', 'material', 'photo']
+    const next = removeRegistryField(config, 'material')
+    expect(next.fields.some(field => field.id === 'material')).toBe(false)
+    expect(next.columnOrder).toEqual(['code', 'photo'])
+  })
 })

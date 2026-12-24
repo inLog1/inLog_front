@@ -60,7 +60,7 @@ export function registrationSteps(config: SampleRegistryConfig): RegistrationSte
     const fallback = DEFAULT_REGISTRATION_STEPS.find(step => step.id === item.id)
     if (/^sample-[a-z0-9_-]+$/.test(item.id) && !result.some(step => step.id === item.id)) result.push({ id: item.id, label: item.label.trim() ? item.label : fallback?.label ?? 'Новая группа' })
   }
-  return [...result, ...DEFAULT_REGISTRATION_STEPS.filter(step => !result.some(item => item.id === step.id)).map(step => ({ ...step }))]
+  return result.length ? result : DEFAULT_REGISTRATION_STEPS.map(step => ({ ...step }))
 }
 
 export const SAMPLE_REGISTRY_SECTIONS: { id: SampleRegistrySection; label: string }[] = [

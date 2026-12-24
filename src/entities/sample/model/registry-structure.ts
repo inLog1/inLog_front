@@ -157,10 +157,7 @@ export function validateSampleRegistryWrite(
   for (const step of currentSteps) {
     const groupId = sampleGroupId(step.id)
     if (nextGroupIds.has(groupId)) continue
-    if (isDefaultSampleGroup(groupId)) return 'system-protected'
-    if (next.fields.some((field) => field.section === groupId) || current.fields.some((field) => field.section === groupId && next.fields.some((item) => item.id === field.id))) {
-      return 'group-not-empty'
-    }
+    if (next.fields.some((field) => field.section === groupId)) return 'group-not-empty'
   }
   const restoredGroups = new Set(groupsOf(next).map((step) => sampleGroupId(step.id)))
   if (next.fields.some((field) => !restoredGroups.has(field.section))) return 'unknown-group'
@@ -170,8 +167,8 @@ export function validateSampleRegistryWrite(
   for (const field of current.fields) {
     const updated = nextById.get(field.id)
     if (!updated) {
-      if (field.system) return 'system-protected'
       if (sampleFieldHasStoredData(field.id, usage.samples, usage.attachments)) return 'in-use'
+      if (field.system && usage.samples.length > 0) return 'in-use'
       continue
     }
     if (updated.type !== field.type) return 'type-locked'

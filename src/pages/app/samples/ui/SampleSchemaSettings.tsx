@@ -72,7 +72,7 @@ export function SampleSchemaSettings({ config, onChange, onEditSource }: { confi
                       <Checkbox aria-label={`Обязательное поле ${field.label}`} disabled={AUTO_FIELDS.includes(field.id)} checked={!AUTO_FIELDS.includes(field.id) && (field.requiredOverride ?? Boolean(field.required))} onCheckedChange={checked => update(field.id, { requiredOverride: checked === true })} />
                     </TableCell>
                     <TableCell className={settingsDeleteCellClass}>
-                      <RegistrySettingsDeleteButton label={`поле ${field.label}`} disabled={Boolean(field.system)} disabledReason={`Системное поле ${field.label} нельзя удалить`} onClick={() => setPendingDelete(field)} />
+                      <RegistrySettingsDeleteButton label={`поле ${field.label}`} onClick={() => setPendingDelete(field)} />
                     </TableCell>
                   </SortableSettingsRow>)}
                 </SortableContext>

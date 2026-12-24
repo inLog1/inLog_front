@@ -13,7 +13,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '../../../../shared/ui/alert-dialog'
-import { isDefaultSampleGroup, sampleGroupId } from '../../../../entities/sample/model/section-schema'
+import { sampleGroupId } from '../../../../entities/sample/model/section-schema'
 import { registrationSteps, type RegistrationStep, type SampleRegistryConfig } from '../model/registry-config'
 import { reorderRegistrationSteps } from '../model/registry-settings-order'
 import { SampleSelect } from './SampleSelect'
@@ -60,25 +60,20 @@ export function RegistrationStepsSettings({ config, onChange }: { config: Sample
         <TableBody>
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={dragEnd}>
             <SortableContext items={steps.map(step => step.id)} strategy={verticalListSortingStrategy}>
-              {steps.map((step, index) => {
-                const system = isDefaultSampleGroup(step.id)
-                return <SortableSettingsRow key={step.id} id={step.id} dragLabel={`Перетащить этап ${step.label}`}>
+              {steps.map((step, index) => <SortableSettingsRow key={step.id} id={step.id} dragLabel={`Перетащить этап ${step.label}`}>
                   <TableCell>
                     <Input aria-label={`Название этапа ${index + 1}`} value={step.label} onChange={event => onChange({ ...config, registrationSteps: steps.map(item => item.id === step.id ? { ...item, label: event.target.value } : item) })} />
                   </TableCell>
                   <TableCell className={settingsDeleteCellClass}>
                     <RegistrySettingsDeleteButton
                       label={`группу ${step.label}`}
-                      disabled={system}
-                      disabledReason={`Штатную группу ${step.label} нельзя удалить`}
                       onClick={() => {
                         setPendingDelete(step)
                         setTransferTo(steps.find(item => item.id !== step.id)?.id.slice('sample-'.length) ?? '')
                       }}
                     />
                   </TableCell>
-                </SortableSettingsRow>
-              })}
+                </SortableSettingsRow>)}
             </SortableContext>
           </DndContext>
         </TableBody>

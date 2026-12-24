@@ -69,7 +69,7 @@ export function RegistryColumnSettings({ organizationId, config, onChange }: { o
                 <TableCell><Checkbox aria-label={`Фильтр по полю ${field.label}`} checked={field.filterable} onCheckedChange={checked => update(field.id, { filterable: checked === true })} /></TableCell>
                 <TableCell><Checkbox aria-label={`Сортировка по полю ${field.label}`} checked={field.sortable} onCheckedChange={checked => update(field.id, { sortable: checked === true })} /></TableCell>
                 <TableCell className={settingsDeleteCellClass}>
-                  <RegistrySettingsDeleteButton label={`поле ${field.label}`} disabled={Boolean(field.system)} disabledReason={`Системное поле ${field.label} нельзя удалить`} onClick={() => setPendingDelete(field)} />
+                  <RegistrySettingsDeleteButton label={`поле ${field.label}`} onClick={() => setPendingDelete(field)} />
                 </TableCell>
               </SortableSettingsRow>)}
             </SortableContext>

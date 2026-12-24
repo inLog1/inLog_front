@@ -50,4 +50,24 @@ describe('sample registry structure operations', () => {
     expect(validateSampleRegistryWrite(current, removed, { samples: [{ customValues: { 'custom-batch': 'A-1' } }] })).toBe('in-use')
     expect(validateSampleRegistryWrite(current, removed, { samples: [{ customValues: {} }] })).toBeNull()
   })
+
+  it('allows deleting an unused system field on write and keeps it protected in catalog operations', () => {
+    const current = defaultSampleRegistryConfig()
+    const removed = { ...current, fields: current.fields.filter((field) => field.id !== 'material') }
+    expect(validateSampleRegistryWrite(current, removed, { samples: [] })).toBeNull()
+    expect(validateSampleRegistryWrite(current, removed, { samples: [{ customValues: {} }] })).toBe('in-use')
+    expect(applySampleStructureOperation(current, { type: 'delete-field', fieldId: 'code' })).toEqual({ error: 'system-protected' })
+  })
+
+  it('allows deleting a default group on write after its fields move, and keeps catalog delete protected', () => {
+    const current = defaultSampleRegistryConfig()
+    const moved = {
+      ...current,
+      fields: current.fields.map((field) => field.section === 'documents' ? { ...field, section: 'receipt' } : field),
+      registrationSteps: current.registrationSteps?.filter((step) => step.id !== 'sample-documents'),
+    }
+    expect(validateSampleRegistryWrite(current, moved, { samples: [] })).toBeNull()
+    expect(validateSampleRegistryWrite(current, { ...current, registrationSteps: current.registrationSteps?.filter((step) => step.id !== 'sample-documents') }, { samples: [] })).toBe('group-not-empty')
+    expect(applySampleStructureOperation(current, { type: 'delete-group', groupId: 'documents' })).toEqual({ error: 'system-protected' })
+  })
 })
