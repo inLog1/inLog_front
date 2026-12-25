@@ -4,19 +4,9 @@ import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { Button } from '../../../../shared/ui/button'
 import { Input } from '../../../../shared/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../../../shared/ui/table'
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '../../../../shared/ui/alert-dialog'
-import { sampleGroupId } from '../../../../entities/sample/model/section-schema'
 import { registrationSteps, type RegistrationStep, type SampleRegistryConfig } from '../model/registry-config'
-import { reorderRegistrationSteps } from '../model/registry-settings-order'
-import { SampleSelect } from './SampleSelect'
+import { addRegistryGroup, removeRegistryGroup, renameRegistryGroup, reorderRegistryGroups } from '../model/registry-settings-order'
+import { RegistryGroupDeleteDialog } from './RegistryGroupDeleteDialog'
 import { RegistrySettingsDeleteButton, SortableSettingsRow } from './RegistrySettingsTable'
 import { settingsDeleteCellClass, settingsDeleteHeadClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
 
@@ -26,24 +16,15 @@ export function RegistrationStepsSettings({ config, onChange }: { config: Sample
   const [pendingDelete, setPendingDelete] = useState<RegistrationStep | null>(null)
   const [transferTo, setTransferTo] = useState('')
   const sensors = useRegistrySettingsSensors()
-  const occupants = pendingDelete ? config.fields.filter(field => field.section === sampleGroupId(pendingDelete.id)) : []
   function dragEnd({ active, over }: DragEndEvent) {
     if (!over || active.id === over.id) return
-    onChange({ ...config, registrationSteps: reorderRegistrationSteps(steps, String(active.id), String(over.id)) })
+    onChange(reorderRegistryGroups(config, String(active.id), String(over.id)))
   }
   function confirmDelete() {
     if (!pendingDelete) return
-    const groupId = sampleGroupId(pendingDelete.id)
-    if (occupants.length) {
-      if (!transferTo || transferTo === groupId) return
-      onChange({
-        ...config,
-        fields: config.fields.map(field => field.section === groupId ? { ...field, section: transferTo } : field),
-        registrationSteps: steps.filter(item => item.id !== pendingDelete.id),
-      })
-    } else {
-      onChange({ ...config, registrationSteps: steps.filter(item => item.id !== pendingDelete.id) })
-    }
+    const next = removeRegistryGroup(config, pendingDelete.id, transferTo)
+    if (!next) return
+    onChange(next)
     setPendingDelete(null)
   }
   return <div className="space-y-4">
@@ -62,11 +43,13 @@ export function RegistrationStepsSettings({ config, onChange }: { config: Sample
             <SortableContext items={steps.map(step => step.id)} strategy={verticalListSortingStrategy}>
               {steps.map((step, index) => <SortableSettingsRow key={step.id} id={step.id} dragLabel={`Перетащить этап ${step.label}`}>
                   <TableCell>
-                    <Input aria-label={`Название этапа ${index + 1}`} value={step.label} onChange={event => onChange({ ...config, registrationSteps: steps.map(item => item.id === step.id ? { ...item, label: event.target.value } : item) })} />
+                    <Input aria-label={`Название этапа ${index + 1}`} value={step.label} onChange={event => onChange(renameRegistryGroup(config, step.id, event.target.value))} />
                   </TableCell>
                   <TableCell className={settingsDeleteCellClass}>
                     <RegistrySettingsDeleteButton
                       label={`группу ${step.label}`}
+                      disabled={steps.length < 2}
+                      disabledReason="Нельзя удалить последнюю группу"
                       onClick={() => {
                         setPendingDelete(step)
                         setTransferTo(steps.find(item => item.id !== step.id)?.id.slice('sample-'.length) ?? '')
@@ -79,19 +62,14 @@ export function RegistrationStepsSettings({ config, onChange }: { config: Sample
         </TableBody>
       </Table>
     </div>
-    <div className="flex gap-2"><Input aria-label="Название новой группы" placeholder="Название новой группы" value={newGroup} onChange={event => setNewGroup(event.target.value)} /><Button type="button" variant="outline" disabled={!newGroup.trim()} onClick={() => { onChange({ ...config, registrationSteps: [...steps, { id: `sample-group-${crypto.randomUUID()}`, label: newGroup.trim() }] }); setNewGroup('') }}>Добавить группу</Button></div>
-    <AlertDialog open={pendingDelete != null} onOpenChange={open => { if (!open) setPendingDelete(null) }}>
-      <AlertDialogContent className="z-[70]">
-        <AlertDialogHeader>
-          <AlertDialogTitle>Удалить группу</AlertDialogTitle>
-          <AlertDialogDescription>{occupants.length ? `В группе «${pendingDelete?.label}» есть поля. Перенесите их в другую группу и удалите этап.` : `Удалить пустую группу «${pendingDelete?.label}»?`}</AlertDialogDescription>
-        </AlertDialogHeader>
-        {occupants.length ? <label className="grid gap-1 text-sm">Перенести поля в<SampleSelect aria-label="Группа для переноса полей" value={transferTo} options={steps.filter(item => item.id !== pendingDelete?.id).map(item => ({ value: sampleGroupId(item.id), label: item.label }))} onChange={setTransferTo} /></label> : null}
-        <AlertDialogFooter>
-          <AlertDialogCancel>Отмена</AlertDialogCancel>
-          <Button type="button" variant="destructive" disabled={occupants.length > 0 && !transferTo} onClick={confirmDelete}>Удалить</Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <div className="flex gap-2"><Input aria-label="Название новой группы" placeholder="Название новой группы" value={newGroup} onChange={event => setNewGroup(event.target.value)} /><Button type="button" variant="outline" disabled={!newGroup.trim()} onClick={() => { onChange(addRegistryGroup(config, newGroup)); setNewGroup('') }}>Добавить группу</Button></div>
+    <RegistryGroupDeleteDialog
+      config={config}
+      pendingDelete={pendingDelete}
+      transferTo={transferTo}
+      onTransferToChange={setTransferTo}
+      onOpenChange={open => { if (!open) setPendingDelete(null) }}
+      onConfirm={confirmDelete}
+    />
   </div>
 }

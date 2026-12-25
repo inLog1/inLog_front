@@ -4,6 +4,20 @@ import { GripVertical, Trash2 } from 'lucide-react'
 import { Button } from '../../../../shared/ui/button'
 import { TableCell, TableRow } from '../../../../shared/ui/table'
 
+export function SortableSettingsGroup({ id, dragLabel, disabled, children }: { id: string; dragLabel: string; disabled?: boolean; children: (drag: { attributes: ReturnType<typeof useSortable>['attributes']; listeners: ReturnType<typeof useSortable>['listeners'] }) => ReactNode }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, disabled })
+  return (
+    <section
+      ref={setNodeRef}
+      aria-label={dragLabel}
+      style={{ transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined, transition, position: 'relative', zIndex: isDragging ? 1 : undefined }}
+      className={isDragging ? 'rounded-lg bg-card shadow-lg' : undefined}
+    >
+      {children({ attributes, listeners })}
+    </section>
+  )
+}
+
 export function SortableSettingsRow({ id, dragLabel, disabled, children }: { id: string; dragLabel: string; disabled?: boolean; children: ReactNode }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, disabled })
   return (

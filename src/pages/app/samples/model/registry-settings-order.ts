@@ -1,4 +1,5 @@
-import type { RegistrationStep, SampleRegistryConfig, SampleRegistryField } from './registry-config'
+import { registrationSteps, type RegistrationStep, type SampleRegistryConfig, type SampleRegistryField } from './registry-config'
+import { sampleGroupId } from '../../../../entities/sample/model/section-schema'
 
 function moveItem<T>(items: T[], from: number, to: number): T[] {
   if (from < 0 || to < 0 || from >= items.length || to >= items.length || from === to) return items
@@ -29,4 +30,37 @@ export function removeRegistryField(config: SampleRegistryConfig, fieldId: strin
     fields: config.fields.filter(field => field.id !== fieldId),
     columnOrder: config.columnOrder?.filter(id => id !== fieldId),
   }
+}
+
+export function addRegistryGroup(config: SampleRegistryConfig, label: string): SampleRegistryConfig {
+  const trimmed = label.trim()
+  if (!trimmed) return config
+  const steps = registrationSteps(config)
+  return { ...config, registrationSteps: [...steps, { id: `sample-group-${crypto.randomUUID()}`, label: trimmed }] }
+}
+
+export function renameRegistryGroup(config: SampleRegistryConfig, stepId: string, label: string): SampleRegistryConfig {
+  const steps = registrationSteps(config)
+  return { ...config, registrationSteps: steps.map(step => step.id === stepId ? { ...step, label } : step) }
+}
+
+export function reorderRegistryGroups(config: SampleRegistryConfig, activeId: string, overId: string): SampleRegistryConfig {
+  return { ...config, registrationSteps: reorderRegistrationSteps(registrationSteps(config), activeId, overId) }
+}
+
+export function removeRegistryGroup(config: SampleRegistryConfig, stepId: string, transferTo?: string): SampleRegistryConfig | null {
+  const steps = registrationSteps(config)
+  if (steps.length < 2) return null
+  const groupId = sampleGroupId(stepId)
+  const occupants = config.fields.filter(field => field.section === groupId)
+  if (occupants.length) {
+    const target = transferTo ? sampleGroupId(transferTo) : ''
+    if (!target || target === groupId || !steps.some(step => sampleGroupId(step.id) === target)) return null
+    return {
+      ...config,
+      fields: config.fields.map(field => field.section === groupId ? { ...field, section: target } : field),
+      registrationSteps: steps.filter(step => step.id !== stepId),
+    }
+  }
+  return { ...config, registrationSteps: steps.filter(step => step.id !== stepId) }
 }

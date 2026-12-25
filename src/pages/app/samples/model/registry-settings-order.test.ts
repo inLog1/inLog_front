@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { defaultSampleRegistryConfig, registrationSteps } from './registry-config'
-import { removeRegistryField, reorderGroupFields, reorderRegistrationSteps } from './registry-settings-order'
+import { addRegistryGroup, removeRegistryField, removeRegistryGroup, renameRegistryGroup, reorderGroupFields, reorderRegistrationSteps, reorderRegistryGroups } from './registry-settings-order'
 
 describe('sample registry settings order', () => {
   it('reorders fields inside one group without moving other groups', () => {
@@ -31,5 +31,22 @@ describe('sample registry settings order', () => {
     const next = removeRegistryField(config, 'material')
     expect(next.fields.some(field => field.id === 'material')).toBe(false)
     expect(next.columnOrder).toEqual(['code', 'photo'])
+  })
+
+  it('adds, renames and reorders card groups as registration steps', () => {
+    const added = addRegistryGroup(defaultSampleRegistryConfig(), 'Испытания')
+    const created = registrationSteps(added).at(-1)
+    expect(created?.label).toBe('Испытания')
+    const renamed = renameRegistryGroup(added, created!.id, 'Лабораторные испытания')
+    expect(registrationSteps(renamed).at(-1)?.label).toBe('Лабораторные испытания')
+    expect(registrationSteps(reorderRegistryGroups(renamed, created!.id, 'sample-origin')).map(step => step.id)[0]).toBe(created!.id)
+  })
+
+  it('removes a card group after transferring its fields and keeps the last group', () => {
+    const config = defaultSampleRegistryConfig()
+    const moved = removeRegistryGroup(config, 'sample-documents', 'receipt')
+    expect(moved?.registrationSteps?.some(step => step.id === 'sample-documents')).toBe(false)
+    expect(moved?.fields.every(field => field.section !== 'documents')).toBe(true)
+    expect(removeRegistryGroup({ ...config, registrationSteps: [{ id: 'sample-origin', label: 'Происхождение и отбор' }], fields: config.fields.filter(field => field.section === 'origin') }, 'sample-origin')).toBeNull()
   })
 })
