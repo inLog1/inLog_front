@@ -43,7 +43,7 @@ export type HiddenEntry = {
   builtinKey?: string
 }
 
-const LOCKED_COLUMNS = new Set<string>([COLUMN_FIO, COLUMN_STATE])
+const LOCKED_COLUMNS = new Set<string>([COLUMN_FIO])
 
 export function fieldIsShown(field: Pick<PersonnelField, 'visible' | 'archived'>): boolean {
   return field.visible && !field.archived
@@ -59,9 +59,8 @@ export function lockedColumn(columnId: string): boolean {
 
 export function draftFrom(config: PersonnelConfig): ConstructorDraft {
   const structure = resolvedStructure(config)
-  const columns = [...config.columns]
+  const columns = config.columns.filter((id) => id !== COLUMN_STATE)
   if (!columns.includes(COLUMN_FIO)) columns.unshift(COLUMN_FIO)
-  if (!columns.includes(COLUMN_STATE)) columns.push(COLUMN_STATE)
   return sanitizeColumns({
     tabs: config.tabs.map((tab) => ({ ...tab, visible: tab.visible !== false, archived: tab.archived === true, access: tab.access ?? inheritAccess() })),
     blocks: structure.blocks.map((block) => ({ ...block, access: block.access ?? inheritAccess() })),
@@ -91,7 +90,7 @@ export function canHideTab(draft: ConstructorDraft, tab: PersonnelTab): boolean 
 }
 
 export function canHideBlock(draft: ConstructorDraft, block: PersonnelBlock): boolean {
-  return !draft.fields.some((field) => field.blockId === block.id && identityField(field))
+  return !block.id.endsWith(':personal') && !draft.fields.some((field) => field.blockId === block.id && identityField(field))
 }
 
 export function canHideField(field: PersonnelField): boolean {
@@ -99,19 +98,17 @@ export function canHideField(field: PersonnelField): boolean {
 }
 
 export function canDeleteTab(draft: ConstructorDraft, tab: PersonnelTab): boolean {
-  if (tab.system || tab.builtinKey) return false
-  if (draft.fields.some((field) => field.tabId === tab.id)) return false
-  if (draft.blocks.some((block) => block.tabId === tab.id && block.system)) return false
-  return true
+  return !tab.system && tab.builtinKey !== 'employee'
+    && !draft.blocks.some((block) => block.tabId === tab.id && block.id.endsWith(':personal'))
+    && !draft.fields.some((field) => field.tabId === tab.id && identityField(field))
 }
 
-export function canDeleteBlock(draft: ConstructorDraft, block: PersonnelBlock, occupied: ReadonlySet<string>): boolean {
-  if (block.system) return false
-  return !draft.fields.some((field) => field.blockId === block.id && (field.system || identityField(field) || occupied.has(field.id)))
+export function canDeleteBlock(draft: ConstructorDraft, block: PersonnelBlock): boolean {
+  return !block.id.endsWith(':personal') && !draft.fields.some((field) => field.blockId === block.id && identityField(field))
 }
 
-export function canDeleteField(field: PersonnelField, occupied: ReadonlySet<string>): boolean {
-  return !field.system && !identityField(field) && !occupied.has(field.id)
+export function canDeleteField(field: PersonnelField): boolean {
+  return !identityField(field)
 }
 
 export function canDuplicateField(field: PersonnelField): boolean {
@@ -136,13 +133,21 @@ export function columnAllowed(draft: ConstructorDraft, fieldId: string): boolean
 }
 
 export function listHidden(draft: ConstructorDraft): HiddenEntry[] {
+  return listCatalog(draft, false)
+}
+
+export function listArchived(draft: ConstructorDraft): HiddenEntry[] {
+  return listCatalog(draft, true)
+}
+
+function listCatalog(draft: ConstructorDraft, archived: boolean): HiddenEntry[] {
   const entries: HiddenEntry[] = []
   for (const tab of [...draft.tabs].sort((left, right) => left.order - right.order)) {
-    if (tabIsShown(tab)) continue
+    if (tab.archived !== archived || (!archived && tabIsShown(tab))) continue
     entries.push({ kind: 'tab', id: tab.id, label: tab.label, parent: null, parentHidden: false })
   }
   for (const block of [...draft.blocks].sort((left, right) => left.order - right.order)) {
-    if (blockIsShown(block)) continue
+    if (block.archived !== archived || (!archived && blockIsShown(block))) continue
     const tab = draft.tabs.find((item) => item.id === block.tabId)
     entries.push({
       kind: 'block',
@@ -153,7 +158,7 @@ export function listHidden(draft: ConstructorDraft): HiddenEntry[] {
     })
   }
   for (const field of [...draft.fields].sort((left, right) => left.order - right.order)) {
-    if (fieldIsShown(field)) continue
+    if (field.archived !== archived || (!archived && fieldIsShown(field))) continue
     const block = field.blockId ? draft.blocks.find((item) => item.id === field.blockId) : undefined
     const tab = draft.tabs.find((item) => item.id === field.tabId)
     const parentHidden = (tab ? !tabIsShown(tab) : true) || (block ? !blockIsShown(block) : false)
@@ -165,6 +170,7 @@ export function listHidden(draft: ConstructorDraft): HiddenEntry[] {
       parentHidden,
     })
   }
+  if (archived) return entries
   for (const item of STANDARD_CARD_TABS) {
     if (item.key === 'employee') continue
     if (draft.tabs.some((tab) => tab.builtinKey === item.key)) continue
@@ -237,6 +243,8 @@ export function restoreHidden(draft: ConstructorDraft, entry: HiddenEntry): Cons
   return updateField(draft, entry.id, { visible: true, archived: false })
 }
 
+export const restoreArchived = restoreHidden
+
 export function hideTab(draft: ConstructorDraft, tabId: string): ConstructorDraft | 'protected' {
   const tab = draft.tabs.find((item) => item.id === tabId)
   if (!tab || !canHideTab(draft, tab)) return 'protected'
@@ -263,39 +271,39 @@ export function hideField(draft: ConstructorDraft, fieldId: string): Constructor
   return sanitizeColumns(updateField(draft, fieldId, { visible: false, required: false, archived: false }))
 }
 
+/** Retire stored schema entries rather than erase employee values or resurrect builtin fields on reload. */
 export function deleteTab(draft: ConstructorDraft, tabId: string): ConstructorDraft | 'protected' | 'tab_in_use' {
   const tab = draft.tabs.find((item) => item.id === tabId)
   if (!tab) return draft
-  if (!canDeleteTab(draft, tab)) return tab.builtinKey || tab.system ? 'protected' : 'tab_in_use'
-  return {
+  if (!canDeleteTab(draft, tab)) return 'protected'
+  return sanitizeColumns({
     ...draft,
-    tabs: draft.tabs.filter((item) => item.id !== tabId),
-    blocks: draft.blocks.filter((item) => item.tabId !== tabId),
-  }
+    tabs: draft.tabs.map((item) => item.id === tabId ? { ...item, visible: false, archived: true } : item),
+    blocks: draft.blocks.map((item) => item.tabId === tabId ? { ...item, visible: false, archived: true } : item),
+    fields: draft.fields.map((item) => item.tabId === tabId ? { ...item, visible: false, archived: true, required: false } : item),
+  })
 }
 
 export function deleteBlock(draft: ConstructorDraft, blockId: string, occupied: ReadonlySet<string>): ConstructorDraft | 'protected' | 'block_in_use' {
   const block = draft.blocks.find((item) => item.id === blockId)
   if (!block) return draft
-  if (!canDeleteBlock(draft, block, occupied)) return block.system ? 'protected' : 'block_in_use'
-  const removed = new Set(draft.fields.filter((field) => field.blockId === blockId).map((field) => field.id))
+  if (!canDeleteBlock(draft, block)) return 'protected'
+  if (!block.system && !draft.fields.some((field) => field.blockId === blockId && (field.system || occupied.has(field.id)))) {
+    return sanitizeColumns({ ...draft, blocks: draft.blocks.filter((item) => item.id !== blockId), fields: draft.fields.filter((item) => item.blockId !== blockId) })
+  }
   return sanitizeColumns({
     ...draft,
-    blocks: draft.blocks.filter((item) => item.id !== blockId),
-    fields: draft.fields.filter((field) => field.blockId !== blockId),
-    columns: draft.columns.filter((column) => !removed.has(column)),
+    blocks: draft.blocks.map((item) => item.id === blockId ? { ...item, visible: false, archived: true } : item),
+    fields: draft.fields.map((item) => item.blockId === blockId ? { ...item, visible: false, archived: true, required: false } : item),
   })
 }
 
 export function deleteField(draft: ConstructorDraft, fieldId: string, occupied: ReadonlySet<string>): ConstructorDraft | 'protected' | 'field_in_use' {
   const field = draft.fields.find((item) => item.id === fieldId)
   if (!field) return draft
-  if (!canDeleteField(field, occupied)) return occupied.has(field.id) ? 'field_in_use' : 'protected'
-  return sanitizeColumns({
-    ...draft,
-    fields: draft.fields.filter((item) => item.id !== fieldId),
-    columns: draft.columns.filter((column) => column !== fieldId),
-  })
+  if (!canDeleteField(field)) return 'protected'
+  if (!field.system && !occupied.has(fieldId)) return sanitizeColumns({ ...draft, fields: draft.fields.filter((item) => item.id !== fieldId) })
+  return sanitizeColumns(updateField(draft, fieldId, { visible: false, archived: true, required: false }))
 }
 
 export function duplicateTab(draft: ConstructorDraft, tabId: string, copyName: (label: string) => string): ConstructorDraft | 'protected' {
@@ -432,7 +440,7 @@ export function placeField(
 export function addColumn(draft: ConstructorDraft, fieldId: string, beforeId?: string | null): ConstructorDraft {
   if (!columnAllowed(draft, fieldId) || draft.columns.includes(fieldId) || lockedColumn(fieldId)) return draft
   const columns = draft.columns.filter((column) => column !== fieldId)
-  const index = beforeId ? columns.indexOf(beforeId) : columns.indexOf(COLUMN_STATE)
+  const index = beforeId ? columns.indexOf(beforeId) : columns.length
   if (index >= 0) columns.splice(index, 0, fieldId)
   else columns.push(fieldId)
   return { ...draft, columns }
@@ -500,7 +508,7 @@ export function reorderViews(draft: ConstructorDraft, activeId: string, overId: 
 }
 
 export function moveView(draft: ConstructorDraft, viewId: string, step: number): ConstructorDraft {
-  const ordered = [...draft.sectionViews].sort((left, right) => left.order - right.order)
+  const ordered = draft.sectionViews.filter((view) => view.key !== 'structure').sort((left, right) => left.order - right.order)
   const index = ordered.findIndex((item) => item.id === viewId)
   const target = index + step
   if (index < 0 || target < 0 || target >= ordered.length) return draft
@@ -516,7 +524,9 @@ export function updateBlock(draft: ConstructorDraft, id: string, patch: Partial<
 }
 
 export function updateField(draft: ConstructorDraft, id: string, patch: Partial<PersonnelField>): ConstructorDraft {
-  return sanitizeColumns({ ...draft, fields: draft.fields.map((field) => field.id === id ? { ...field, ...patch } : field) })
+  return sanitizeColumns({ ...draft, fields: draft.fields.map((field) => field.id === id
+    ? { ...field, ...patch, ...(identityField(field) ? { required: true, visible: true, archived: false } : {}) }
+    : field) })
 }
 
 export function sanitizeColumns(draft: ConstructorDraft): ConstructorDraft {
@@ -526,7 +536,6 @@ export function sanitizeColumns(draft: ConstructorDraft): ConstructorDraft {
     return columnAllowed(draft, column)
   })
   if (!columns.includes(COLUMN_FIO)) columns.unshift(COLUMN_FIO)
-  if (!columns.includes(COLUMN_STATE)) columns.push(COLUMN_STATE)
   if (columns.length === draft.columns.length && columns.every((column, index) => column === draft.columns[index])) return draft
   return { ...draft, columns }
 }

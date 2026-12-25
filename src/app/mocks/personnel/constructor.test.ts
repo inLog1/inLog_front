@@ -17,6 +17,9 @@ import {
   updatePersonnelConfig,
 } from './employees'
 import { ensureOrganizationWorkspace } from './workspace'
+import { personnelConfigWrite } from '../../../entities/personnel/model/config-write'
+import { defaultSampleRegistryConfig } from '../../../entities/sample/model/registry-config'
+import { applyRegistryStructure } from '../samples/registry-settings'
 
 const draft = {
   corporationName: 'Север',
@@ -133,6 +136,99 @@ function names(organizationId: number, surname: string, given: string, extra: Re
 }
 
 describe('personnel constructor', () => {
+  it('links a sample catalog attribute into personnel and protects the source and saved values', () => {
+    const first = opened()
+    const registry = defaultSampleRegistryConfig()
+    registry.fields.push({ id: 'shared-native', label: 'Общий код', type: 'text', section: 'origin', source: 'card', visible: true, sortable: true, filterable: true })
+    const state = { ...first.state, sampleRegistrySettings: { ...first.state.sampleRegistrySettings, [first.organizationId]: registry } }
+    const config = state.personnelConfigs.find((item) => item.organizationId === first.organizationId)!
+    const source = personnelConfigWrite(config).fields.find((item) => item.id === personnelFieldId(first.organizationId, 'first-name'))!
+    const saved = updatePersonnelConfig(state, first.token, { ...personnelConfigWrite(config), fields: [...personnelConfigWrite(config).fields, { ...source, id: 'new:shared-sample', required: false, origin: { type: 'attribute', attributeId: 'sample-attribute:shared-native' } }] })
+    expect(saved.status).toBe(200)
+    const renamed = applyRegistryStructure(saved.state, first.token, first.organizationId, { expectedRevision: registry.revision ?? 0, operation: { type: 'update-field', fieldId: 'shared-native', patch: { label: 'Обновлённый код' } } })
+    expect(renamed.status).toBe(200)
+    const projected = (readPersonnelConfig(renamed.state, first.token, first.organizationId).body as ConfigBody).config
+    const linked = projected.fields.find((item) => (item.origin as { attributeId?: string } | undefined)?.attributeId === 'sample-attribute:shared-native')!
+    expect(linked.label).toBe('Обновлённый код')
+    const hired = createEmployee(renamed.state, first.token, { organizationId: first.organizationId, values: names(first.organizationId, 'Тестов', 'Иван', { [String(linked.id)]: 'Код-5' }) })
+    expect(hired.status).toBe(201)
+    const revision = (renamed.body as { revision: number }).revision
+    const blocked = applyRegistryStructure(hired.state, first.token, first.organizationId, { expectedRevision: revision, operation: { type: 'update-field', fieldId: 'shared-native', patch: { type: 'number' } } })
+    expect(blocked.status).toBe(409)
+    expect(blocked.body).toMatchObject({ code: 'sample_field_type_locked' })
+    const removal = applyRegistryStructure(hired.state, first.token, first.organizationId, { expectedRevision: revision, operation: { type: 'delete-field', fieldId: 'shared-native' } })
+    expect(removal.status).toBe(409)
+    expect(removal.body).toMatchObject({ code: 'sample_field_in_use' })
+    expect(removal.state.employees[0].values[String(linked.id)]).toBe('Код-5')
+  })
+  it('adds a field from a native catalog group and keeps its source linked after rename', () => {
+    const first = opened()
+    const config = first.state.personnelConfigs.find((item) => item.organizationId === first.organizationId)!
+    const source = config.fields.find((item) => item.key === 'first-name')!
+    const saved = updatePersonnelConfig(first.state, first.token, { ...personnelConfigWrite(config), fields: [...personnelConfigWrite(config).fields, { ...personnelConfigWrite(config).fields.find((item) => item.id === source.id)!, id: 'new:from-catalog', origin: { type: 'attribute', attributeId: source.id } }] })
+    expect(saved.status).toBe(200)
+    const current = saved.state.personnelConfigs.find((item) => item.organizationId === first.organizationId)!
+    const linked = current.fields.find((item) => item.origin?.type === 'attribute' && item.origin.attributeId === source.id)!
+    expect(linked.id).not.toBe(source.id)
+    const renamed = updatePersonnelConfig(saved.state, first.token, personnelConfigWrite({ ...current, fields: current.fields.map((item) => item.id === source.id ? { ...item, label: 'Обновлённое имя' } : item) }))
+    expect(renamed.status).toBe(200)
+    const projected = (readPersonnelConfig(renamed.state, first.token, first.organizationId).body as ConfigBody).config
+    expect(projected.fields.find((item) => item.id === linked.id)?.label).toBe('Обновлённое имя')
+    expect(projected.fields.find((item) => item.id === linked.id)?.origin).toEqual({ type: 'attribute', attributeId: source.id })
+  })
+  it('saves shared group placement and preserves it when the card constructor omits metadata', () => {
+    const first = opened()
+    const state = ensureOrganizationWorkspace(first.state, first.organizationId)!
+    const config = state.personnelConfigs.find((item) => item.organizationId === first.organizationId)!
+    const target = config.blocks!.find((block) => block.id.endsWith(':contacts'))!
+    const saved = updatePersonnelConfig(state, first.token, personnelConfigWrite({ ...config, blocks: config.blocks!.map((block) => block.id === target.id ? { ...block, label: 'Связь', catalogSections: ['personnel', 'measurements'] } : block) }))
+    expect(saved.status).toBe(200)
+    const stored = saved.state.personnelConfigs.find((item) => item.organizationId === first.organizationId)!
+    const body = personnelConfigWrite(stored)
+    body.blocks = body.blocks!.map((block) => { const copy = { ...block }; delete copy.catalogSections; return copy })
+    const again = updatePersonnelConfig(saved.state, first.token, body)
+    expect(again.status).toBe(200)
+    expect(again.state.personnelConfigs.find((item) => item.organizationId === first.organizationId)?.blocks?.find((block) => block.id === target.id)).toMatchObject({ label: 'Связь', catalogSections: ['personnel', 'measurements'] })
+    const personal = stored.blocks!.find((block) => block.id.endsWith(':personal'))!
+    const denied = updatePersonnelConfig(saved.state, first.token, personnelConfigWrite({ ...stored, blocks: stored.blocks!.map((block) => block.id === personal.id ? { ...block, catalogSections: ['measurements'] } : block) }))
+    expect(denied.status).toBe(400)
+  })
+
+  it('moves fields out of an archived group without changing employee values or field ids', () => {
+    const first = opened()
+    const state = ensureOrganizationWorkspace(first.state, first.organizationId)!
+    const hired = createEmployee(state, first.token, { organizationId: first.organizationId, values: names(first.organizationId, 'Иванов', 'Иван', { [personnelFieldId(first.organizationId, 'office')]: '201' }) })
+    expect(hired.status).toBe(201)
+    const config = hired.state.personnelConfigs.find((item) => item.organizationId === first.organizationId)!
+    const source = config.blocks!.find((block) => block.id.endsWith(':work'))!
+    const destination = config.blocks!.find((block) => block.id.endsWith(':contacts'))!
+    const moved = updatePersonnelConfig(hired.state, first.token, personnelConfigWrite({ ...config,
+      blocks: config.blocks!.map((block) => block.id === source.id ? { ...block, archived: true, visible: false } : block),
+      fields: config.fields.map((field) => field.blockId === source.id ? { ...field, blockId: destination.id, tabId: destination.tabId } : field),
+    }))
+    expect(moved.status).toBe(200)
+    expect(moved.state.employees[0]?.values[personnelFieldId(first.organizationId, 'office')]).toBe('201')
+    expect(moved.state.personnelConfigs.find((item) => item.organizationId === first.organizationId)?.fields.find((field) => field.id === personnelFieldId(first.organizationId, 'office'))?.blockId).toBe(destination.id)
+  })
+  it('retires an optional system field without losing its employee value or restoring it on reload', () => {
+    const first = opened()
+    const emailId = personnelFieldId(first.organizationId, 'email')
+    const created = createEmployee(first.state, first.token, { organizationId: first.organizationId, values: names(first.organizationId, 'Тестов', 'Тест', { [emailId]: 'sample@example.test' }) })
+    expect(created.status).toBe(201)
+    const { config } = configOf(created.state, first.token, first.organizationId)
+    const body = wire(config)
+    const saved = updatePersonnelConfig(created.state, first.token, { organizationId: first.organizationId,
+      expectedRevision: config.revision,
+      ...body,
+      fields: body.fields.map((field) => field.id === emailId ? { ...field, visible: false, archived: true, required: false } : field),
+      columns: body.columns.filter((id) => id !== emailId),
+    })
+    expect(saved.status).toBe(200)
+    expect(saved.state.employees?.some((employee) => employee.values[emailId] === 'sample@example.test')).toBe(true)
+    const reopened = configOf(saved.state, first.token, first.organizationId).config
+    expect(reopened.fields.find((field) => field.id === emailId)).toMatchObject({ archived: true, visible: false })
+  })
+
   it('opens the constructor for the superadmin and for a new organization administrator', () => {
     const { state, token, organizationId } = opened()
     const owner = readPersonnelConfig(state, token, organizationId)
@@ -719,6 +815,13 @@ describe('personnel constructor', () => {
     const next = (saved.body as ConfigBody).config
     const linked = next.fields.find((field) => (field.origin as { type?: string } | undefined)?.type === 'attribute')
     const copy = next.fields.find((field) => (field.origin as { type?: string } | undefined)?.type === 'attribute-copy')
+    const removal = updateDirectoryDefinition(saved.state, first.token, definition.id, {
+      organizationId: first.organizationId, expectedRevision: definition.revision,
+      title: definition.title, description: definition.description, archived: false, fields: [],
+    })
+    expect(removal.status).toBe(400)
+    expect((removal.body as { code: string }).code).toBe('field_in_use')
+    expect(removal.state.directoryDefinitions.find((item) => item.id === definition.id)?.fields).toEqual(definition.fields)
     expect(linked?.label).toBe('Название')
     const hired = createEmployee(saved.state, first.token, {
       organizationId: first.organizationId,

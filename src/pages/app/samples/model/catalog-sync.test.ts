@@ -15,11 +15,11 @@ describe('live sample catalog bindings', () => {
     const updated = synchronizeSampleCatalog(config(), [directory()]).fields[0]
     expect(updated).toMatchObject({ id: field.id, label: 'Номер партии', type: 'number', required: true, constraints: { min: 1, max: 500 }, visible: false, filterable: true, sortable: false, sourceState: 'active' })
   })
-  it('keeps custom labels through multiple attribute renames', () => {
+  it('applies source labels through multiple attribute renames, including old aliases', () => {
     const input = { ...config(), fields: [{ ...field, label: 'Код заказа' }] }
     const first = synchronizeSampleCatalog(input, [directory()])
     const source = directory(); source.fields[0].label = 'Следующее название'
-    expect(synchronizeSampleCatalog(first, [source]).fields[0]).toMatchObject({ label: 'Код заказа', customLabel: true, sourceLabel: 'Реестр проб → Следующее название' })
+    expect(synchronizeSampleCatalog(first, [source]).fields[0]).toMatchObject({ label: 'Следующее название', customLabel: false, sourceLabel: 'Реестр проб → Следующее название' })
   })
   it('marks archived and missing attributes and restores the binding by stable id', () => {
     const source = directory(); source.fields[0].archived = true
@@ -33,10 +33,10 @@ describe('live sample catalog bindings', () => {
     const source = directory(); source.fields[0].id = 'replacement'
     expect(synchronizeSampleCatalog(config(), [source]).fields[0].sourceState).toBe('missing')
   })
-  it('updates directory titles while preserving field aliases', () => {
+  it('applies directory titles to linked field labels', () => {
     const source = directory(); source.title = 'Новые виды проб'
     const input = { ...config(), fields: [{ ...field, attributeId: undefined, attributeDirectoryId: undefined, directoryId: source.id, source: 'directory' as const, label: 'Категория пробы', sourceLabel: 'Справочник: Вид пробы' }] }
-    expect(synchronizeSampleCatalog(input, [source]).fields[0]).toMatchObject({ label: 'Категория пробы', sourceLabel: 'Справочник: Новые виды проб' })
+    expect(synchronizeSampleCatalog(input, [source]).fields[0]).toMatchObject({ label: 'Новые виды проб', sourceLabel: 'Справочник: Новые виды проб' })
   })
   it('reflects renamed and deleted directory values without changing the stored reference', () => {
     const raw = '@directory:entry-1'

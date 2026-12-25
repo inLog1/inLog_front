@@ -15,16 +15,14 @@ export function synchronizeSampleCatalog(config: SampleRegistryConfig, directori
     const attribute = field.attributeId ? directory?.fields.find(item => item.id === field.attributeId) : undefined
     if (!directory || (field.attributeId && !attribute)) return { ...field, sourceState: 'missing' as const }
     const sourceName = attribute?.label ?? directory.title
-    const oldName = field.sourceName ?? (field.attributeId ? field.sourceLabel?.split('→').at(-1)?.trim() : field.sourceLabel?.replace(/^Справочник:\s*/, ''))
-    const customLabel = field.customLabel ?? Boolean(oldName && field.label !== oldName)
     return {
       ...field,
-      label: customLabel ? field.label : sourceName,
-      customLabel,
+      label: sourceName,
+      customLabel: false,
       sourceName,
       sourceState: directory.archived || attribute?.archived ? 'archived' as const : 'active' as const,
       sourceLabel: attribute ? `${directory.title} → ${attribute.label}` : `Справочник: ${directory.title}`,
-      ...(attribute ? { type: sampleFieldType(attribute.type), required: attribute.required, constraints: attribute.constraints } : {}),
+      ...(attribute ? { type: sampleFieldType(attribute.type), required: attribute.required, requiredOverride: attribute.required, constraints: attribute.constraints } : {}),
     }
   }) }
 }

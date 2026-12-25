@@ -204,7 +204,7 @@ export type ConfigWrite = {
   organizationId: number
   expectedRevision: number
   tabs: Array<Pick<PersonnelTab, 'id' | 'label' | 'order'> & Partial<Pick<PersonnelTab, 'visible' | 'archived' | 'access' | 'builtinKey'>>>
-  blocks?: Array<Pick<PersonnelBlock, 'id' | 'tabId' | 'label' | 'kind' | 'order' | 'visible' | 'archived'> & { access?: PersonnelAccessRule }>
+  blocks?: Array<Pick<PersonnelBlock, 'id' | 'tabId' | 'label' | 'kind' | 'order' | 'visible' | 'archived'> & { access?: PersonnelAccessRule; catalogSections?: PersonnelBlock['catalogSections'] }>
   fields: Array<Pick<PersonnelField, 'id' | 'label' | 'tabId' | 'group' | 'type' | 'directoryKey' | 'required' | 'visible' | 'archived' | 'order'> & {
     blockId?: string | null
     constraints?: PersonnelFieldConstraints | null
@@ -253,9 +253,12 @@ export const personnelApi = platformApi.injectEndpoints({
         description?: string
         section?: DirectoryCatalogSection
         sections?: DirectoryCatalogSection[]
+        attributeSections?: DirectoryCatalogSection[]
+        attributeGroupId?: string
+        fields?: Record<string, unknown>[]
       }
     >({
-      query: ({ organizationId, title, description, section, sections }) => ({
+      query: ({ organizationId, title, description, section, sections, attributeSections, attributeGroupId, fields }) => ({
         url: 'directories/',
         method: 'POST',
         body: {
@@ -263,6 +266,9 @@ export const personnelApi = platformApi.injectEndpoints({
           title,
           description: description ?? '',
           ...(sections?.length ? { sections } : { section: section ?? 'other' }),
+          ...(attributeSections ? { attributeSections } : {}),
+          ...(attributeGroupId ? { attributeGroupId } : {}),
+          ...(fields ? { fields } : {}),
         },
       }),
       invalidatesTags: (_result, _error, arg) => [{ type: 'Directories', id: `org-${arg.organizationId}` }],

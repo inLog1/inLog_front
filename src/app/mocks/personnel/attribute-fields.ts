@@ -110,6 +110,8 @@ export function parseDirectoryConstraints(
     const phoneMask = shortText(record.phoneMask, 80)
     if (phoneMask) next.phoneMask = phoneMask
   }
+  if (type === 'number' && ((next.min != null && next.max != null && next.min > next.max) || (next.step != null && next.step <= 0))) return 'invalid'
+  if (type === 'date' && next.minDate && next.maxDate && next.minDate > next.maxDate) return 'invalid'
   return Object.keys(next).length > 0 ? next : undefined
 }
 

@@ -24,6 +24,7 @@ import { allowedKeys, allows, authenticate, done, enter, optionalText, problem, 
 import { ensureOrganizationWorkspace } from './workspace'
 import type { FlowResult } from '../auth/flow'
 import { constraintsEqual, parseCatalogFieldType, parseDirectoryConstraints } from './attribute-fields'
+import { sourceHasKnownReferences } from './source-usage'
 
 function directories(state: MockState): DirectoryDefinition[] {
   return state.directoryDefinitions ?? []
@@ -210,6 +211,7 @@ function definitionReferenced(state: MockState, organizationId: number, director
   if (config?.fields.some((field) => field.directoryKey === directoryKey)) return true
   const definition = directories(state).find((item) => item.organizationId === organizationId && item.key === directoryKey)
   if (!definition) return false
+  if (sourceHasKnownReferences(state, definition)) return true
   const recordIds = new Set<string>()
   if (definition.source.type === 'registry') return true
   for (const entry of entries(state)) {
@@ -251,6 +253,9 @@ function viewDefinition(definition: DirectoryDefinition, permissions: DirectoryP
     archived: definition.archived,
     source: definition.source,
     sections: definition.sections,
+    attributeSections: definition.attributeSections,
+    attributeOrder: definition.attributeOrder,
+    attributeGroupId: definition.attributeGroupId,
     fields: definition.fields,
     permissions,
   }
@@ -353,6 +358,10 @@ function recordsOf(state: MockState, definition: DirectoryDefinition) {
   return entries(state)
     .filter((item) => item.directoryId === definition.id)
     .map((item) => manualView(definition, item))
+}
+
+export function directoryHasRecords(state: MockState, directoryId: string): boolean {
+  return entries(state).some((entry) => entry.directoryId === directoryId)
 }
 
 export function listDirectories(state: MockState, token: string | null, organizationId: number): FlowResult {
@@ -785,13 +794,17 @@ export function createDirectoryDefinition(
   const organizationId = typeof body.organizationId === 'number' ? body.organizationId : 0
   const who = enter(state, token, organizationId, 'directories.structure', 'update')
   if (!who.ok) return who.result
-  if (!allowedKeys(body, ['organizationId', 'title', 'description', 'section', 'sections'])) return problem(state, 400, 'unknown_key')
+  if (!allowedKeys(body, ['organizationId', 'title', 'description', 'section', 'sections', 'attributeSections', 'attributeGroupId', 'fields'])) return problem(state, 400, 'unknown_key')
   const title = requiredText(body.title, 200)
   const description = optionalText(body.description, 500)
   const sections = sectionsFromBody(body, ['other'])
+  const attributeSections = body.attributeSections === undefined ? undefined : sectionsFromBody({ sections: body.attributeSections }, ['other'])
+  if (body.attributeSections !== undefined && !attributeSections?.length) return problem(state, 400, 'invalid_value')
   if (!title || description === undefined || !sections || sections.length === 0) return problem(state, 400, 'invalid_value')
   const workspace = ensureOrganizationWorkspace(state, organizationId)
   if (!workspace) return problem(state, 404, 'not_found')
+  const groupId = typeof body.attributeGroupId === 'string' ? body.attributeGroupId : undefined
+  if (body.attributeGroupId !== undefined && (!groupId || !(workspace.personnelConfigs.find((config) => config.organizationId === organizationId)?.blocks?.some((block) => block.id === groupId && !block.archived) || workspace.sampleRegistrySettings?.[organizationId]?.registrationSteps?.some((step) => `samples:${step.id}` === groupId)))) return problem(state, 400, 'invalid_value')
   const key = uniqueDirectoryKey(workspace, organizationId, title)
   const definition: DirectoryDefinition = {
     id: directoryId(organizationId, key),
@@ -801,6 +814,8 @@ export function createDirectoryDefinition(
     description: description ?? '',
     revision: 1,
     source: { type: 'manual' },
+    ...(groupId ? { attributeGroupId: groupId } : {}),
+    ...(attributeSections ? { attributeSections } : {}),
     sections,
     archived: false,
     fields: [{
@@ -811,6 +826,12 @@ export function createDirectoryDefinition(
       required: true,
       archived: false,
     }],
+  }
+  if (body.fields !== undefined) {
+    if ((!groupId && !attributeSections) || !Array.isArray(body.fields)) return problem(state, 400, 'invalid_value')
+    const rewritten = rewriteFields(workspace, { ...definition, fields: [] }, body.fields)
+    if ('error' in rewritten) return problem(state, 400, rewritten.error)
+    definition.fields = rewritten.fields
   }
   return done({
     ...workspace,
@@ -862,7 +883,7 @@ export function updateDirectoryDefinition(
   const organizationId = typeof body.organizationId === 'number' ? body.organizationId : 0
   const who = authenticate(state, token, organizationId)
   if (!who.ok) return who.result
-  if (!allowedKeys(body, ['organizationId', 'expectedRevision', 'title', 'description', 'archived', 'fields', 'section', 'sections'])) {
+  if (!allowedKeys(body, ['organizationId', 'expectedRevision', 'title', 'description', 'archived', 'fields', 'section', 'sections', 'attributeSections', 'attributeOrder', 'transferTo', 'targetRevision', 'moveFieldTo', 'moveFieldId'])) {
     return problem(state, 400, 'unknown_key')
   }
   const definition = definitionIn(state, organizationId, directoryId)
@@ -885,6 +906,39 @@ export function updateDirectoryDefinition(
   const expected = revisionOf(body.expectedRevision)
   if (expected == null) return problem(state, 400, 'invalid_version')
   if (definition.revision !== expected) return problem(state, 409, 'stale_write')
+  if (body.moveFieldTo !== undefined) {
+    if (!allows(state, who.user.id, organizationId, 'directories.structure', 'update')) return problem(state, 403, 'forbidden')
+    const target = typeof body.moveFieldTo === 'string' ? definitionIn(state, organizationId, body.moveFieldTo) : null
+    const field = definition.fields.find((item) => item.id === body.moveFieldId)
+    if (!target || !field || target.id === definition.id || target.archived || definition.source.type !== 'manual' || target.source.type !== 'manual') return problem(state, 400, 'invalid_value')
+    if (target.revision !== body.targetRevision) return problem(state, 409, 'stale_write')
+    if (fieldHasValues(state, definition, field.id) || state.constructorFields.some((item) => item.organizationId === organizationId && (!item.directoryId || item.directoryId === definition.id))) return problem(state, 409, 'in_use')
+    if (!Array.isArray(body.fields)) return problem(state, 400, 'invalid_value')
+    const rewritten = rewriteFields(state, definition, body.fields)
+    if ('error' in rewritten) return problem(state, 400, rewritten.error)
+    const moved = rewritten.fields.find((item) => item.id === field.id)
+    if (!moved || target.fields.some((item) => item.id === moved.id)) return problem(state, 400, 'invalid_value')
+    if (moved.required && directoryHasRecords(state, target.id)) return problem(state, 400, 'required')
+    const sourceNext = { ...definition, fields: rewritten.fields.filter((item) => item.id !== field.id), revision: definition.revision + 1 }
+    const targetNext = { ...target, fields: [...target.fields, moved], revision: target.revision + 1 }
+    const registry = state.sampleRegistrySettings?.[organizationId]
+    const fields = registry?.fields.map((item) => item.attributeId === field.id && (item.attributeDirectoryId ?? item.directoryId) === definition.id ? { ...item, attributeDirectoryId: target.id } : item)
+    return done({ ...state,
+      directoryDefinitions: directories(state).map((item) => item.id === definition.id ? sourceNext : item.id === target.id ? targetNext : item),
+      ...(registry && fields?.some((item, index) => item !== registry.fields[index]) ? { sampleRegistrySettings: { ...state.sampleRegistrySettings, [organizationId]: { ...registry, fields, revision: (registry.revision ?? 0) + 1 } } } : {}),
+    }, 200, viewDefinition(sourceNext, permissionsForDefinition(state, who.user.id, sourceNext)))
+  }
+  if (body.transferTo !== undefined) {
+    if (!allows(state, who.user.id, organizationId, 'directories', 'delete')) return problem(state, 403, 'forbidden')
+    const target = typeof body.transferTo === 'string' ? definitionIn(state, organizationId, body.transferTo) : null
+    if (!target || target.id === definition.id || target.archived || target.source.type !== 'manual' || definition.source.type !== 'manual' || (STARTER_DIRECTORY_KEYS as readonly string[]).includes(definition.key)) return problem(state, 400, 'invalid_value')
+    if (target.revision !== body.targetRevision) return problem(state, 409, 'stale_write')
+    if (directoryHasRecords(state, definition.id) || directoryHasRecords(state, target.id) || sourceHasKnownReferences(state, definition) || state.constructorFields.some((field) => field.organizationId === organizationId && !field.directoryId)) return problem(state, 409, 'in_use')
+    if (definition.fields.some((field) => target.fields.some((item) => item.id === field.id))) return problem(state, 400, 'invalid_value')
+    const moved = { ...target, revision: target.revision + 1, fields: [...target.fields, ...definition.fields] }
+    return done({ ...state, directoryDefinitions: directories(state).filter((item) => item.id !== definition.id).map((item) => item.id === target.id ? moved : item) }, 200, viewDefinition(moved, permissionsForDefinition(state, who.user.id, moved)))
+  }
+  if (body.attributeOrder !== undefined && (typeof body.attributeOrder !== 'number' || !Number.isSafeInteger(body.attributeOrder) || body.attributeOrder < 0)) return problem(state, 400, 'invalid_value')
   const title = requiredText(body.title, 200)
   const description = optionalText(body.description, 500)
   if (!title || description === undefined || typeof body.archived !== 'boolean' || !Array.isArray(body.fields)) {
@@ -896,11 +950,15 @@ export function updateDirectoryDefinition(
   const sectionKeysSent = Object.prototype.hasOwnProperty.call(body, 'sections') || Object.prototype.hasOwnProperty.call(body, 'section')
   if (sectionKeysSent && (!parsedSections || parsedSections.length === 0)) return problem(state, 400, 'invalid_value')
   const sections = parsedSections ?? definition.sections
+  const attributeSections = body.attributeSections === undefined ? definition.attributeSections : sectionsFromBody({ sections: body.attributeSections }, ['personnel'])
+  if (body.attributeSections !== undefined && !attributeSections?.length) return problem(state, 400, 'invalid_value')
   if (registry) {
     const metaChanged = title !== definition.title
       || (description ?? '') !== definition.description
       || body.archived !== definition.archived
       || (sections ?? []).join('\n') !== (definition.sections ?? []).join('\n')
+      || (attributeSections ?? []).join('\n') !== (definition.attributeSections ?? []).join('\n')
+      || (body.attributeOrder !== undefined && body.attributeOrder !== definition.attributeOrder)
     const resource = registrySchemaResource(registry)
     for (const action of schemaActions(definition.fields, rewritten.fields, metaChanged)) {
       if (!allows(state, who.user.id, organizationId, resource, action)) return problem(state, 403, 'forbidden')
@@ -913,11 +971,24 @@ export function updateDirectoryDefinition(
     archived: body.archived,
     fields: rewritten.fields,
     sections,
+    attributeSections: attributeSections ?? definition.attributeSections,
+    attributeOrder: typeof body.attributeOrder === 'number' ? body.attributeOrder : definition.attributeOrder,
     revision: definition.revision + 1,
   }
   return done({
     ...state,
     directoryDefinitions: directories(state).map((item) => item.id === definition.id ? next : item),
+    personnelConfigs: (state.personnelConfigs ?? []).map((config) => {
+      if (config.organizationId !== organizationId) return config
+      const fields = config.fields.map((field) => {
+        if (field.system || field.origin?.type !== 'attribute') return field
+        const attributeId = field.origin.attributeId
+        const before = definition.fields.find((item) => item.id === attributeId)
+        const after = next.fields.find((item) => item.id === attributeId)
+        return before && after && before.required !== after.required ? { ...field, required: after.required } : field
+      })
+      return fields.some((field, index) => field !== config.fields[index]) ? { ...config, fields, revision: config.revision + 1 } : config
+    }),
   }, 200, viewDefinition(next, permissionsForDefinition(state, who.user.id, next)))
 }
 
@@ -963,6 +1034,31 @@ function recordsMissingValue(state: MockState, definition: DirectoryDefinition, 
   return entries(state).some((entry) =>
     entry.directoryId === definition.id && !(entry.values[fieldId] ?? '').trim(),
   )
+}
+
+/** A source type may change only when every known consumer can keep its stored values. */
+function linkedTypeChangeBlocked(state: MockState, definition: DirectoryDefinition, attributeId: string): boolean {
+  const organizationId = definition.organizationId
+  for (const config of state.personnelConfigs ?? []) {
+    if (config.organizationId !== organizationId) continue
+    for (const field of config.fields) {
+      if (field.origin?.type !== 'attribute' || field.origin.attributeId !== attributeId) continue
+      if (field.system || config.fields.some((item) => item.constraints?.compareDateFieldId === field.id)) return true
+      if ((state.employees ?? []).some((employee) => employee.organizationId === organizationId &&
+        [employee.values, ...(employee.rows ?? []).map((row) => row.values)].some((values) => {
+          const value = values[field.id]
+          return value != null && value !== ''
+        }))) return true
+    }
+  }
+  for (const field of state.sampleRegistrySettings?.[organizationId]?.fields ?? []) {
+    if (field.attributeId !== attributeId) continue
+    if (field.system || (state.samples ?? []).some((sample) => sample.organizationId === organizationId &&
+      ((sample.customValues?.[field.id] ?? '') !== '' || (sample.documentFieldValues?.[field.id] ?? '') !== '')) ||
+      (state.sampleAttachments ?? []).some((file) => file.organizationId === organizationId && file.fieldId === field.id)) return true
+  }
+  // Older constructor links do not identify the source attribute precisely.
+  return state.constructorFields.some((field) => field.organizationId === organizationId && (!field.directoryId || field.directoryId === definition.id))
 }
 
 function rewriteFields(
@@ -1012,12 +1108,12 @@ function rewriteFields(
     }
     const becomesRequired = !protectedField && field.required && !field.archived && (!current.required || current.archived)
     if (becomesRequired && recordsMissingValue(state, definition, current.id)) return { error: 'required' }
-    if (!protectedField && field.type != null && field.type !== current.type) return { error: 'type_change_blocked' }
     const parsedType = protectedField ? current.type : (parseCatalogFieldType(field.type, current.type) ?? null)
     if (parsedType == null) return { error: 'invalid_value' }
-    let nextConstraints = current.constraints
+    if (parsedType !== current.type && (fieldHasValues(state, definition, current.id) || linkedTypeChangeBlocked(state, definition, current.id))) return { error: 'type_change_blocked' }
+    let nextConstraints = parsedType === current.type ? current.constraints : undefined
     if (!protectedField && field.constraints !== undefined) {
-      const parsed = parseDirectoryConstraints(current.type, field.constraints)
+      const parsed = parseDirectoryConstraints(parsedType, field.constraints)
       if (parsed === 'invalid') return { error: 'invalid_value' }
       nextConstraints = parsed
     }
@@ -1028,13 +1124,14 @@ function rewriteFields(
         label,
         required: field.required,
         archived: field.archived,
-        type: current.type,
-        ...(nextConstraints ? { constraints: nextConstraints } : {}),
+        type: parsedType,
+        constraints: nextConstraints,
       })
   }
   for (const current of definition.fields) {
     if (seen.has(current.id)) continue
     if (registry && current.key !== 'custom') return { error: 'system_field' }
+    if (sourceHasKnownReferences(state, definition, current.id)) return { error: 'field_in_use' }
     if (fieldHasValues(state, definition, current.id)) return { error: 'system_field' }
   }
   return { fields: next }

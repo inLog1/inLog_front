@@ -145,6 +145,10 @@ export type DirectoryDefinition = {
   source: DirectorySource
   /** When set, overrides starter key → section mapping for catalog, pickers and mock checks. */
   sections?: DirectoryCatalogSection[]
+  /** Attribute catalog placement, independent from directory placement. */
+  attributeSections?: DirectoryCatalogSection[]
+  attributeOrder?: number
+  attributeGroupId?: string
   archived: boolean
 }
 
@@ -203,6 +207,7 @@ export type PersonnelTab = {
 }
 
 export type PersonnelBlock = {
+  catalogSections?: DirectoryCatalogSection[]
   id: string
   tabId: string
   label: string

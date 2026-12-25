@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import {
   personnelError,
   useCreateDirectoryDefinitionMutation,
+  useUpdateDirectoryDefinitionMutation,
 } from '../../../entities/personnel'
 import {
   CATALOG_ATTRIBUTE_TYPES,
@@ -44,6 +45,7 @@ import {
   defaultConstraintsForType,
 } from '../model/attribute-field'
 import { AttributeFieldConstraints } from './AttributeFieldConstraints'
+import { AttributeSettingsDialog } from './AttributeSettingsDialog'
 import { focusFormField } from './focus-form-field'
 import { FieldLabel, MembershipChoices } from './membership-choices'
 
@@ -87,6 +89,7 @@ export function AttributeEditorDialog({
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [createDefinition, createDefinitionState] = useCreateDirectoryDefinitionMutation()
+  const [moveAttribute] = useUpdateDirectoryDefinitionMutation()
   const groupsDirty = groupIds.length !== initialGroups.length || groupIds.some((id) => !initialGroups.includes(id))
 
   const dirty = creating
@@ -123,6 +126,8 @@ export function AttributeEditorDialog({
           title,
           description: '',
           sections: ['other'],
+          attributeSections: ['other'],
+          fields: [],
         }).unwrap()
         setCreatedDirectory(created)
       }
@@ -189,6 +194,21 @@ export function AttributeEditorDialog({
   }
 
   const pending = saving || createDefinitionState.isLoading
+
+  if (!creating && directory && field) return <AttributeSettingsDialog initial={{ label: field.label, required: field.required, visible: !field.archived, type: field.type, constraints: field.constraints, groupId: directory.id }} typeLabel={t(`directories.catalog.types.${field.type}`)} constraintType={field.type} lockedType={protectedField}
+    groups={directories.filter((item) => item.id === directory.id || (!item.archived && item.source.type === 'manual')).map((item) => ({ id: item.id, label: item.title }))} lockedGroup={protectedField || directory.source.type !== 'manual'}
+    lockedRequired={protectedField} lockedVisible={protectedField} lockedConstraints={protectedField} maxLength={200}
+    onClose={onClose} onSave={async (value) => {
+      const next = replaceField(directory, field.id, { label: value.label, type: value.type ?? field.type, required: value.required, archived: !value.visible, constraints: value.constraints })
+      if (!next) throw new Error(t('directories.errors.unknown_field'))
+      try {
+        if (value.groupId && value.groupId !== directory.id) {
+          const target = directories.find((item) => item.id === value.groupId)
+          if (!target) throw new Error(t('directories.errors.unknown_field'))
+          await moveAttribute({ directoryId: directory.id, body: { organizationId, expectedRevision: directory.revision, targetRevision: target.revision, moveFieldTo: target.id, moveFieldId: field.id, fields: next } }).unwrap()
+        } else await onSubmit(directory, next)
+      } catch (caught) { throw new Error(t(`directories.errors.${personnelError(caught).code}`, { defaultValue: t('directories.errors.generic') })) }
+    }} />
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose() }}>

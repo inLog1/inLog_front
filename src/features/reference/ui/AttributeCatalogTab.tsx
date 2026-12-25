@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   closestCenter,
   DndContext,
@@ -16,7 +16,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ChevronLeft, ChevronRight, GripVertical, MoreHorizontal, Search } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, GripVertical, MoreHorizontal, Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -24,6 +24,7 @@ import {
   personnelError,
   useDeleteDirectoryDefinitionMutation,
   useGetDirectoryQuery,
+  useGetPersonnelConfigQuery,
   useUpdateDirectoryDefinitionMutation,
 } from '../../../entities/personnel'
 import type { DirectoryDefinition, DirectoryField, DirectoryPermissions } from '../../../entities/personnel/model/types'
@@ -79,6 +80,7 @@ import {
   type FieldWrite,
 } from '../model/attribute-catalog'
 import { DIRECTORY_PAGE_SIZES, pageCount, paginateDirectories, sortDirectories } from '../model/directory-list'
+import { DIRECTORY_CATALOG_SECTIONS } from '../../../entities/personnel/model/types'
 import { SAMPLE_ATTRIBUTE_CATALOG_ID, sampleSchemaGroupsFromConfig } from '../../../entities/sample/model/section-schema'
 import { useGetSampleRegistryConfigQuery } from '../../../entities/sample/model/sampleApi'
 import { AttributeConstraintCell } from './AttributeConstraintCell'
@@ -86,6 +88,14 @@ import { AttributeEditorDialog } from './AttributeEditorDialog'
 import { DirectoryAttributeSettings } from './DirectoryAttributeSettings'
 import { MembershipChoices } from './membership-choices'
 import { SampleAttributeCatalog } from './SampleAttributeCatalog'
+import { PersonnelAttributeCatalog } from './PersonnelAttributeCatalog'
+import { PersonnelGroups } from './PersonnelGroups'
+import { SampleGroups } from './SampleGroups'
+import { DirectoryGroups } from './DirectoryGroups'
+import { resolvedStructure } from '../../../entities/personnel/model/structure'
+import { registrationSteps } from '../../../entities/sample/model/registry-config'
+
+const PERSONNEL_CATALOG_ID = '__personnel__'
 
 type PendingAttributeDelete = {
   fieldId: string
@@ -116,6 +126,7 @@ export function AttributeCatalogTab({
   const { t } = useTranslation()
   const [search, setSearch] = useSearchParams()
   const [directoryQuery, setDirectoryQuery] = useState('')
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>(() => ({ personnel: search.get('catalog') !== SAMPLE_ATTRIBUTE_CATALOG_ID, samples: search.get('catalog') === SAMPLE_ATTRIBUTE_CATALOG_ID }))
   const [attributeQuery, setAttributeQuery] = useState('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState<number>(DIRECTORY_PAGE_SIZES[0])
@@ -139,11 +150,15 @@ export function AttributeCatalogTab({
   )
   const requestedCatalog = search.get('catalog')
   const isSampleCatalog = requestedCatalog === SAMPLE_ATTRIBUTE_CATALOG_ID
+  const isPersonnelCatalog = requestedCatalog === PERSONNEL_CATALOG_ID
+  const personnelGroupId = search.get('personnelGroup')
+  const personnelConfig = useGetPersonnelConfigQuery({ organizationId }, { refetchOnMountOrArgChange: true })
+  const personnelStructure = personnelConfig.currentData?.config ? resolvedStructure(personnelConfig.currentData.config) : { blocks: [], fields: [] }
   const sampleGroupId = search.get('sampleGroup')
   const sampleConfig = useGetSampleRegistryConfigQuery(organizationId, { refetchOnMountOrArgChange: true })
   const sampleGroups = sampleConfig.currentData ? sampleSchemaGroupsFromConfig(sampleConfig.currentData) : []
-  const isAllCatalog = !isSampleCatalog && isCatalogAllView(requestedCatalog, sorted)
-  const selected = isAllCatalog || isSampleCatalog
+  const isAllCatalog = !isSampleCatalog && !isPersonnelCatalog && isCatalogAllView(requestedCatalog, sorted)
+  const selected = isAllCatalog || isSampleCatalog || isPersonnelCatalog
     ? null
     : sorted.find((item) => item.id === requestedCatalog) ?? sorted[0] ?? null
   const activeDetailId = isAllCatalog ? focusDirectoryId : selected?.id ?? null
@@ -202,8 +217,10 @@ export function AttributeCatalogTab({
     ? mutationDirectory?.fields.find((field) => field.id === editor.fieldId) ?? null
     : null
 
-  const openCreateAttribute = useCallback(() => {
-    if (isSampleCatalog) return
+  useEffect(() => {
+    if (!bindAddAttribute) return
+    const openCreateAttribute = () => {
+    if (isSampleCatalog || isPersonnelCatalog) return
     if (addableDirectories.length === 0) return
     if (isAllCatalog && addableDirectories.length === 1) {
       setFocusDirectoryId(addableDirectories[0].id)
@@ -215,13 +232,10 @@ export function AttributeCatalogTab({
     if (isAllCatalog) {
       setEditor({ mode: 'create' })
     }
-  }, [addableDirectories, directory, isAllCatalog, isSampleCatalog, permissions])
-
-  useEffect(() => {
-    if (!bindAddAttribute) return
+    }
     bindAddAttribute(openCreateAttribute)
     return () => bindAddAttribute(null)
-  }, [bindAddAttribute, openCreateAttribute])
+  }, [bindAddAttribute, addableDirectories, directory, isAllCatalog, isSampleCatalog, isPersonnelCatalog, permissions])
 
   const errorText = (caught: unknown) => t(
     `directories.errors.${personnelError(caught).code}`,
@@ -232,7 +246,7 @@ export function AttributeCatalogTab({
     current: DirectoryDefinition,
     fields: FieldWrite[],
     message: string,
-    patch?: { title: string; description: string; archived: boolean; sections?: string[] },
+    patch?: { title: string; description: string; archived: boolean; sections?: string[]; attributeSections?: string[] },
     announce = true,
   ) => {
     try {
@@ -246,6 +260,7 @@ export function AttributeCatalogTab({
           archived: patch?.archived ?? current.archived,
           fields,
           ...(patch?.sections ? { sections: patch.sections } : {}),
+          ...(patch?.attributeSections ? { attributeSections: patch.attributeSections } : {}),
         },
       }).unwrap()
       if (announce && message) toast.success(message)
@@ -370,6 +385,7 @@ export function AttributeCatalogTab({
       const next = new URLSearchParams(prev)
       next.set('catalog', directoryId)
       next.delete('sampleGroup')
+      next.delete('personnelGroup')
       return next
     }, { replace: true })
   }
@@ -384,10 +400,10 @@ export function AttributeCatalogTab({
         <PageState kind="empty" description={t('directories.catalog.empty-directories')} />
       ) : (
         <div className="flex min-w-0 flex-col gap-4 md:flex-row md:items-start">
-          <aside className="hidden shrink-0 rounded-xl border border-border bg-card p-3 md:block md:w-[240px] lg:w-[320px]">
-            <div className="mb-3 flex items-center justify-between gap-2">
+          <aside className="w-full shrink-0 rounded-xl border border-border bg-card p-4 md:w-[240px] lg:w-[320px]">
+            <div className="mb-3 flex h-8 items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">{t('directories.catalog.directories')}</h3>
-              <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground">{sorted.length}</span>
+              <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground">{DIRECTORY_CATALOG_SECTIONS.length}</span>
             </div>
             <div className="relative mb-3">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -400,71 +416,44 @@ export function AttributeCatalogTab({
               />
             </div>
             <div className="max-h-[calc(100vh-18rem)] space-y-1 overflow-y-auto pr-1">
-              <button
-                type="button"
-                onClick={() => selectDirectory(SAMPLE_ATTRIBUTE_CATALOG_ID)}
-                className={cn(
-                  'flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm',
-                  isSampleCatalog && !sampleGroupId ? 'bg-primary/10 font-medium' : 'hover:bg-muted/60',
-                )}
-                aria-current={isSampleCatalog && !sampleGroupId ? 'true' : undefined}
-              >
-                <span className="min-w-0 flex-1 truncate">{t('directories.sections.samples')}</span>
-                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{sampleConfig.currentData?.fields.length ?? 0}</span>
-              </button>
-              {isSampleCatalog ? sampleGroups.map((group) => (
-                <button
-                  key={group.id}
-                  type="button"
-                  onClick={() => {
-                    setSearch((prev) => {
-                      const next = new URLSearchParams(prev)
-                      next.set('catalog', SAMPLE_ATTRIBUTE_CATALOG_ID)
-                      next.set('sampleGroup', group.id)
-                      return next
-                    }, { replace: true })
-                  }}
-                  className={cn(
-                    'flex w-full items-center gap-2 rounded-lg px-2 py-2 pl-5 text-left text-sm',
-                    sampleGroupId === group.id ? 'bg-primary/10 font-medium' : 'hover:bg-muted/60',
-                  )}
-                >
-                  <span className="min-w-0 flex-1 truncate">{group.label}</span>
-                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{sampleConfig.currentData?.fields.filter((field) => field.section === group.id).length ?? 0}</span>
-                </button>
-              )) : null}
-              <button
-                type="button"
-                onClick={() => selectDirectory(CATALOG_ALL_ID)}
-                className={cn(
-                  'flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm',
-                  isAllCatalog ? 'bg-primary/10 font-medium' : 'hover:bg-muted/60',
-                )}
-                aria-current={isAllCatalog ? 'true' : undefined}
-              >
-                <span className="min-w-0 flex-1 truncate">{t('directories.catalog.all-attributes')}</span>
-                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{allAttributesCount}</span>
-              </button>
-              {visibleDirectories.length === 0 ? (
-                <p className="px-2 py-6 text-sm text-muted-foreground">{t('directories.catalog.empty-search')}</p>
-              ) : visibleDirectories.map((item) => {
-                const active = !isSampleCatalog && !isAllCatalog && item.id === directory?.id
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => selectDirectory(item.id)}
-                    className={cn(
-                      'flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm',
-                      active ? 'bg-primary/10 font-medium' : 'hover:bg-muted/60',
-                    )}
-                    aria-current={active ? 'true' : undefined}
-                  >
-                    <span className="min-w-0 flex-1 truncate">{item.title}</span>
-                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{item.fields.length}</span>
+              {DIRECTORY_CATALOG_SECTIONS.map((section) => {
+                const open = expandedSections[section] === true
+                const needle = directoryQuery.trim().toLowerCase()
+                const personnelGroups = personnelStructure.blocks.filter((block) => !needle || block.label.toLowerCase().includes(needle)).sort((a, b) => a.order - b.order)
+                const groups = section === 'personnel' ? [] : visibleDirectories.filter((item) => (item.attributeSections ?? ['other']).includes(section))
+                const children = section === 'personnel' ? personnelGroups.map((block) => ({
+                  id: block.id, label: block.label,
+                  count: personnelStructure.fields.filter((field) => field.blockId === block.id).length,
+                  active: isPersonnelCatalog && personnelGroupId === block.id,
+                  select: () => setSearch((prev) => { const next = new URLSearchParams(prev); next.set('catalog', PERSONNEL_CATALOG_ID); next.set('personnelGroup', block.id); next.delete('sampleGroup'); return next }, { replace: true }),
+                })) : section === 'samples' ? sampleGroups.map((group) => ({
+                  id: group.id, label: group.label,
+                  count: sampleConfig.currentData?.fields.filter((field) => field.section === group.id).length ?? 0,
+                  active: isSampleCatalog && sampleGroupId === group.id,
+                  select: () => setSearch((prev) => { const next = new URLSearchParams(prev); next.set('catalog', SAMPLE_ATTRIBUTE_CATALOG_ID); next.set('sampleGroup', group.id); next.delete('personnelGroup'); return next }, { replace: true }),
+                })) : groups.map((item) => ({
+                  id: item.id, label: item.title, count: item.fields.length,
+                  active: directory?.id === item.id,
+                  select: () => selectDirectory(item.id),
+                }))
+                return <div key={section}>
+                  <button type="button" aria-expanded={open} onClick={() => {
+                    setExpandedSections((current) => ({ ...current, [section]: !open }))
+                    if (section === 'personnel') selectDirectory(PERSONNEL_CATALOG_ID)
+                    else if (section === 'samples') selectDirectory(SAMPLE_ATTRIBUTE_CATALOG_ID)
+                  }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-medium hover:bg-muted/60">
+                    {open ? <ChevronDown className="h-4 w-4 shrink-0" aria-hidden /> : <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />}
+                    <span className="min-w-0 flex-1 truncate">{t(`directories.sections.${section}`)}</span>
+                    <span className="text-xs text-muted-foreground">{children.length + (section === 'personnel' ? 0 : personnelStructure.blocks.filter((block) => !block.archived && block.catalogSections?.includes(section)).length)}</span>
                   </button>
-                )
+                  {open && personnelConfig.currentData && (section === 'personnel' || personnelStructure.blocks.some((block) => block.catalogSections?.includes(section))) ? <PersonnelGroups key={`${organizationId}:${section}`} data={personnelConfig.currentData} section={section} query={directoryQuery} selectedId={isPersonnelCatalog ? personnelGroupId : null} onSelect={(id) => setSearch((prev) => { const next = new URLSearchParams(prev); next.set('catalog', PERSONNEL_CATALOG_ID); next.delete('sampleGroup'); if (id) next.set('personnelGroup', id); else next.delete('personnelGroup'); return next }, { replace: true })} /> : null}
+                  {open && (section === 'samples' || (sampleConfig.currentData && registrationSteps(sampleConfig.currentData).some((step) => step.catalogSections?.includes(section)))) ? <SampleGroups organizationId={organizationId} section={section} query={directoryQuery} selectedId={isSampleCatalog ? sampleGroupId : null} editable={canConfigureSamples} onSelect={(id) => setSearch((prev) => { const next = new URLSearchParams(prev); next.set('catalog', SAMPLE_ATTRIBUTE_CATALOG_ID); next.delete('personnelGroup'); if (id) next.set('sampleGroup', id); else next.delete('sampleGroup'); return next }, { replace: true })} /> : null}
+                  {open ? <DirectoryGroups organizationId={organizationId} directories={sorted} permissions={permissions} section={section} query={directoryQuery} selectedId={directory?.id ?? null} onSelect={(id) => selectDirectory(id ?? CATALOG_ALL_ID)} onAddField={(id) => { selectDirectory(id); setFocusDirectoryId(id); setEditor({ mode: 'create' }) }} /> : null}
+                </div>
               })}
+              <button type="button" onClick={() => selectDirectory(CATALOG_ALL_ID)} className={cn('w-full rounded-lg px-2 py-2 text-left text-sm', isAllCatalog && 'bg-primary/10 font-medium')}>
+                {t('directories.catalog.all-attributes')} · {allAttributesCount}
+              </button>
             </div>
           </aside>
 
@@ -472,16 +461,22 @@ export function AttributeCatalogTab({
             <div className="mb-4 md:hidden">
               <LabelledSelect
                 label={t('directories.catalog.directories')}
-                value={isSampleCatalog ? SAMPLE_ATTRIBUTE_CATALOG_ID : isAllCatalog ? CATALOG_ALL_ID : directory?.id ?? CATALOG_ALL_ID}
+                value={isPersonnelCatalog ? PERSONNEL_CATALOG_ID : isSampleCatalog ? SAMPLE_ATTRIBUTE_CATALOG_ID : isAllCatalog ? CATALOG_ALL_ID : directory?.id ?? CATALOG_ALL_ID}
                 onChange={selectDirectory}
                 options={[
+                  { value: PERSONNEL_CATALOG_ID, label: t('directories.sections.personnel') },
                   { value: SAMPLE_ATTRIBUTE_CATALOG_ID, label: t('directories.sections.samples') },
                   { value: CATALOG_ALL_ID, label: t('directories.catalog.all-attributes') },
                   ...sorted.map((item) => ({ value: item.id, label: item.title })),
                 ]}
               />
             </div>
-            {isSampleCatalog ? (
+            {isPersonnelCatalog ? <>
+              <div className="mb-3 md:hidden"><LabelledSelect label={t('directories.catalog.columns.group')} value={personnelGroupId ?? PERSONNEL_CATALOG_ID}
+                onChange={(id) => setSearch((prev) => { const next = new URLSearchParams(prev); if (id === PERSONNEL_CATALOG_ID) next.delete('personnelGroup'); else next.set('personnelGroup', id); return next }, { replace: true })}
+                options={[{ value: PERSONNEL_CATALOG_ID, label: t('directories.catalog.all-attributes') }, ...personnelStructure.blocks.map((block) => ({ value: block.id, label: block.label }))]} /></div>
+              <PersonnelAttributeCatalog key={organizationId} organizationId={organizationId} groupId={personnelGroupId} query={attributeQuery} onQuery={setAttributeQuery} />
+            </> : isSampleCatalog ? (
               <SampleAttributeCatalog
                 organizationId={organizationId}
                 groupId={sampleGroupId}
@@ -489,7 +484,7 @@ export function AttributeCatalogTab({
                 query={attributeQuery}
               />
             ) : !isAllCatalog && directory ? (
-              <div className="flex gap-4 border-b border-border" role="tablist" aria-label={directory.title}>
+              <div className="flex h-8 gap-4 border-b border-border" role="tablist" aria-label={directory.title}>
                 <TabButton active={panel === 'attributes'} onClick={() => setPanel('attributes')}>
                   {t('directories.catalog.tabs.attributes', { count: directory.fields.length })}
                 </TabButton>
@@ -499,7 +494,8 @@ export function AttributeCatalogTab({
               </div>
             ) : null}
 
-            {isSampleCatalog ? null : panel === 'settings' && directory && !isAllCatalog ? (
+            {isAllCatalog ? <h3 className="mb-3 flex h-8 items-center text-sm font-semibold">{t('directories.catalog.all-attributes')}</h3> : null}
+            {isSampleCatalog || isPersonnelCatalog ? null : panel === 'settings' && directory && !isAllCatalog ? (
               <div className="pt-4">
                 <DirectoryAttributeSettings
                   key={directory.id}
@@ -521,7 +517,7 @@ export function AttributeCatalogTab({
                 />
               </div>
             ) : (
-              <div className={cn('space-y-3', !isAllCatalog && directory ? 'pt-4' : undefined)}>
+              <div className={cn('space-y-3', !isAllCatalog && directory ? 'pt-3' : undefined)}>
                 <div className="relative min-w-0">
                   <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
                   <Input
@@ -551,8 +547,8 @@ export function AttributeCatalogTab({
                           <TableHead>{t('directories.catalog.columns.group')}</TableHead>
                           <TableHead>{t('directories.catalog.columns.name')}</TableHead>
                           <TableHead>{t('directories.catalog.columns.type')}</TableHead>
-                          <TableHead>{t('directories.catalog.columns.constraints')}</TableHead>
                           <TableHead>{t('directories.catalog.columns.required')}</TableHead>
+                          <TableHead>{t('directories.catalog.columns.constraints')}</TableHead>
                           <TableHead>{t('directories.catalog.columns.status')}</TableHead>
                           <TableHead className="w-12"><span className="sr-only">{t('directories.catalog.columns.actions')}</span></TableHead>
                         </TableRow>
@@ -612,8 +608,8 @@ export function AttributeCatalogTab({
                           </TableHead>
                           <TableHead>{t('directories.catalog.columns.name')}</TableHead>
                           <TableHead>{t('directories.catalog.columns.type')}</TableHead>
-                          <TableHead>{t('directories.catalog.columns.constraints')}</TableHead>
                           <TableHead>{t('directories.catalog.columns.required')}</TableHead>
+                          <TableHead>{t('directories.catalog.columns.constraints')}</TableHead>
                           <TableHead>{t('directories.catalog.columns.status')}</TableHead>
                           <TableHead className="w-12"><span className="sr-only">{t('directories.catalog.columns.actions')}</span></TableHead>
                         </TableRow>
@@ -800,14 +796,14 @@ function AllAttributeRow({
   return (
     <TableRow>
       <TableCell className="text-muted-foreground">{row.directoryTitle}</TableCell>
-      <TableCell className="font-medium">{field.label}</TableCell>
+      <TableCell className="font-medium">{canEdit ? <Button type="button" variant="link" className="h-auto justify-start p-0 text-left" onClick={onEdit}>{field.label}</Button> : field.label}</TableCell>
       <TableCell>{t(`directories.catalog.types.${field.type}`, { defaultValue: field.type })}</TableCell>
-      <TableCell><AttributeConstraintCell field={field} /></TableCell>
       <TableCell>
         <span className="inline-flex rounded-full bg-muted px-2 py-0.5 text-xs">
           {field.required ? t('directories.value-yes') : t('directories.value-no')}
         </span>
       </TableCell>
+      <TableCell><AttributeConstraintCell field={field} /></TableCell>
       <TableCell>
         <span className="flex flex-wrap items-center gap-1">
           <span className={cn(
@@ -960,14 +956,14 @@ function AttributeRow({
           <GripVertical className="h-4 w-4" />
         </button>
       </TableCell>
-      <TableCell className="font-medium">{field.label}</TableCell>
+      <TableCell className="font-medium">{canEdit ? <Button type="button" variant="link" className="h-auto justify-start p-0 text-left" onClick={onEdit}>{field.label}</Button> : field.label}</TableCell>
       <TableCell>{t(`directories.catalog.types.${field.type}`, { defaultValue: field.type })}</TableCell>
-      <TableCell><AttributeConstraintCell field={field} /></TableCell>
       <TableCell>
         <span className="inline-flex rounded-full bg-muted px-2 py-0.5 text-xs">
           {field.required ? t('directories.value-yes') : t('directories.value-no')}
         </span>
       </TableCell>
+      <TableCell><AttributeConstraintCell field={field} /></TableCell>
       <TableCell>
         <span className="flex flex-wrap items-center gap-1">
           <span className={cn(

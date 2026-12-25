@@ -103,7 +103,7 @@ describe('attribute catalog writes', () => {
       required: true,
       archived: false,
       type: 'text',
-      constraints: undefined,
+      constraints: {},
     })
     expect(replaceField(registry, 'name', { label: 'Имя', required: false, archived: true, type: 'text' })).toEqual([
       { id: 'name', label: 'Имя', required: true, archived: false, type: 'text' },

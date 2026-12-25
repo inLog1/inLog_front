@@ -2,6 +2,7 @@ import { hasCorporateSuperadmin } from '../../../entities/access/model/grants'
 import { inheritAccess, layerAllows } from '../../../entities/personnel/model/access'
 import { repeatingStorageId } from '../../../entities/personnel/model/projection'
 import { stringTypesCompatible } from '../../../entities/personnel/model/field-rules'
+import { compatibleSampleRegistryConfig } from '../../../entities/sample/model/registry-config'
 import { valueOccupied } from '../../../entities/personnel/model/rules'
 import { defaultScheduleViews } from '../../../entities/personnel/model/system-records'
 import {
@@ -11,6 +12,7 @@ import {
 import { columnCatalog, filterCatalog, isPersonnelTableId, requiredColumn } from '../../../entities/personnel/model/table-config'
 import {
   COLUMN_FIO,
+  DIRECTORY_CATALOG_SECTIONS,
   COLUMN_STATE,
   IDENTITY_FIELD_KEYS,
   PERSONNEL_BLOCK_KINDS,
@@ -19,6 +21,7 @@ import {
   STANDARD_CARD_TABS,
   STANDARD_SECTION_VIEWS,
   type CatalogAttributeType,
+  type DirectoryField,
   type PersonnelAccessRule,
   type PersonnelBlock,
   type PersonnelConfig,
@@ -48,7 +51,7 @@ const FIELD_KEYS = [
   'archived', 'order', 'constraints', 'access', 'origin',
 ]
 const TAB_KEYS = ['id', 'label', 'order', 'visible', 'archived', 'access', 'builtinKey']
-const BLOCK_KEYS = ['id', 'label', 'tabId', 'kind', 'order', 'visible', 'archived', 'access']
+const BLOCK_KEYS = ['id', 'label', 'tabId', 'kind', 'order', 'visible', 'archived', 'access', 'catalogSections']
 const VIEW_KEYS = ['id', 'label', 'order', 'visible']
 
 export type ConfigError = { error: string; fieldId?: string }
@@ -155,11 +158,25 @@ function parseOrigin(raw: unknown): PersonnelFieldOrigin | ConfigError {
   return { error: 'invalid_config' }
 }
 
-function findAttribute(state: MockState, organizationId: number, attributeId: string) {
+export function findCatalogAttribute(state: MockState, organizationId: number, attributeId: string, seen = new Set<string>()): Pick<DirectoryField, 'id' | 'label' | 'type' | 'required' | 'archived' | 'constraints'> | null {
+  if (seen.has(attributeId)) return null
+  seen.add(attributeId)
   for (const directory of state.directoryDefinitions ?? []) {
     if (directory.organizationId !== organizationId) continue
     const field = directory.fields.find((item) => item.id === attributeId && !item.archived)
     if (field) return field
+  }
+  const personnel = state.personnelConfigs.find((config) => config.organizationId === organizationId)?.fields.find((field) => field.id === attributeId && !field.archived && field.type !== 'directory')
+  if (personnel && personnel.type !== 'directory') {
+    if (personnel.origin?.type === 'attribute') return findCatalogAttribute(state, organizationId, personnel.origin.attributeId, seen)
+    return { ...personnel, type: personnel.type }
+  }
+  if (attributeId.startsWith('sample-attribute:')) {
+    const sample = compatibleSampleRegistryConfig(state.sampleRegistrySettings?.[organizationId]).fields.find((field) => field.id === attributeId.slice('sample-attribute:'.length) && !field.archived)
+    if (sample && sample.type !== 'constructor' && sample.type !== 'select') {
+      if (sample.attributeId) return findCatalogAttribute(state, organizationId, sample.attributeId, seen)
+      return { id: attributeId, label: sample.label, type: sample.type === 'document' ? 'file' : sample.type, required: sample.requiredOverride ?? Boolean(sample.required), archived: false, constraints: sample.constraints }
+    }
   }
   return null
 }
@@ -334,10 +351,13 @@ function parseBlocks(
     const access = parseAccess(block.access, knownRoles)
     if ('error' in access) return access
     const id = typeof block.id === 'string' ? block.id : ''
+    const catalogSections = block.catalogSections as PersonnelBlock['catalogSections']
+    if (catalogSections !== undefined && (!Array.isArray(catalogSections) || catalogSections.length === 0 || catalogSections.some((section) => !(DIRECTORY_CATALOG_SECTIONS as readonly string[]).includes(section)) || new Set(catalogSections).size !== catalogSections.length)) return { error: 'invalid_config' }
     if (id.startsWith('new:')) {
       const nextId = `block-${crypto.randomUUID()}`
       blocks.push({
         id: nextId,
+        catalogSections,
         tabId: block.tabId,
         label: block.label.trim(),
         kind: block.kind as PersonnelBlock['kind'],
@@ -354,9 +374,12 @@ function parseBlocks(
     if (previous) {
       if (seen.has(previous.id)) return { error: 'invalid_config' }
       if (previous.system && previous.kind !== block.kind) return { error: 'system_field' }
+      if (previous.id.endsWith(':personal') && (!block.visible || block.archived)) return { error: 'system_field' }
+      if (previous.id.endsWith(':personal') && catalogSections && !catalogSections.includes('personnel')) return { error: 'system_field' }
       seen.add(previous.id)
       blocks.push({
         ...previous,
+        catalogSections: catalogSections ?? previous.catalogSections,
         tabId: block.tabId,
         label: block.label.trim(),
         kind: previous.system ? previous.kind : block.kind as PersonnelBlock['kind'],
@@ -372,6 +395,7 @@ function parseBlocks(
     seen.add(id)
     blocks.push({
       id,
+      catalogSections,
       tabId: block.tabId,
       label: block.label.trim(),
       kind: block.kind as PersonnelBlock['kind'],
@@ -383,6 +407,7 @@ function parseBlocks(
     })
     idMap.set(id, id)
   }
+  if ((current.blocks ?? []).some((block) => block.id.endsWith(':personal') && !seen.has(block.id))) return { error: 'system_field' }
   return { blocks, idMap }
 }
 
@@ -445,6 +470,7 @@ function parseFields(
     fields.push(next.field)
   }
   for (const previous of current.fields) {
+    if (!seen.has(previous.id) && fields.some((field) => field.origin?.type === 'attribute' && field.origin.attributeId === previous.id)) return { error: 'field_in_use', fieldId: previous.id }
     if (previous.system && !seen.has(previous.id)) return { error: 'system_field', fieldId: previous.id }
     if (!previous.system && !seen.has(previous.id) && fieldHasData(state, current.organizationId, previous.id)) {
       return { error: 'field_in_use', fieldId: previous.id }
@@ -523,7 +549,7 @@ function createField(
   let nextConstraints = constraints
   let nextDirectory = directoryKey
   if (origin.type === 'attribute' || origin.type === 'attribute-copy') {
-    const attribute = findAttribute(state, current.organizationId, origin.attributeId)
+    const attribute = findCatalogAttribute(state, current.organizationId, origin.attributeId)
     if (!attribute) return { error: 'invalid_config' }
     type = catalogType(attribute.type)
     if (origin.type === 'attribute') {
@@ -576,7 +602,7 @@ function applyExistingField(
   let nextConstraints = constraints
   const linked = previous.origin?.type === 'attribute' ? previous.origin : origin.type === 'attribute' ? origin : null
   if (linked && linked.type === 'attribute') {
-    const attribute = findAttribute(state, current.organizationId, linked.attributeId)
+    const attribute = findCatalogAttribute(state, current.organizationId, linked.attributeId)
     if (!attribute) {
       if (type !== previous.type || nextDirectory != null) return { error: 'type_change_blocked', fieldId: previous.id }
       type = previous.type
@@ -598,6 +624,7 @@ function applyExistingField(
   if (!previous.system && (previous.type !== type || (previous.directoryKey ?? null) !== nextDirectory) && fieldHasData(state, current.organizationId, previous.id) && !stringTypesCompatible(previous.type, type)) {
     return { error: 'type_change_blocked', fieldId: previous.id }
   }
+  if (previous.type !== type && !stringTypesCompatible(previous.type, type) && current.fields.some((consumer) => consumer.origin?.type === 'attribute' && consumer.origin.attributeId === previous.id && fieldHasData(state, current.organizationId, consumer.id))) return { error: 'type_change_blocked', fieldId: previous.id }
   if (type === 'directory') {
     const definition = (state.directoryDefinitions ?? []).find((entry) => entry.organizationId === current.organizationId && entry.key === nextDirectory)
     if (!definition) return { error: 'invalid_config' }
@@ -728,7 +755,7 @@ function parseScheduleViews(
 }
 
 function parseColumns(fields: PersonnelField[], blocks: PersonnelBlock[], raw: unknown[]): { columns: string[] } | ConfigError {
-  if (!raw.includes(COLUMN_FIO) || !raw.includes(COLUMN_STATE)) return { error: 'system_field' }
+  if (!raw.includes(COLUMN_FIO)) return { error: 'system_field' }
   const repeating = new Set(blocks.filter((block) => block.kind === 'repeating').map((block) => block.id))
   const allowed = new Set(fields.filter((field) => field.visible && !field.archived && !(field.blockId && repeating.has(field.blockId))).map((field) => field.id))
   allowed.add(COLUMN_FIO)
@@ -736,7 +763,7 @@ function parseColumns(fields: PersonnelField[], blocks: PersonnelBlock[], raw: u
   const columns: string[] = []
   for (const item of raw) {
     if (typeof item !== 'string' || !allowed.has(item) || columns.includes(item)) return { error: 'invalid_config' }
-    columns.push(item)
+    if (item !== COLUMN_STATE) columns.push(item)
   }
   return { columns }
 }

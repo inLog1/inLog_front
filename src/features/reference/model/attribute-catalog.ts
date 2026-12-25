@@ -201,13 +201,13 @@ export function editableFieldPatch(
   if (isProtectedCatalogField(directory, field)) {
     return { label, required: field.required, archived: field.archived, type: field.type, constraints: field.constraints }
   }
-  const constraints = normalizeConstraintsForWrite(field.type, draft.constraints ?? field.constraints ?? {})
+  const constraints = normalizeConstraintsForWrite(draft.type, draft.constraints ?? {})
   return {
     label,
     required: draft.required,
     archived: draft.archived,
-    type: field.type,
-    constraints,
+    type: draft.type,
+    constraints: constraints ?? {},
   }
 }
 

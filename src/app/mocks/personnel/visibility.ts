@@ -8,7 +8,7 @@ import type {
   PersonnelValue,
 } from '../../../entities/personnel/model/types'
 import type { MockState } from '../db/types'
-import { viewerIsSuperadmin, viewerRoleIds } from './config-write'
+import { findCatalogAttribute, viewerIsSuperadmin, viewerRoleIds } from './config-write'
 
 export type ViewerAccess = {
   roleIds: string[]
@@ -25,12 +25,14 @@ export function viewerAccess(state: MockState, userId: number, organizationId: n
 }
 
 function overlayField(state: MockState, config: PersonnelConfig, field: PersonnelField): PersonnelField {
+  if (field.type === 'directory' && field.directoryKey) {
+    const directory = state.directoryDefinitions.find((item) => item.organizationId === config.organizationId && item.key === field.directoryKey)
+    return directory ? { ...field, label: directory.title } : field
+  }
   if (field.origin?.type !== 'attribute') return field
   const attributeId = field.origin.attributeId
-  for (const directory of state.directoryDefinitions ?? []) {
-    if (directory.organizationId !== config.organizationId) continue
-    const attribute = directory.fields.find((item) => item.id === attributeId)
-    if (!attribute) continue
+  const attribute = findCatalogAttribute(state, config.organizationId, attributeId)
+  if (attribute) {
     if (attribute.archived) return field
     const nextType = attribute.type
     const occupied = (state.employees ?? []).some((employee) =>
@@ -40,6 +42,7 @@ function overlayField(state: MockState, config: PersonnelConfig, field: Personne
     return {
       ...field,
       label: attribute.label,
+      ...((attributeId.startsWith('pf:') || attributeId.startsWith('sample-attribute:')) ? { required: attribute.required } : {}),
       type,
       constraints: { ...(attribute.constraints ?? {}), compareDateFieldId: field.constraints?.compareDateFieldId, compareDateOp: field.constraints?.compareDateOp },
       directoryKey: null,

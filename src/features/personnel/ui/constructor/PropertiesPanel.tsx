@@ -1,8 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { inheritAccess } from '../../../../entities/personnel/model/access'
+import { PersonnelFieldComposer } from '../../../../entities/personnel'
+import { useGetSampleRegistryConfigQuery } from '../../../../entities/sample/model/sampleApi'
+import { sampleAttributeSourceGroups } from '../../../../entities/sample/model/section-schema'
 import { FIELD_CONSUMERS } from '../../../../entities/personnel/model/system-records'
-import type { DirectoryDefinition, PersonnelAccessRule, PersonnelField, PersonnelFieldOrigin, PersonnelFieldType } from '../../../../entities/personnel/model/types'
+import type { DirectoryDefinition, PersonnelFieldType } from '../../../../entities/personnel/model/types'
 import { PERSONNEL_FIELD_TYPES } from '../../../../entities/personnel/model/types'
 import { Button } from '../../../../shared/ui/button'
 import { Input } from '../../../../shared/ui/input'
@@ -40,19 +42,15 @@ import {
 import { RequiredMark } from './chrome'
 import { controlClass } from './controls'
 
-const FIELD_TYPES = PERSONNEL_FIELD_TYPES.filter((type) => type !== 'directory')
-
 export type CardSelection =
   | { kind: 'tab'; id: string }
   | { kind: 'block'; id: string }
   | { kind: 'field'; id: string }
 
-type Role = { id: string; displayName: string }
-
 export function PropertiesPanel({
+  organizationId,
   draft,
   selection,
-  roles,
   occupied,
   directories,
   composer,
@@ -64,9 +62,9 @@ export function PropertiesPanel({
   onFailure,
   onClearNotice,
 }: {
+  organizationId: number
   draft: ConstructorDraft
   selection: CardSelection | null
-  roles: Role[]
   occupied: ReadonlySet<string>
   directories: DirectoryDefinition[]
   composer: { tabId: string; blockId: string | null } | null
@@ -79,6 +77,7 @@ export function PropertiesPanel({
   onClearNotice: () => void
 }) {
   const { t } = useTranslation()
+  const sampleSources = useGetSampleRegistryConfigQuery(organizationId)
   const apply = (result: ConstructorDraft | DraftFailure) => {
     if (typeof result === 'string') onFailure(result)
     else {
@@ -90,8 +89,10 @@ export function PropertiesPanel({
 
   if (composer) {
     return (
-      <FieldComposer
+      <PersonnelFieldComposer
+        organizationId={organizationId}
         directories={directories}
+        additionalGroups={sampleSources.currentData ? sampleAttributeSourceGroups(sampleSources.currentData) : []}
         onCancel={() => onCompose(null)}
         onCreate={(field) => {
           const next = insertField(draft, { ...field, tabId: composer.tabId, blockId: composer.blockId })
@@ -114,7 +115,6 @@ export function PropertiesPanel({
         <TabProperties
           draft={draft}
           tabId={selection.id}
-          roles={roles}
           focusToken={focusToken}
           onChange={onChange}
           onSelect={onSelect}
@@ -133,7 +133,6 @@ export function PropertiesPanel({
         <BlockProperties
           draft={draft}
           blockId={selection.id}
-          roles={roles}
           occupied={occupied}
           focusToken={focusToken}
           onChange={onChange}
@@ -150,7 +149,6 @@ export function PropertiesPanel({
         <FieldProperties
           draft={draft}
           fieldId={selection.id}
-          roles={roles}
           occupied={occupied}
           directories={directories}
           focusToken={focusToken}
@@ -179,7 +177,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function TabProperties({
   draft,
   tabId,
-  roles,
   focusToken,
   onChange,
   onSelect,
@@ -189,7 +186,6 @@ function TabProperties({
 }: {
   draft: ConstructorDraft
   tabId: string
-  roles: Role[]
   focusToken: number
   onChange: (draft: ConstructorDraft) => void
   onSelect: (selection: CardSelection) => void
@@ -217,9 +213,6 @@ function TabProperties({
           onChange={(checked) => onApply(checked ? updateTab(draft, tab.id, { visible: true, archived: false }) : hideTab(draft, tab.id))}
         />
       </Section>
-      <Section title={t('personnel.constructor.sections.access')}>
-        <AccessEditor rule={tab.access ?? inheritAccess()} roles={roles} onChange={(access) => onChange(updateTab(draft, tab.id, { access }))} />
-      </Section>
       <Section title={t('personnel.constructor.sections.actions')}>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" size="sm" onClick={() => {
@@ -236,7 +229,7 @@ function TabProperties({
           >{t('personnel.constructor.add-repeating')}</Button>
           {canDuplicateTab(tab) ? <Button type="button" variant="outline" size="sm" onClick={onDuplicate}>{t('personnel.constructor.duplicate')}</Button> : null}
           {canHideTab(draft, tab) && tab.visible !== false ? <Button type="button" variant="outline" size="sm" onClick={() => onApply(hideTab(draft, tab.id))}>{t('personnel.constructor.hide')}</Button> : null}
-          {canDeleteTab(draft, tab) ? <Button type="button" variant="outline" size="sm" onClick={() => onApply(deleteTab(draft, tab.id))}>{t('personnel.constructor.remove-tab')}</Button> : null}
+          {canDeleteTab(draft, tab) ? <Button type="button" variant="outline" size="sm" onClick={() => { if (typeof window === 'undefined' || window.confirm(t('personnel.constructor.delete-confirm'))) onApply(deleteTab(draft, tab.id)) }}>{t('personnel.constructor.remove-tab')}</Button> : null}
         </div>
         <Button type="button" variant="ghost" size="sm" className="justify-start px-0" onClick={() => onCompose({ tabId: tab.id, blockId: null })}>{t('personnel.constructor.add-field')}</Button>
       </Section>
@@ -247,7 +240,6 @@ function TabProperties({
 function BlockProperties({
   draft,
   blockId,
-  roles,
   occupied,
   focusToken,
   onChange,
@@ -257,7 +249,6 @@ function BlockProperties({
 }: {
   draft: ConstructorDraft
   blockId: string
-  roles: Role[]
   occupied: ReadonlySet<string>
   focusToken: number
   onChange: (draft: ConstructorDraft) => void
@@ -292,15 +283,12 @@ function BlockProperties({
           onChange={(checked) => onApply(checked ? updateBlock(draft, block.id, { visible: true, archived: false }) : hideBlock(draft, block.id))}
         />
       </Section>
-      <Section title={t('personnel.constructor.sections.access')}>
-        <AccessEditor rule={block.access ?? inheritAccess()} roles={roles} onChange={(access) => onChange(updateBlock(draft, block.id, { access }))} />
-      </Section>
       <Section title={t('personnel.constructor.sections.actions')}>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" size="sm" onClick={() => onCompose({ tabId: block.tabId, blockId: block.id })}>{t('personnel.constructor.add-field')}</Button>
           {canDuplicateBlock(block) ? <Button type="button" variant="outline" size="sm" onClick={onDuplicate}>{t('personnel.constructor.duplicate')}</Button> : null}
           {canHideBlock(draft, block) && block.visible ? <Button type="button" variant="outline" size="sm" onClick={() => onApply(hideBlock(draft, block.id))}>{t('personnel.constructor.hide')}</Button> : null}
-          {canDeleteBlock(draft, block, occupied) ? <Button type="button" variant="outline" size="sm" onClick={() => onApply(deleteBlock(draft, block.id, occupied))}>{t('personnel.constructor.remove-block')}</Button> : null}
+          {canDeleteBlock(draft, block) ? <Button type="button" variant="outline" size="sm" onClick={() => { if (typeof window === 'undefined' || window.confirm(t('personnel.constructor.delete-confirm'))) onApply(deleteBlock(draft, block.id, occupied)) }}>{t('personnel.constructor.remove-block')}</Button> : null}
         </div>
       </Section>
     </>
@@ -310,7 +298,6 @@ function BlockProperties({
 function FieldProperties({
   draft,
   fieldId,
-  roles,
   occupied,
   directories,
   focusToken,
@@ -320,7 +307,6 @@ function FieldProperties({
 }: {
   draft: ConstructorDraft
   fieldId: string
-  roles: Role[]
   occupied: ReadonlySet<string>
   directories: DirectoryDefinition[]
   focusToken: number
@@ -335,7 +321,7 @@ function FieldProperties({
   const manual = directories.filter((item) => !item.archived)
   const attributes = manual.flatMap((directory) => directory.fields.filter((item) => !item.archived).map((item) => ({ ...item, directory })))
   const attributeId = field.origin?.type === 'attribute' || field.origin?.type === 'attribute-copy' ? field.origin.attributeId : null
-  const attribute = attributes.find((item) => item.id === attributeId)
+  const attribute = attributeId ? attributes.find((item) => item.id === attributeId) : undefined
   const identity = identityField(field)
   return (
     <>
@@ -381,22 +367,18 @@ function FieldProperties({
       <Section title={t('personnel.constructor.sections.source')}>
         <p className="text-sm">{t(`personnel.constructor.origins.${field.origin?.type ?? 'custom'}`)}</p>
         {field.type === 'directory' ? (
-          <label className="grid gap-1 text-sm">
-            {t('personnel.directory')}
-            <select
-              className={controlClass}
-              value={field.directoryKey ?? ''}
-              disabled={field.system || linked}
-              aria-label={t('personnel.directory')}
-              onChange={(event) => onChange(updateField(draft, field.id, { directoryKey: event.target.value || null, type: 'directory', origin: { type: 'directory' } }))}
-            >
-              <option value="">{t('personnel.constructor.directory-unused')}</option>
-              {manual.map((directory) => <option key={directory.id} value={directory.key ?? directory.id}>{directory.title}</option>)}
-            </select>
-          </label>
+          <select className={controlClass} value={field.directoryKey ?? ''} disabled aria-label={t('personnel.directory')}>
+            <option value="">{t('personnel.constructor.directory-unused')}</option>
+            {manual.map((directory) => <option key={directory.id} value={directory.key ?? directory.id}>{directory.title}</option>)}
+          </select>
         ) : null}
         {attribute ? (
-          <p className="text-sm text-muted-foreground">{t('personnel.constructor.attribute')}: {attribute.label}</p>
+          <div className="grid gap-1">
+            <select className={controlClass} value={attribute.id} disabled aria-label={t('personnel.constructor.attribute')}>
+              <option value={attribute.id}>{attribute.label}</option>
+            </select>
+            <p className="text-xs text-muted-foreground">{t('personnel.constructor.attribute-group')}: {attribute.directory.title}</p>
+          </div>
         ) : null}
         <label className="grid gap-1 text-sm">
           {t('personnel.tab')}
@@ -433,17 +415,14 @@ function FieldProperties({
           </label>
         ) : null}
       </Section>
-      <Section title={t('personnel.constructor.sections.access')}>
-        <AccessEditor rule={field.access ?? inheritAccess()} roles={roles} onChange={(access) => onChange(updateField(draft, field.id, { access }))} />
-      </Section>
       {field.system ? <p className="rounded-md border border-border bg-muted/50 px-3 py-2 text-xs text-muted-foreground">{t('personnel.constructor.system-locked')}</p> : null}
       <Section title={t('personnel.constructor.sections.actions')}>
         <div className="flex flex-wrap gap-2">
           {canDuplicateField(field) ? <Button type="button" variant="outline" size="sm" onClick={onDuplicate}>{t('personnel.constructor.duplicate')}</Button> : null}
           {canHideField(field) && field.visible ? <Button type="button" variant="outline" size="sm" onClick={() => onApply(hideField(draft, field.id))}>{t('personnel.constructor.hide')}</Button> : null}
-          {canDeleteField(field, occupied) ? <Button type="button" variant="outline" size="sm" onClick={() => onApply(deleteField(draft, field.id, occupied))}>{t('personnel.constructor.remove-field')}</Button> : null}
+          {canDeleteField(field) ? <Button type="button" variant="outline" size="sm" onClick={() => { if (typeof window === 'undefined' || window.confirm(t('personnel.constructor.delete-confirm'))) onApply(deleteField(draft, field.id, occupied)) }}>{t('personnel.constructor.remove-field')}</Button> : null}
         </div>
-        {!canDeleteField(field, occupied) ? <p className="text-xs text-muted-foreground">{t('personnel.constructor.hide-instead')}</p> : null}
+        {!canDeleteField(field) ? <p className="text-xs text-muted-foreground">{t('personnel.constructor.hide-instead')}</p> : null}
       </Section>
     </>
   )
@@ -468,7 +447,7 @@ function NameField({
 }) {
   useEffect(() => {
     if (!focusToken) return
-    document.getElementById(id)?.focus()
+    document.getElementById(id)?.focus({ preventScroll: true })
   }, [focusToken, id])
   return (
     <label className="grid gap-1 text-sm" htmlFor={id}>
@@ -484,144 +463,5 @@ function Toggle({ label, checked, disabled, onChange }: { label: string; checked
       <span>{label}</span>
       <Switch checked={checked} disabled={disabled} onCheckedChange={onChange} aria-label={label} />
     </label>
-  )
-}
-
-function AccessEditor({ rule, roles, onChange }: { rule: PersonnelAccessRule; roles: Role[]; onChange: (rule: PersonnelAccessRule) => void }) {
-  const { t } = useTranslation()
-  return (
-    <div className="grid gap-2">
-      <label className="grid gap-1 text-sm">
-        {t('personnel.constructor.access')}
-        <select
-          className={controlClass}
-          value={rule.mode}
-          aria-label={t('personnel.constructor.access')}
-          onChange={(event) => onChange(event.target.value === 'roles' ? { mode: 'roles', viewRoleIds: rule.viewRoleIds, editRoleIds: rule.editRoleIds } : inheritAccess())}
-        >
-          <option value="inherit">{t('personnel.constructor.access-inherit')}</option>
-          <option value="roles">{t('personnel.constructor.access-roles')}</option>
-        </select>
-      </label>
-      {rule.mode === 'roles' ? roles.map((role) => (
-        <fieldset key={role.id} className="grid gap-1 rounded-md border border-border px-2 py-2">
-          <legend className="px-1 text-xs text-muted-foreground">{role.displayName}</legend>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={rule.viewRoleIds.includes(role.id)}
-              onChange={(event) => {
-                const viewRoleIds = event.target.checked ? [...rule.viewRoleIds, role.id] : rule.viewRoleIds.filter((id) => id !== role.id)
-                onChange({ ...rule, viewRoleIds, editRoleIds: rule.editRoleIds.filter((id) => viewRoleIds.includes(id)) })
-              }}
-            />
-            {t('personnel.constructor.can-view')}
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={rule.editRoleIds.includes(role.id)}
-              onChange={(event) => {
-                const editRoleIds = event.target.checked ? [...rule.editRoleIds, role.id] : rule.editRoleIds.filter((id) => id !== role.id)
-                const viewRoleIds = event.target.checked && !rule.viewRoleIds.includes(role.id) ? [...rule.viewRoleIds, role.id] : rule.viewRoleIds
-                onChange({ ...rule, viewRoleIds, editRoleIds })
-              }}
-            />
-            {t('personnel.constructor.can-edit')}
-          </label>
-        </fieldset>
-      )) : null}
-    </div>
-  )
-}
-
-function FieldComposer({
-  directories,
-  onCancel,
-  onCreate,
-}: {
-  directories: DirectoryDefinition[]
-  onCancel: () => void
-  onCreate: (field: PersonnelField) => void
-}) {
-  const { t } = useTranslation()
-  const [label, setLabel] = useState(t('personnel.custom-field'))
-  const [type, setType] = useState<PersonnelFieldType>('text')
-  const [directoryKey, setDirectoryKey] = useState('')
-  const [attributeId, setAttributeId] = useState('')
-  const manual = directories.filter((item) => !item.archived)
-  const attributes = manual.flatMap((directory) => directory.fields.filter((field) => !field.archived).map((field) => ({ ...field, directory })))
-  const make = (origin: PersonnelFieldOrigin, next: Partial<PersonnelField> = {}): PersonnelField => ({
-    id: `new:field:${crypto.randomUUID()}`,
-    key: 'custom',
-    label,
-    tabId: '',
-    blockId: null,
-    group: 'custom',
-    type,
-    directoryKey: null,
-    required: false,
-    visible: true,
-    system: false,
-    archived: false,
-    order: 0,
-    sourceOwned: false,
-    access: inheritAccess(),
-    origin,
-    ...next,
-  })
-  return (
-    <div className="grid gap-3 p-4">
-      <h2 className="text-sm font-semibold">{t('personnel.constructor.add-field')}</h2>
-      <label className="grid gap-1 text-sm">
-        <span>{t('personnel.field-label')}<RequiredMark /></span>
-        <Input aria-label={t('personnel.field-label')} value={label} maxLength={120} onChange={(event) => setLabel(event.target.value)} />
-      </label>
-      <select className={controlClass} value={type} onChange={(event) => setType(event.target.value as PersonnelFieldType)} aria-label={t('personnel.field-type')}>
-        {FIELD_TYPES.map((item) => <option key={item} value={item}>{t(`personnel.types.${item}`)}</option>)}
-      </select>
-      <Button type="button" disabled={!label.trim()} onClick={() => onCreate(make({ type: 'custom' }))}>{t('personnel.constructor.origin-custom')}</Button>
-      <label className="grid gap-1 text-sm">
-        {t('personnel.directory')}
-        <select className={controlClass} value={directoryKey} aria-label={t('personnel.directory')} onChange={(event) => setDirectoryKey(event.target.value)}>
-          <option value="">{t('personnel.choose')}</option>
-          {manual.map((directory) => <option key={directory.id} value={directory.key ?? directory.id}>{directory.title}</option>)}
-        </select>
-      </label>
-      <Button
-        type="button"
-        variant="outline"
-        disabled={!directoryKey}
-        onClick={() => onCreate(make({ type: 'directory' }, { type: 'directory', directoryKey, label: manual.find((item) => (item.key ?? item.id) === directoryKey)?.title ?? label }))}
-      >
-        {t('personnel.constructor.origin-directory')}
-      </Button>
-      <label className="grid gap-1 text-sm">
-        {t('personnel.constructor.attribute')}
-        <select className={controlClass} value={attributeId} aria-label={t('personnel.constructor.attribute')} onChange={(event) => setAttributeId(event.target.value)}>
-          <option value="">{t('personnel.choose')}</option>
-          {attributes.map((attribute) => <option key={attribute.id} value={attribute.id}>{attribute.label}</option>)}
-        </select>
-      </label>
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" disabled={!attributeId} onClick={() => {
-          const attribute = attributes.find((item) => item.id === attributeId)
-          if (!attribute) return
-          onCreate(make({ type: 'attribute', attributeId: attribute.id }, { label: attribute.label, type: attribute.type, constraints: attribute.constraints }))
-        }}
-        >
-          {t('personnel.constructor.origin-attribute')}
-        </Button>
-        <Button type="button" variant="outline" disabled={!attributeId} onClick={() => {
-          const attribute = attributes.find((item) => item.id === attributeId)
-          if (!attribute) return
-          onCreate(make({ type: 'attribute-copy', attributeId: attribute.id }, { label: attribute.label, type: attribute.type, constraints: attribute.constraints }))
-        }}
-        >
-          {t('personnel.constructor.origin-copy')}
-        </Button>
-      </div>
-      <Button type="button" variant="ghost" onClick={onCancel}>{t('personnel.constructor.cancel')}</Button>
-    </div>
   )
 }

@@ -1,4 +1,4 @@
-import type { DirectoryAttributeConstraints } from '../../personnel/model/types'
+import type { CatalogAttributeType, DirectoryAttributeConstraints } from '../../personnel/model/types'
 import {
   DEFAULT_REGISTRATION_STEPS,
   registrationSteps,
@@ -11,6 +11,17 @@ import {
 export const SAMPLE_ATTRIBUTE_CATALOG_ID = '__samples__'
 
 export const DEFAULT_SAMPLE_GROUP_IDS = ['origin', 'receipt', 'documents'] as const
+
+export function sampleAttributeSourceGroups(config: SampleRegistryConfig) {
+  return registrationSteps(config).map((step) => ({
+    id: `samples:${step.id}`, label: step.label, sections: step.catalogSections ?? ['samples' as const],
+    attributes: config.fields.filter((field) => field.section === sampleGroupId(step.id) && !field.archived && field.type !== 'select' && field.type !== 'constructor').map((field) => ({
+      id: field.id, sourceId: field.attributeId ?? `sample-attribute:${field.id}`, label: field.label,
+      type: (field.type === 'document' ? 'file' : field.type) as CatalogAttributeType,
+      required: field.requiredOverride ?? Boolean(field.required), constraints: field.constraints,
+    })),
+  }))
+}
 
 export type SectionSchemaOrigin = 'system' | 'user' | 'external'
 
@@ -44,13 +55,14 @@ export type SectionSchema = {
 
 export type SampleStructureOperation =
   | { type: 'add-field'; field: SampleRegistryField }
-  | { type: 'update-field'; fieldId: string; patch: Partial<Pick<SampleRegistryField, 'label' | 'section' | 'required' | 'requiredOverride' | 'constraints' | 'visible' | 'customLabel' | 'source' | 'attributeId' | 'attributeDirectoryId' | 'directoryId' | 'sourceLabel' | 'sourceName' | 'sourceState'>> }
+  | { type: 'update-field'; fieldId: string; patch: Partial<Pick<SampleRegistryField, 'type' | 'label' | 'section' | 'required' | 'requiredOverride' | 'constraints' | 'visible' | 'customLabel' | 'source' | 'attributeId' | 'attributeDirectoryId' | 'directoryId' | 'sourceLabel' | 'sourceName' | 'sourceState'>> }
   | { type: 'move-field'; fieldId: string; section: string }
   | { type: 'archive-field'; fieldId: string }
   | { type: 'restore-field'; fieldId: string }
   | { type: 'delete-field'; fieldId: string }
   | { type: 'add-group'; label: string; id?: `sample-${string}` }
   | { type: 'rename-group'; groupId: string; label: string }
+  | { type: 'group-sections'; groupId: string; sections: import('../../personnel/model/types').DirectoryCatalogSection[] }
   | { type: 'reorder-groups'; groupIds: string[] }
   | { type: 'delete-group'; groupId: string; transferTo?: string }
 

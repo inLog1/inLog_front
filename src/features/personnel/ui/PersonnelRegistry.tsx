@@ -2,15 +2,9 @@ import { useMemo, useState, type ReactNode } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import {
-  AlertTriangle,
   Download,
-  GraduationCap,
   MoreHorizontal,
   Search,
-  Settings,
-  ShieldCheck,
-  UserRound,
-  Users,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -25,8 +19,6 @@ import {
   personInitials,
   personnelError,
   qualificationTone,
-  registryMetrics,
-  systemColumnVisible,
   useArchiveEmployeeMutation,
   type DirectoryOptions,
   type EmployeeListResponse,
@@ -84,7 +76,6 @@ type PendingArchive = { id: string; revision: number; name: string; archived: bo
 export function PersonnelRegistry({
   organizationId,
   rows,
-  metricRows,
   fields,
   columns,
   options,
@@ -93,12 +84,10 @@ export function PersonnelRegistry({
   onArchivedChange,
   onOpen,
   onCreate,
-  onOpenSettings,
   enabledFilters,
 }: {
   organizationId: number
   rows: ListRow[]
-  metricRows: ListRow[]
   fields: PersonnelField[]
   columns: string[]
   options: Record<string, DirectoryOptions> | undefined
@@ -107,7 +96,6 @@ export function PersonnelRegistry({
   onArchivedChange: (archived: boolean) => void
   onOpen: (employeeId: string) => void
   onCreate: () => void
-  onOpenSettings: (source: HTMLButtonElement) => void
   enabledFilters?: { search?: boolean; department?: boolean; position?: boolean; status?: boolean }
 }) {
   const { t } = useTranslation()
@@ -122,10 +110,6 @@ export function PersonnelRegistry({
   const [pageSize, setPageSize] = useState(10)
   const [pending, setPending] = useState<PendingArchive | null>(null)
   const [archiveEmployee, archiveState] = useArchiveEmployeeMutation()
-  const metrics = registryMetrics(metricRows.map((row) => ({
-    archived: row.archived,
-    certificationUntil: row.summary?.certificationUntil ?? '',
-  })), today)
   const departmentChoices = choices(options?.departments?.records, rows.map((row) => ({
     id: row.summary?.departmentId ?? '',
     label: row.summary?.department ?? '',
@@ -189,30 +173,10 @@ export function PersonnelRegistry({
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <MetricCard icon={<Users className="h-5 w-5" />} tone="emerald" value={String(metrics.total)} label={t('personnel.metrics.total')} />
-        <MetricCard icon={<ShieldCheck className="h-5 w-5" />} tone="emerald" value={t('personnel.metrics.no-data')} label={t('personnel.metrics.admitted')} muted />
-        <MetricCard icon={<GraduationCap className="h-5 w-5" />} tone="amber" value={t('personnel.metrics.no-data')} label={t('personnel.metrics.training')} muted />
-        <MetricCard
-          icon={<AlertTriangle className="h-5 w-5" />}
-          tone="red"
-          value={String(metrics.overdueCertifications)}
-          label={t('personnel.metrics.overdue')}
-          hint={t('personnel.metrics.overdue-hint')}
-        />
-        <MetricCard icon={<UserRound className="h-5 w-5" />} tone="slate" value={t('personnel.metrics.no-data')} label={t('personnel.metrics.without-permit')} muted />
-      </div>
-
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           {permissions.create ? (
             <Button type="button" onClick={onCreate}>{t('personnel.add')}</Button>
-          ) : null}
-          {permissions.structure ? (
-            <Button type="button" variant="outline" onClick={(event) => onOpenSettings(event.currentTarget)}>
-              <Settings className="h-4 w-4" />
-              {t('personnel.configure')}
-            </Button>
           ) : null}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -351,7 +315,7 @@ export function PersonnelRegistry({
                 {PAGE_SIZES.map((size) => <SelectItem key={size} value={String(size)}>{size}</SelectItem>)}
               </SelectContent>
             </Select>
-            <span>{t('personnel.records', { count: filtered.length })}</span>
+            <span>{t('personnel.record-count', { count: filtered.length })}</span>
           </div>
           <div className="flex flex-wrap items-center gap-1">
             {Array.from({ length: pageCount }, (_, index) => index + 1).slice(0, 8).map((number) => (
@@ -388,39 +352,6 @@ export function PersonnelRegistry({
         </AlertDialogContent>
       </AlertDialog>
     </div>
-  )
-}
-
-function MetricCard({
-  icon,
-  tone,
-  value,
-  label,
-  hint,
-  muted = false,
-}: {
-  icon: ReactNode
-  tone: 'emerald' | 'amber' | 'red' | 'slate'
-  value: string
-  label: string
-  hint?: string
-  muted?: boolean
-}) {
-  const well = {
-    emerald: 'bg-emerald-50 text-emerald-700',
-    amber: 'bg-amber-50 text-amber-700',
-    red: 'bg-red-50 text-red-700',
-    slate: 'bg-muted text-muted-foreground',
-  }[tone]
-  return (
-    <article className="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
-      <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-lg', well)}>{icon}</span>
-      <div className="min-w-0">
-        <p className={cn('truncate font-semibold', muted ? 'text-sm text-muted-foreground' : 'text-xl')}>{value}</p>
-        <p className="truncate text-xs text-muted-foreground">{label}</p>
-        {hint ? <p className="truncate text-xs text-muted-foreground">{hint}</p> : null}
-      </div>
-    </article>
   )
 }
 
@@ -490,7 +421,7 @@ function registryColumns(
   t: TFunction,
   fields: PersonnelField[],
   columns: string[],
-  organizationId: number,
+  _organizationId: number,
   today: Date,
 ): RegistryColumn[] {
   const dash = t('personnel.dash')
@@ -532,19 +463,19 @@ function registryColumns(
     { key: 'department', id: 'department', label: t('personnel.table.department'), sortKey: 'department' },
   ]
   for (const column of system) {
-    if (!systemColumnVisible(columns, organizationId, fieldByKey(column.key))) continue
+    if (!fieldByKey(column.key)?.visible || fieldByKey(column.key)?.archived) continue
     result.push({
       id: column.id,
-      label: column.label,
+      label: fieldByKey(column.key)?.label || column.label,
       sortKey: column.sortKey,
       text: (row) => visibleValue(column.key, row.summary?.[column.key === 'position' ? 'position' : 'department'] ?? '') || dash,
       render: (row) => textOrDash(visibleValue(column.key, row.summary?.[column.key === 'position' ? 'position' : 'department'] ?? ''), dash),
     })
   }
-  if (systemColumnVisible(columns, organizationId, fieldByKey('qualification-status'))) {
+  if (fieldByKey('qualification-status')?.visible && !fieldByKey('qualification-status')?.archived) {
     result.push({
       id: 'qualification',
-      label: t('personnel.table.qualification'),
+      label: fieldByKey('qualification-status')?.label || t('personnel.table.qualification'),
       sortKey: 'qualification',
       text: (row) => visibleValue('qualification-status', row.summary?.qualification ?? '') || dash,
       render: (row) => {
@@ -556,10 +487,10 @@ function registryColumns(
       },
     })
   }
-  if (systemColumnVisible(columns, organizationId, fieldByKey('certification-until'))) {
+  if (fieldByKey('certification-until')?.visible && !fieldByKey('certification-until')?.archived) {
     result.push({
       id: 'certification',
-      label: t('personnel.table.certification'),
+      label: fieldByKey('certification-until')?.label || t('personnel.table.certification'),
       sortKey: 'certification',
       text: (row) => certificationText(t, visibleValue('certification-until', row.summary?.certificationUntil ?? ''), today, dash),
       render: (row) => {
@@ -569,7 +500,7 @@ function registryColumns(
       },
     })
   }
-  const absorbed = new Set(['email', 'personnel-number', 'position', 'department', 'qualification-status', 'certification-until'])
+  const absorbed = new Set(['position', 'department', 'qualification-status', 'certification-until'])
   for (const columnId of columns) {
     if (columnId === COLUMN_FIO || columnId === COLUMN_STATE) continue
     const field = fields.find((item) => item.id === columnId)
@@ -586,7 +517,14 @@ function registryColumns(
       },
     })
   }
-  return result
+  const byId = new Map(result.map((column) => [column.id, column]))
+  const builtins: Record<string, string> = { position: 'position', department: 'department', 'qualification-status': 'qualification', 'certification-until': 'certification' }
+  return columns.flatMap((id) => {
+    if (id === COLUMN_STATE) return []
+    const field = fields.find((item) => item.id === id)
+    const column = byId.get(id === COLUMN_FIO ? 'employee' : (builtins[field?.key ?? ''] ?? id))
+    return column ? [column] : []
+  })
 }
 
 function textOrDash(value: string, dash: string) {

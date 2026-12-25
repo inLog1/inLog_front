@@ -157,7 +157,7 @@ export function ReferenceSection({ organizationId, canConfigureSamples = false }
                 </Button>
               </div>
             ) : null}
-            {tab === 'attributes' && catalogCanAdd ? (
+            {tab === 'attributes' && catalogCanAdd && catalogId !== '__personnel__' && catalogId !== '__samples__' ? (
               <div className="pb-2">
                 <Button
                   type="button"

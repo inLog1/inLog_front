@@ -6,6 +6,7 @@ import { compatibleSampleRegistryConfig, defaultSampleRegistryConfig, type Sampl
 import { applySampleStructureOperation, sampleFieldHasStoredData, validateSampleRegistryWrite, type SampleStructureIssue } from '../../../entities/sample/model/registry-structure'
 import type { SampleStructureOperation } from '../../../entities/sample/model/section-schema'
 import { STEEL_PIPE_TEMPLATE_ID } from '../../../entities/admin/model/constructor-steel-template'
+import { fieldHasData } from '../personnel/config-write'
 
 export function steelWorkspace(state: MockState, organizationId: number) {
   return state.organizations.some(org => org.id === organizationId && org.kind === 'laboratory')
@@ -97,6 +98,12 @@ export function saveRegistryConfig(state: MockState, token: string | null, organ
     if (bindingChanged && !directoryBelongsToSection(definition, 'samples')) return bad()
   }
   const issue = validateSampleRegistryWrite(current, config, usageOf(state, organizationId))
+  for (const field of current.fields) {
+    const consumers = state.personnelConfigs.filter((item) => item.organizationId === organizationId).flatMap((item) => item.fields).filter((item) => item.origin?.type === 'attribute' && item.origin.attributeId === `sample-attribute:${field.id}`)
+    const updated = config.fields.find((item) => item.id === field.id)
+    if (consumers.length && !updated) return problem(state, 409, 'sample_field_in_use')
+    if (updated && field.type !== updated.type && consumers.some((item) => fieldHasData(state, organizationId, item.id))) return problem(state, 409, 'sample_field_type_locked')
+  }
   if (issue) return structureProblem(state, issue)
   const next = {...config, revision: (current.revision ?? 0) + 1, constructorEnabled: current.constructorEnabled}
   return done({...state, sampleRegistrySettings: {...state.sampleRegistrySettings, [organizationId]: next}}, 200, next)

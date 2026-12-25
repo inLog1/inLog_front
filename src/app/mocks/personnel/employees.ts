@@ -16,7 +16,8 @@ import { assertTrainingCourses } from './records'
 import { canEditField, editableFieldIds, projectConfig, projectRows, projectValues, viewerAccess } from './visibility'
 import type { FlowResult } from '../auth/flow'
 import type { MockState, MockUser } from '../db/types'
-import { canCreateDirectoryRecord, directoryPermissions, findReference, referenceOptions } from './directories'
+import { canCreateDirectoryRecord, directoryHasRecords, directoryPermissions, findReference, referenceOptions } from './directories'
+import { sourceHasKnownReferences } from './source-usage'
 import { allowedKeys, allows, done, enter, problem, revisionOf } from './gate'
 
 function configs(state: MockState): PersonnelConfig[] {
@@ -28,7 +29,9 @@ function employees(state: MockState): Employee[] {
 }
 
 function configOf(state: MockState, organizationId: number): PersonnelConfig | null {
-  return configs(state).find((item) => item.organizationId === organizationId) ?? null
+  const config = configs(state).find((item) => item.organizationId === organizationId)
+  // Writes validate the same source type and constraints that the card displays.
+  return config ? projectConfig(state, config, { roleIds: [], superadmin: false, structure: true }) : null
 }
 
 export function personnelPermissions(state: MockState, userId: number, organizationId: number): PersonnelPermissions {
@@ -142,6 +145,7 @@ export function updatePersonnelConfig(
   const expected = revisionOf(body.expectedRevision)
   if (expected == null) return problem(state, 400, 'invalid_version')
   if (current.revision !== expected) return problem(state, 409, 'stale_write')
+  if (Array.isArray(body.fields) && body.fields.some((item: { id?: unknown; origin?: { type?: unknown; attributeId?: unknown } }) => typeof item?.id === 'string' && item.id.startsWith('new:') && item.origin?.type === 'attribute' && typeof item.origin.attributeId === 'string' && item.origin.attributeId.startsWith('sample-attribute:')) && !allows(state, who.user.id, organizationId, 'samples', 'read')) return problem(state, 403, 'forbidden')
   const parsed = parsePersonnelConfigWrite(state, current, body)
   if ('error' in parsed) return problem(state, 400, parsed.error, parsed.fieldId ? { fieldId: parsed.fieldId } : undefined)
   const next = parsed.config
@@ -149,7 +153,27 @@ export function updatePersonnelConfig(
     ...state,
     personnelConfigs: configs(state).map((item) => item.organizationId === organizationId ? next : item),
   }
-  return done(saved, 200, configBody(saved, who.user.id, next))
+  const previous = new Map((state.personnelConfigs ?? []).find((item) => item.organizationId === organizationId)?.fields.map((field) => [field.id, field]) ?? [])
+  const removedDirectoryKeys = new Set<string>()
+  for (const field of previous.values()) {
+    if (next.fields.some((item) => item.id === field.id)) continue
+    if (field.type === 'directory' && field.directoryKey) removedDirectoryKeys.add(field.directoryKey)
+  }
+  const removable = new Set<string>()
+  const detachedSections = new Map<string, NonNullable<DirectoryDefinition['sections']>>()
+  for (const key of removedDirectoryKeys) {
+    const definition = (saved.directoryDefinitions ?? []).find((item) => item.organizationId === organizationId && item.key === key)
+    if (!definition || definition.source.type === 'registry' || sourceHasKnownReferences(saved, definition) || directoryHasRecords(saved, definition.id)) continue
+    if (definition.sections?.includes('personnel') && definition.sections.length > 1) {
+      detachedSections.set(definition.id, definition.sections.filter((section) => section !== 'personnel'))
+    } else if (!definition.sections || definition.sections.length <= 1) removable.add(definition.id)
+  }
+  const cleaned = removable.size || detachedSections.size ? {
+    ...saved,
+    directoryDefinitions: (saved.directoryDefinitions ?? []).filter((item) => !removable.has(item.id)).map((item) => detachedSections.has(item.id) ? { ...item, sections: detachedSections.get(item.id), revision: item.revision + 1 } : item),
+    directoryEntries: (saved.directoryEntries ?? []).filter((item) => !removable.has(item.directoryId)),
+  } : saved
+  return done(cleaned, 200, configBody(cleaned, who.user.id, next))
 }
 
 function accountOf(state: MockState, userId: number | null) {

@@ -15,7 +15,7 @@ import { RegistryColumnPreview } from './PersonnelRegistry'
 import { TabButton } from '../../../shared/ui/tab-button'
 import { accessAllows } from '../../../entities/personnel/model/access'
 import type { PersonnelTableId } from '../../../entities/personnel/model/table-config'
-import { visibleColumns } from '../../../entities/personnel/model/table-config'
+import { PersonnelTablePreview } from './PersonnelTablePreview'
 import { CardEditor } from './constructor/CardEditor'
 import { SectionNavEditor } from './constructor/SectionNavEditor'
 import { TablesEditor } from './constructor/TablesEditor'
@@ -207,7 +207,7 @@ export function PersonnelConstructor({
       </div>
       <div className="relative min-h-0 flex-1">
         <div className={cn('absolute inset-0', area === 'card' && !previewing ? 'flex' : 'hidden')}>
-          <CardEditor organizationId={organizationId} draft={draft} roles={data.accessRoles ?? []} occupied={occupied} onChange={setDraft} />
+          <CardEditor organizationId={organizationId} draft={draft} occupied={occupied} onChange={setDraft} />
         </div>
         <div className={cn('absolute inset-0', area === 'tables' && !previewing ? 'flex' : 'hidden')}>
           <TablesEditor
@@ -242,6 +242,7 @@ export function PersonnelConstructor({
             {area === 'tables' ? (
               <TablePreview
                 closed={summary?.closed === true || (previewRole != null && (previewRole.personnel?.read !== true || !accessAllows(draft.tableConfigs.find((item) => item.tableId === tableId)?.access, [previewRole.id], 'view', false)))}
+                showData={previewRole == null}
                 tableId={tableId}
                 draft={draft}
                 organizationId={organizationId}
@@ -253,7 +254,7 @@ export function PersonnelConstructor({
             {area === 'navigation' ? (
               summary?.closed ? <p className="text-sm text-muted-foreground">{t('personnel.constructor.preview-closed')}</p> : (
                 <div className="flex gap-4 overflow-x-auto border-b border-border" role="tablist">
-                  {draft.sectionViews.filter((view) => view.visible && (view.key !== 'schedules' || draft.scheduleViews.some((item) => item.visible))).sort((left, right) => left.order - right.order).map((view, index) => (
+                  {draft.sectionViews.filter((view) => view.key !== 'structure' && view.visible && (view.key !== 'schedules' || draft.scheduleViews.some((item) => item.visible))).sort((left, right) => left.order - right.order).map((view, index) => (
                     <span key={view.id} className="flex items-center gap-2">
                       <TabButton active={index === 0} onClick={() => undefined}>{view.label}</TabButton>
                       {view.key === 'schedules' ? draft.scheduleViews.filter((item) => item.visible).sort((left, right) => left.order - right.order).map((item) => (
@@ -288,6 +289,7 @@ export function PersonnelConstructor({
 
 function TablePreview({
   closed,
+  showData,
   tableId,
   draft,
   organizationId,
@@ -296,6 +298,7 @@ function TablePreview({
   rows,
 }: {
   closed: boolean
+  showData: boolean
   tableId: PersonnelTableId
   draft: ConstructorDraft
   organizationId: number
@@ -314,21 +317,10 @@ function TablePreview({
     )
   }
   const table = draft.tableConfigs.find((item) => item.tableId === tableId)
-  const shown = table ? visibleColumns(table) : []
   return (
     <div>
       <p className="mb-2 text-sm text-muted-foreground">{t('personnel.constructor.preview-banner')}</p>
-      <div className="overflow-x-auto rounded-md border border-border">
-        <table className="w-full text-sm">
-          <thead>
-            <tr>
-              {shown.map((column) => (
-                <th key={column.id} className="px-3 py-2 text-left font-medium">{column.label || t(`personnel.records.columns.${column.id}`)}</th>
-              ))}
-            </tr>
-          </thead>
-        </table>
-      </div>
+      {table ? <PersonnelTablePreview organizationId={organizationId} table={table} showData={showData} /> : null}
       <p className="mt-2 text-xs text-muted-foreground">{t('personnel.constructor.preview-no-write')}</p>
     </div>
   )

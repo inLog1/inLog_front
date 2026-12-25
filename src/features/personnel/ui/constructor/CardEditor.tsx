@@ -23,13 +23,11 @@ const FAILURE_KEY: Record<DraftFailure, string> = {
 export function CardEditor({
   organizationId,
   draft,
-  roles,
   occupied,
   onChange,
 }: {
   organizationId: number
   draft: ConstructorDraft
-  roles: { id: string; displayName: string }[]
   occupied: ReadonlySet<string>
   onChange: (draft: ConstructorDraft) => void
 }) {
@@ -39,7 +37,6 @@ export function CardEditor({
   const [query, setQuery] = useState('')
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const [pane, setPane] = useState<'structure' | 'properties'>('structure')
-  const [hiddenOpen, setHiddenOpen] = useState(false)
   const [composer, setComposer] = useState<{ tabId: string; blockId: string | null } | null>(null)
   const [focusToken, setFocusToken] = useState(0)
   const [notice, setNotice] = useState('')
@@ -49,6 +46,7 @@ export function CardEditor({
     setPane('properties')
   }
   const select = (next: CardSelection) => {
+    setFocusToken(0)
     setSelection(next)
     setComposer(null)
     setNotice('')
@@ -66,17 +64,15 @@ export function CardEditor({
         <Button type="button" size="sm" variant={pane === 'properties' ? 'default' : 'outline'} onClick={() => setPane('properties')}>{t('personnel.constructor.properties-pane')}</Button>
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.85fr)]">
-        <div className={cn('min-h-0 min-w-0 lg:border-r lg:border-border', pane === 'structure' ? 'flex flex-col' : 'hidden lg:flex')}>
+        <div className={cn('min-h-0 min-w-0 flex-col lg:border-r lg:border-border', pane === 'structure' ? 'flex' : 'hidden lg:flex')}>
           <CardTree
             draft={draft}
             selection={selection}
             query={query}
             collapsed={collapsed}
-            hiddenOpen={hiddenOpen}
             occupied={occupied}
             onQuery={setQuery}
             onCollapsed={setCollapsed}
-            onHiddenOpen={setHiddenOpen}
             onSelect={select}
             onChange={onChange}
             onFailure={fail}
@@ -103,9 +99,9 @@ export function CardEditor({
             <Button type="button" size="sm" variant="ghost" onClick={() => setPane('structure')}>{t('personnel.constructor.back-structure')}</Button>
           </div>
           <PropertiesPanel
+            organizationId={organizationId}
             draft={draft}
             selection={selection}
-            roles={roles}
             occupied={occupied}
             directories={directories.data?.directories ?? []}
             composer={composer}

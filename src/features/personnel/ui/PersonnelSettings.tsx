@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { COLUMN_FIO, COLUMN_STATE, PERSONNEL_GROUPS, personnelError, useUpdatePersonnelConfigMutation, type PersonnelConfigResponse } from '../../../entities/personnel'
+import { COLUMN_FIO, PERSONNEL_GROUPS, personnelError, useUpdatePersonnelConfigMutation, type PersonnelConfigResponse } from '../../../entities/personnel'
 import type { PersonnelField, PersonnelFieldType } from '../../../entities/personnel/model/types'
 import { useUnsavedSource } from '../../../shared/session/unsaved-work'
 import { Button } from '../../../shared/ui/button'
@@ -177,13 +177,11 @@ export function PersonnelSettings({
       </Button>
       <fieldset className="grid gap-2">
         <legend className="text-sm font-medium">{t('personnel.columns')}</legend>
-        {[COLUMN_FIO, COLUMN_STATE, ...fields.filter((field) => field.visible && !field.archived && !field.id.startsWith('new:')).map((field) => field.id)].map((columnId) => {
-          const locked = columnId === COLUMN_FIO || columnId === COLUMN_STATE
+        {[COLUMN_FIO, ...fields.filter((field) => field.visible && !field.archived && !field.id.startsWith('new:')).map((field) => field.id)].map((columnId) => {
+          const locked = columnId === COLUMN_FIO
           const label = columnId === COLUMN_FIO
             ? t('personnel.columns-fio')
-            : columnId === COLUMN_STATE
-              ? t('personnel.columns-state')
-              : fields.find((field) => field.id === columnId)?.label ?? columnId
+            : fields.find((field) => field.id === columnId)?.label ?? columnId
           return (
             <label key={columnId} className="flex items-center gap-2 text-sm">
               <input

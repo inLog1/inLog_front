@@ -132,7 +132,7 @@ function CourseDialog({ organizationId, draft, onClose }: { organizationId: numb
     try {
       if (form.id && form.revision) await update({ ...body, courseId: form.id, expectedRevision: form.revision }).unwrap()
       else await create(body).unwrap()
-      toast.success(t('corporation.saved'))
+      toast.success(t(draft.id ? 'personnel.course-saved' : 'personnel.course-created'))
       onClose()
     } catch (caught) {
       setError(t(`personnel.errors.${personnelError(caught).code}`, { defaultValue: t('personnel.errors.generic') }))

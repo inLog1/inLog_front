@@ -4,16 +4,19 @@ import {
   addColumn,
   canDuplicateField,
   deleteField,
+  deleteBlock,
   deleteTab,
   draftFrom,
   duplicateField,
   hideField,
   hideTab,
   listHidden,
+  listArchived,
   placeField,
   removeColumn,
   reorderTabs,
   restoreHidden,
+  updateField,
   type ConstructorDraft,
 } from './constructor-draft'
 import type { PersonnelConfig } from '../../../entities/personnel/model/types'
@@ -86,7 +89,7 @@ describe('personnel constructor draft', () => {
     expect(next.fields.map((item) => item.id)).toEqual(['field-1'])
     expect(next.fields[0]?.visible).toBe(false)
     expect(next.fields[0]?.required).toBe(false)
-    expect(next.columns).toEqual([COLUMN_FIO, COLUMN_STATE])
+    expect(next.columns).toEqual([COLUMN_FIO])
     expect(listHidden(next).some((item) => item.kind === 'field' && item.id === 'field-1')).toBe(true)
   })
 
@@ -133,11 +136,33 @@ describe('personnel constructor draft', () => {
     expect(moved).not.toBe('placement_blocked')
   })
 
-  it('refuses to delete an occupied field and to copy a linked attribute', () => {
-    expect(deleteField(draft(), 'field-1', new Set(['field-1']))).toBe('field_in_use')
+  it('retires an occupied field without erasing its identity and refuses to copy a linked attribute', () => {
+    const removed = deleteField(draft(), 'field-1', new Set(['field-1']))
+    expect(typeof removed).not.toBe('string')
+    if (typeof removed === 'string') return
+    expect(removed.fields[0]).toMatchObject({ id: 'field-1', archived: true, visible: false, required: false })
+    expect(listHidden(removed).some((item) => item.kind === 'field' && item.id === 'field-1')).toBe(false)
+    expect(listArchived(removed).some((item) => item.kind === 'field' && item.id === 'field-1')).toBe(true)
+    expect(removed.columns).not.toContain('field-1')
     const linked = field({ origin: { type: 'attribute', attributeId: 'attr-1' } })
     expect(canDuplicateField(linked)).toBe(false)
     expect(duplicateField(draft({ fields: [linked] }), 'field-1', (label) => `${label} copy`)).toBe('protected')
+  })
+
+  it('retires builtin tabs and system blocks, but preserves the four required identity elements', () => {
+    const source = draft({ tabs: [tab({ builtinKey: 'training' })], blocks: [block({ system: true })], fields: [field({ system: true })] })
+    const removed = deleteTab(source, 'tab-1')
+    if (typeof removed === 'string') throw new Error(removed)
+    expect(removed.tabs[0]?.archived).toBe(true)
+    expect(removed.blocks[0]?.archived).toBe(true)
+    expect(removed.fields[0]).toMatchObject({ id: 'field-1', archived: true })
+    const personal = draft({ blocks: [block({ id: 'block:7:personal', system: true })] })
+    expect(deleteBlock(personal, 'block:7:personal', new Set())).toBe('protected')
+    for (const key of ['last-name', 'first-name']) {
+      const identity = draft({ fields: [field({ key })] })
+      expect(deleteField(identity, 'field-1', new Set())).toBe('protected')
+      expect(updateField(identity, 'field-1', { required: false, visible: false, archived: true }).fields[0]).toMatchObject({ required: true, visible: true, archived: false })
+    }
   })
 
   it('reorders visible tabs and keeps a hidden tab', () => {
@@ -169,6 +194,6 @@ describe('personnel constructor draft', () => {
     const next = draftFrom(config)
     expect(next.fields).toHaveLength(1)
     expect(next.columns[0]).toBe(COLUMN_FIO)
-    expect(next.columns.at(-1)).toBe(COLUMN_STATE)
+    expect(next.columns).not.toContain(COLUMN_STATE)
   })
 })

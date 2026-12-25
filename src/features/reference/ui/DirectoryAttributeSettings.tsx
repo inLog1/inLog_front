@@ -31,13 +31,14 @@ export function DirectoryAttributeSettings({
   directory: DirectoryDefinition
   canEdit: boolean
   canDelete: boolean
-  onSave: (patch: { title: string; description: string; archived: boolean; sections: DirectoryCatalogSection[] }) => Promise<void>
+  onSave: (patch: { title: string; description: string; archived: boolean; sections: DirectoryCatalogSection[]; attributeSections: DirectoryCatalogSection[] }) => Promise<void>
   onDelete: () => Promise<void>
 }) {
   const { t } = useTranslation()
   const [title, setTitle] = useState(directory.title)
   const [description, setDescription] = useState(directory.description)
   const [sections, setSections] = useState<DirectoryCatalogSection[]>(() => initialCatalogSections(directory))
+  const [attributeSections, setAttributeSections] = useState<DirectoryCatalogSection[]>(() => directory.attributeSections ?? ['personnel'])
   const [archived, setArchived] = useState(directory.archived)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -49,6 +50,7 @@ export function DirectoryAttributeSettings({
     || description !== directory.description
     || archived !== directory.archived
     || !sameSectionSet(sections, initialCatalogSections(directory))
+    || !sameSectionSet(attributeSections, directory.attributeSections ?? ['personnel'])
   useUnsavedSource(`attribute-settings:${directory.id}`, canEdit && dirty)
 
   const save = async () => {
@@ -66,7 +68,7 @@ export function DirectoryAttributeSettings({
     setTitle(trimmed)
     setDescription(description.trim())
     try {
-      await onSave({ title: trimmed, description: description.trim(), archived, sections })
+      await onSave({ title: trimmed, description: description.trim(), archived, sections, attributeSections })
     } catch (caught) {
       setError(t(`directories.errors.${personnelError(caught).code}`, { defaultValue: t('directories.errors.generic') }))
     } finally {
@@ -121,6 +123,10 @@ export function DirectoryAttributeSettings({
         onChange={setSections}
         required
       />
+      <div className="grid gap-1.5">
+        <Label>{t('directories.catalog.attribute-group-sections')}</Label>
+        <DirectorySectionsField id={`attribute-settings-section-${directory.id}`} value={attributeSections} disabled={!canEdit || busy} onChange={setAttributeSections} required />
+      </div>
       <div className="flex items-center justify-between gap-3">
         <Label htmlFor="directory-settings-archived">{t('directories.catalog.settings-archived')}</Label>
         <Switch

@@ -3,7 +3,6 @@ import { mergeSystemStructure, systemDirectories } from './system-records'
 import { defaultSectionViews, personnelBlockId, personnelNamedTabId } from './structure'
 import {
   COLUMN_FIO,
-  COLUMN_STATE,
   PERSONNEL_TEMPLATE_ID,
   PERSONNEL_TEMPLATE_VERSION,
   STANDARD_CARD_TABS,
@@ -229,7 +228,6 @@ export function buildStarter(organizationId: number): StarterParts {
       personnelFieldId(organizationId, 'department'),
       personnelFieldId(organizationId, 'qualification-status'),
       personnelFieldId(organizationId, 'certification-until'),
-      COLUMN_STATE,
     ],
   }
   return {

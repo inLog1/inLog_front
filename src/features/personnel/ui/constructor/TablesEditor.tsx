@@ -69,7 +69,6 @@ export function TablesEditor({
             ))}
           </div>
         ))}
-        <p className="mt-4 text-xs text-muted-foreground">{t('personnel.constructor.org-structure-note')}</p>
       </aside>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
         {tableId === 'registry' ? <RegistryEditor organizationId={organizationId} draft={draft} onChange={onChange} /> : null}

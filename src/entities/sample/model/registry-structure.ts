@@ -1,4 +1,5 @@
 import { registrationSteps, type SampleRegistryConfig, type SampleRegistryField } from './registry-config'
+import { DIRECTORY_CATALOG_SECTIONS } from '../../personnel/model/types'
 import {
   isDefaultSampleGroup,
   isSampleFieldArchived,
@@ -50,6 +51,12 @@ export function applySampleStructureOperation(
   operation: SampleStructureOperation,
 ): { config: SampleRegistryConfig } | { error: SampleStructureIssue } {
   const steps = groupsOf(config)
+  if (operation.type === 'group-sections') {
+    const groupId = sampleGroupId(operation.groupId)
+    if (!hasGroup(config, groupId) || !Array.isArray(operation.sections) || !operation.sections.length || operation.sections.some((section) => !(DIRECTORY_CATALOG_SECTIONS as readonly string[]).includes(section)) || new Set(operation.sections).size !== operation.sections.length) return { error: 'invalid' }
+    if (isDefaultSampleGroup(groupId) && !operation.sections.includes('samples')) return { error: 'system-protected' }
+    return { config: { ...config, registrationSteps: steps.map((step) => sampleGroupId(step.id) === groupId ? { ...step, catalogSections: operation.sections } : step) } }
+  }
   if (operation.type === 'add-group') {
     const label = operation.label.trim()
     if (!label) return { error: 'invalid' }
@@ -135,7 +142,7 @@ export function applySampleStructureOperation(
       ...current,
       ...patch,
       id: current.id,
-      type: current.type,
+      type: patch.type ?? current.type,
       system: current.system,
       archived: current.archived,
       label: patch.label != null ? patch.label.trim() || current.label : current.label,
@@ -153,6 +160,10 @@ export function validateSampleRegistryWrite(
 ): SampleStructureIssue | null {
   const currentSteps = groupsOf(current)
   const nextSteps = groupsOf(next)
+  for (const step of nextSteps) {
+    if (step.catalogSections !== undefined && (!Array.isArray(step.catalogSections) || !step.catalogSections.length || step.catalogSections.some((section) => !(DIRECTORY_CATALOG_SECTIONS as readonly string[]).includes(section)) || new Set(step.catalogSections).size !== step.catalogSections.length)) return 'invalid'
+    if (isDefaultSampleGroup(step.id) && step.catalogSections && !step.catalogSections.includes('samples')) return 'system-protected'
+  }
   const nextGroupIds = new Set(nextSteps.map((step) => sampleGroupId(step.id)))
   for (const step of currentSteps) {
     const groupId = sampleGroupId(step.id)
@@ -174,7 +185,7 @@ export function validateSampleRegistryWrite(
       if (sampleFieldHasStoredData(field.id, usage.samples, usage.attachments)) return 'in-use'
       continue
     }
-    if (updated.type !== field.type) return 'type-locked'
+    if (updated.type !== field.type && (field.system || field.source === 'constructor' || field.source === 'directory' || field.source === 'attribute' || sampleFieldHasStoredData(field.id, usage.samples, usage.attachments))) return 'type-locked'
     if (field.system && updated.archived) return 'system-protected'
     if (field.system && !updated.system) return 'system-protected'
   }

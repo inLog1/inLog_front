@@ -1,4 +1,5 @@
 export { COLUMN_FIO, COLUMN_STATE, PERSONNEL_GROUPS } from './model/types'
+export { PersonnelFieldComposer } from './ui/PersonnelFieldComposer'
 export {
   directoryBelongsToSection,
   directoryCatalogSections,

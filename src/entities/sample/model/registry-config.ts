@@ -47,7 +47,7 @@ export type SampleRegistryConfig = {
   columnOrder?: string[]
 }
 
-export type RegistrationStep = { id: `sample-${string}`; label: string }
+export type RegistrationStep = { id: `sample-${string}`; label: string; catalogSections?: import('../../personnel/model/types').DirectoryCatalogSection[] }
 export const DEFAULT_REGISTRATION_STEPS: RegistrationStep[] = [
   { id: 'sample-origin', label: 'Происхождение и отбор' },
   { id: 'sample-receipt', label: 'Поступление в лабораторию' },
@@ -58,7 +58,7 @@ export function registrationSteps(config: SampleRegistryConfig): RegistrationSte
   const result: RegistrationStep[] = []
   for (const item of config.registrationSteps ?? []) {
     const fallback = DEFAULT_REGISTRATION_STEPS.find(step => step.id === item.id)
-    if (/^sample-[a-z0-9_-]+$/.test(item.id) && !result.some(step => step.id === item.id)) result.push({ id: item.id, label: item.label.trim() ? item.label : fallback?.label ?? 'Новая группа' })
+    if (/^sample-[a-z0-9_-]+$/.test(item.id) && !result.some(step => step.id === item.id)) result.push({ id: item.id, label: item.label.trim() ? item.label : fallback?.label ?? 'Новая группа', catalogSections: item.catalogSections })
   }
   return [...result, ...DEFAULT_REGISTRATION_STEPS.filter(step => !result.some(item => item.id === step.id)).map(step => ({ ...step }))]
 }

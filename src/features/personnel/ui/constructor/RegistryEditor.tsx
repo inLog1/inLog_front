@@ -16,7 +16,7 @@ import { GripVertical, Plus, Search, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useGetEmployeesQuery } from '../../../../entities/personnel'
 import { blockIsShown, tabIsShown } from '../../../../entities/personnel/model/structure'
-import { COLUMN_FIO, COLUMN_STATE, type PersonnelField } from '../../../../entities/personnel/model/types'
+import { COLUMN_FIO, type PersonnelField } from '../../../../entities/personnel/model/types'
 import { cn } from '../../../../shared/lib/utils'
 import { Button } from '../../../../shared/ui/button'
 import { Input } from '../../../../shared/ui/input'
@@ -179,7 +179,7 @@ function ColumnRow({ draft, columnId, onChange }: { draft: ConstructorDraft; col
   const locked = lockedColumn(columnId)
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: dragId('col', columnId), disabled: locked })
   const field = draft.fields.find((item) => item.id === columnId)
-  const label = columnId === COLUMN_FIO ? t('personnel.table.employee') : columnId === COLUMN_STATE ? t('personnel.columns-state') : field?.label ?? columnId
+  const label = columnId === COLUMN_FIO ? t('personnel.table.employee') : field?.label ?? columnId
   return (
     <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={cn('flex h-9 items-center gap-2 rounded-md px-2 text-sm', isDragging && 'opacity-70')}>
       <button type="button" className="text-muted-foreground disabled:opacity-40" disabled={locked} aria-label={t('personnel.constructor.drag', { name: label })} {...attributes} {...listeners}>

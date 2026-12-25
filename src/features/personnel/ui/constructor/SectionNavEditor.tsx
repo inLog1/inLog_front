@@ -47,7 +47,7 @@ export function SectionNavEditor({
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
-  const views = [...draft.sectionViews].sort((left, right) => left.order - right.order)
+  const views = draft.sectionViews.filter((view) => view.key !== 'structure').sort((left, right) => left.order - right.order)
   const visible = views.filter((view) => view.visible && (view.key !== 'schedules' || draft.scheduleViews.some((item) => item.visible)))
   const onDragEnd = (event: DragEndEvent) => {
     const active = parseDragId(String(event.active.id))

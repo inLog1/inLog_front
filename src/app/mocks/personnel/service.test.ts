@@ -7,7 +7,9 @@ import { createEmptyInstallation } from '../db/empty-installation'
 import { MOCK_SCHEMA_VERSION } from '../db/constants'
 import { migrateMockDocument } from '../db/migrate'
 import { createSeed } from '../db/seed'
-import type { Employee } from '../../../entities/personnel/model/types'
+import { DIRECTORY_CATALOG_SECTIONS, type DirectoryDefinition, type Employee, type PersonnelConfig } from '../../../entities/personnel/model/types'
+import { defaultSampleRegistryConfig } from '../../../entities/sample/model/registry-config'
+import { registryConfig } from '../samples/registry-settings'
 import { configureInstallation, createOrganization } from '../installation/service'
 import { ORGANIZATION_ADMINISTRATOR_ROLE_NAME } from '../organizations/organization-admin-role'
 import {
@@ -17,6 +19,7 @@ import {
   deleteDirectoryDefinition,
   deleteDirectoryRecord,
   listDirectories,
+  readDirectory,
   updateDirectoryDefinition,
   updateDirectoryRecord,
 } from './directories'
@@ -95,6 +98,93 @@ function names(organizationId: number, surname: string, given: string, extra: Re
 }
 
 describe('personnel and directories', () => {
+  it('creates empty attribute groups and adds exactly one attribute while directories retain their label field', () => {
+    const first = opened()
+    const group = createDirectoryDefinition(first.state, first.token, { organizationId: first.organizationId, title: 'Новая группа', sections: ['other'], attributeSections: ['personnel'], fields: [] })
+    expect(group.status).toBe(201)
+    const definition = group.body as DirectoryDefinition
+    expect(definition.fields).toEqual([])
+    const added = updateDirectoryDefinition(group.state, first.token, definition.id, { organizationId: first.organizationId, expectedRevision: definition.revision, title: definition.title, description: '', archived: false, fields: [{ id: 'new:attribute', label: 'Масса', type: 'number', required: false, archived: false, constraints: { min: 0 } }] })
+    expect(added.status).toBe(200)
+    expect((added.body as DirectoryDefinition).fields).toHaveLength(1)
+    expect((added.body as DirectoryDefinition).fields[0]).toMatchObject({ label: 'Масса', type: 'number', constraints: { min: 0 } })
+    const directory = createDirectoryDefinition(first.state, first.token, { organizationId: first.organizationId, title: 'Список должностей', sections: ['personnel'] })
+    expect((directory.body as DirectoryDefinition).fields).toHaveLength(1)
+    expect((directory.body as DirectoryDefinition).fields[0]).toMatchObject({ key: 'title', label: 'Название', required: true })
+  })
+  it('saves a new source in a native group with typed constraints before the card is saved', () => {
+    const first = opened()
+    const config = first.state.personnelConfigs.find((item) => item.organizationId === first.organizationId)!
+    const group = config.blocks![0]
+    const created = createDirectoryDefinition(first.state, first.token, { organizationId: first.organizationId, title: group.label, sections: ['other'], attributeSections: ['personnel'], attributeGroupId: group.id, fields: [{ id: 'new:limit', label: 'Температура', type: 'number', required: false, archived: false, constraints: { min: -10, max: 50, step: 0.5 } }] })
+    expect(created.status).toBe(201)
+    const source = created.body as DirectoryDefinition
+    expect(source.attributeGroupId).toBe(group.id)
+    expect(source.fields).toHaveLength(1)
+    expect(source.fields[0]).toMatchObject({ label: 'Температура', type: 'number', constraints: { min: -10, max: 50, step: 0.5 } })
+    expect(created.state.personnelConfigs).toEqual(first.state.personnelConfigs)
+    expect((listDirectories(created.state, first.token, first.organizationId).body as { directories: DirectoryDefinition[] }).directories.find((item) => item.id === source.id)?.attributeGroupId).toBe(group.id)
+    const rejected = createDirectoryDefinition(first.state, first.token, { organizationId: first.organizationId, title: 'Чужая группа', attributeGroupId: 'block:999:personal', fields: [] })
+    expect(rejected.status).toBe(400)
+    expect(rejected.state.directoryDefinitions).toEqual(first.state.directoryDefinitions)
+  })
+  it('returns group placement and order on create, list, read and update in every section', () => {
+    const first = opened()
+    for (const section of DIRECTORY_CATALOG_SECTIONS) {
+      const created = createDirectoryDefinition(first.state, first.token, { organizationId: first.organizationId, title: `Группа ${section}`, sections: ['other'], attributeSections: [section] })
+      const directory = created.body as DirectoryDefinition
+      expect(created.status).toBe(201)
+      expect(directory.attributeSections).toEqual([section])
+      const updated = updateDirectoryDefinition(created.state, first.token, directory.id, { organizationId: first.organizationId, expectedRevision: directory.revision, title: directory.title, description: '', archived: false, fields: directory.fields.map(({ id, label, required, archived, type }) => ({ id, label, required, archived, type })), attributeOrder: 2 })
+      expect(updated.status).toBe(200)
+      expect(updated.body).toMatchObject({ attributeSections: [section], attributeOrder: 2 })
+      const listed = listDirectories(updated.state, first.token, first.organizationId)
+      expect((listed.body as { directories: DirectoryDefinition[] }).directories.find((item) => item.id === directory.id)).toMatchObject({ attributeSections: [section], attributeOrder: 2 })
+      expect((readDirectory(updated.state, first.token, first.organizationId, directory.id).body as { directory: DirectoryDefinition }).directory).toMatchObject({ attributeSections: [section], attributeOrder: 2 })
+    }
+  })
+
+  it('propagates source edits to personnel and samples and validates values using the new type', () => {
+    const first = opened()
+    const created = createDirectoryDefinition(first.state, first.token, { organizationId: first.organizationId, title: 'Общий источник' })
+    const definition = created.state.directoryDefinitions.find((item) => item.title === 'Общий источник')!
+    const attribute = { ...definition.fields[0], required: false }
+    const config = created.state.personnelConfigs.find((item) => item.organizationId === first.organizationId)!
+    const linked = { ...config.fields[0], id: 'linked-source', key: 'custom', system: false, type: 'text' as const, required: false, origin: { type: 'attribute' as const, attributeId: attribute.id }, directoryKey: null }
+    const linkedDirectory = { ...linked, id: 'linked-directory', type: 'directory' as const, directoryKey: definition.key, origin: { type: 'directory' as const } }
+    const sampleConfig = defaultSampleRegistryConfig()
+    sampleConfig.fields.push({ id: 'source-sample', label: 'Старое имя', type: 'text', section: 'origin', source: 'attribute', attributeId: attribute.id, attributeDirectoryId: definition.id, visible: true, filterable: true, sortable: true, customLabel: true })
+    sampleConfig.fields.push({ id: 'directory-sample', label: 'Старое имя списка', type: 'select', section: 'origin', source: 'directory', directoryId: definition.id, visible: true, filterable: true, sortable: true, customLabel: true })
+    const state = { ...created.state, directoryDefinitions: created.state.directoryDefinitions.map((item) => item.id === definition.id ? { ...item, fields: [attribute] } : item), personnelConfigs: created.state.personnelConfigs.map((item) => item.organizationId === config.organizationId ? { ...item, fields: [...item.fields, linked, linkedDirectory] } : item), sampleRegistrySettings: { ...created.state.sampleRegistrySettings, [first.organizationId]: sampleConfig } }
+    const updated = updateDirectoryDefinition(state, first.token, definition.id, { organizationId: first.organizationId, expectedRevision: definition.revision, title: 'Новое имя источника', description: '', archived: false, fields: [{ id: attribute.id, label: 'Количество', required: true, archived: false, type: 'number', constraints: { min: 1, max: 10 } }] })
+    expect(updated.status).toBe(200)
+    const personnel = (readPersonnelConfig(updated.state, first.token, first.organizationId).body as { config: PersonnelConfig }).config
+    expect(personnel.fields.find((item) => item.id === linked.id)).toMatchObject({ label: 'Количество', type: 'number', required: true, constraints: { min: 1, max: 10 } })
+    expect(personnel.fields.find((item) => item.id === linkedDirectory.id)).toMatchObject({ label: 'Новое имя источника', directoryKey: definition.key, type: 'directory' })
+    expect(registryConfig(updated.state, first.organizationId).fields.find((item) => item.id === 'directory-sample')).toMatchObject({ label: 'Новое имя источника', directoryId: definition.id, type: 'select' })
+    expect(registryConfig(updated.state, first.organizationId).fields.find((item) => item.id === 'source-sample')).toMatchObject({ label: 'Количество', type: 'number', required: true, requiredOverride: true, constraints: { min: 1, max: 10 } })
+    const invalid = createEmployee(updated.state, first.token, { organizationId: first.organizationId, values: names(first.organizationId, 'Тестов', 'Иван', { [linked.id]: 'abc' }) })
+    expect(invalid.status).toBe(400)
+    const hired = createEmployee(updated.state, first.token, { organizationId: first.organizationId, values: names(first.organizationId, 'Тестов', 'Иван', { [linked.id]: 5 }) })
+    expect(hired.status).toBe(201)
+    const cleared = updateDirectoryDefinition(hired.state, first.token, definition.id, { organizationId: first.organizationId, expectedRevision: definition.revision + 1, title: 'Новое имя источника', description: '', archived: false, fields: [{ id: attribute.id, label: 'Количество', required: true, archived: false, type: 'number', constraints: {} }] })
+    expect(cleared.status).toBe(200)
+    expect((readPersonnelConfig(cleared.state, first.token, first.organizationId).body as { config: PersonnelConfig }).config.fields.find((item) => item.id === linked.id)?.constraints?.min).toBeUndefined()
+    expect(registryConfig(cleared.state, first.organizationId).fields.find((item) => item.id === 'source-sample')?.constraints).toBeUndefined()
+    const blocked = updateDirectoryDefinition(hired.state, first.token, definition.id, { organizationId: first.organizationId, expectedRevision: definition.revision + 1, title: 'Новое имя источника', description: '', archived: false, fields: [{ id: attribute.id, label: 'Дата', required: true, archived: false, type: 'date', constraints: {} }] })
+    expect(blocked.status).toBe(400)
+    expect(blocked.body).toMatchObject({ code: 'type_change_blocked' })
+    expect(blocked.state.employees[0].values[linked.id]).toBe(5)
+    const target = createDirectoryDefinition(hired.state, first.token, { organizationId: first.organizationId, title: 'Другая группа' })
+    const destination = target.body as DirectoryDefinition
+    const moved = updateDirectoryDefinition(target.state, first.token, definition.id, { organizationId: first.organizationId, expectedRevision: definition.revision + 1, targetRevision: destination.revision, moveFieldTo: destination.id, moveFieldId: attribute.id, fields: [{ id: attribute.id, label: 'Количество', required: true, archived: false, type: 'number', constraints: { min: 1, max: 10 } }] })
+    expect(moved.status).toBe(200)
+    expect(moved.state.sampleRegistrySettings?.[first.organizationId]?.fields.find((item) => item.id === 'source-sample')?.attributeDirectoryId).toBe(destination.id)
+    expect(registryConfig(moved.state, first.organizationId).fields.find((item) => item.id === 'source-sample')?.sourceState).toBe('active')
+    expect((readPersonnelConfig(moved.state, first.token, first.organizationId).body as { config: PersonnelConfig }).config.fields.find((item) => item.id === linked.id)?.label).toBe('Количество')
+    expect(moved.state.employees[0].values[linked.id]).toBe(5)
+  })
+
   it('creates the starter in the same organization write and does not repeat it', () => {
     const { state, organizationId, before } = opened()
     expect(state.users).toEqual(before.users)
@@ -411,6 +501,48 @@ describe('personnel and directories', () => {
     expect(removed.state.directoryDefinitions?.some((item) => item.id === body.id)).toBe(false)
     const blocked = deleteDirectoryDefinition(removed.state, token, organizationId, directoryId(organizationId, 'positions'), 1)
     expect((blocked.body as { code?: string }).code).toBe('system_directory')
+  })
+
+  it('transfers an empty attribute group atomically and retains field identities', () => {
+    const first = opened()
+    const source = createDirectoryDefinition(first.state, first.token, { organizationId: first.organizationId, title: 'Исходная группа', sections: ['other'], attributeSections: ['measurements'] })
+    const target = createDirectoryDefinition(source.state, first.token, { organizationId: first.organizationId, title: 'Целевая группа', sections: ['other'], attributeSections: ['measurements'] })
+    const from = target.state.directoryDefinitions.find((item) => item.title === 'Исходная группа')!
+    const to = target.state.directoryDefinitions.find((item) => item.title === 'Целевая группа')!
+    const stale = updateDirectoryDefinition(target.state, first.token, from.id, { organizationId: first.organizationId, expectedRevision: from.revision, transferTo: to.id, targetRevision: to.revision + 1 })
+    expect(stale.status).toBe(409)
+    expect(stale.state.directoryDefinitions.some((item) => item.id === from.id)).toBe(true)
+    const populated = createDirectoryRecord(target.state, first.token, from.id, { organizationId: first.organizationId, values: { [from.fields[0].id]: 'Сохранённое значение' } })
+    expect(populated.status).toBe(201)
+    const blocked = updateDirectoryDefinition(populated.state, first.token, from.id, { organizationId: first.organizationId, expectedRevision: from.revision, transferTo: to.id, targetRevision: to.revision })
+    expect(blocked.status).toBe(409)
+    expect(blocked.state.directoryDefinitions.some((item) => item.id === from.id)).toBe(true)
+    expect(blocked.state.directoryEntries.some((item) => item.directoryId === from.id)).toBe(true)
+    const moved = updateDirectoryDefinition(target.state, first.token, from.id, { organizationId: first.organizationId, expectedRevision: from.revision, transferTo: to.id, targetRevision: to.revision })
+    expect(moved.status).toBe(200)
+    expect(moved.state.directoryDefinitions.some((item) => item.id === from.id)).toBe(false)
+    expect(moved.state.directoryDefinitions.find((item) => item.id === to.id)?.fields.map((field) => field.id)).toEqual([...to.fields, ...from.fields].map((field) => field.id))
+  })
+
+  it('moves one attribute with its settings and id and keeps both groups', () => {
+    const first = opened()
+    const source = createDirectoryDefinition(first.state, first.token, { organizationId: first.organizationId, title: 'Поля исходные' })
+    const ready = createDirectoryDefinition(source.state, first.token, { organizationId: first.organizationId, title: 'Поля целевые' })
+    const from = ready.state.directoryDefinitions.find((item) => item.title === 'Поля исходные')!
+    const to = ready.state.directoryDefinitions.find((item) => item.title === 'Поля целевые')!
+    const field = from.fields[0]
+    const body = { organizationId: first.organizationId, expectedRevision: from.revision, targetRevision: to.revision, moveFieldTo: to.id, moveFieldId: field.id,
+      fields: from.fields.map((item) => ({ id: item.id, label: 'Новое название', required: item.required, archived: item.archived, type: item.type, constraints: { maxLength: 30 } })),
+    }
+    const moved = updateDirectoryDefinition(ready.state, first.token, from.id, body)
+    expect(moved.status).toBe(200)
+    expect(moved.state.directoryDefinitions.find((item) => item.id === from.id)?.fields).toHaveLength(0)
+    expect(moved.state.directoryDefinitions.find((item) => item.id === to.id)?.fields.find((item) => item.id === field.id)).toMatchObject({ label: 'Новое название', constraints: { maxLength: 30 } })
+    const populated = createDirectoryRecord(ready.state, first.token, from.id, { organizationId: first.organizationId, values: { [field.id]: 'Не терять' } })
+    const blocked = updateDirectoryDefinition(populated.state, first.token, from.id, body)
+    expect(blocked.status).toBe(409)
+    expect(blocked.state.directoryDefinitions.find((item) => item.id === from.id)?.fields[0].id).toBe(field.id)
+    expect(blocked.state.directoryEntries.some((item) => item.directoryId === from.id && item.values[field.id] === 'Не терять')).toBe(true)
   })
 
   it('stores section on create and update for a custom directory definition', () => {

@@ -1,6 +1,7 @@
-import { useMemo, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   closestCenter,
+  pointerWithin,
   DndContext,
   KeyboardSensor,
   PointerSensor,
@@ -13,6 +14,8 @@ import { restrictToVerticalAxis } from '@dnd-kit/modifiers'
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import {
+  ArrowUp,
+  ArrowDown,
   Asterisk,
   ChevronDown,
   ChevronRight,
@@ -23,11 +26,10 @@ import {
   Plus,
   Rows3,
   Search,
-  Shield,
   Square,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { PersonnelBlock, PersonnelField, PersonnelFieldType, PersonnelTab } from '../../../../entities/personnel/model/types'
+import type { PersonnelBlock, PersonnelField, PersonnelTab } from '../../../../entities/personnel/model/types'
 import { blockIsShown, tabIsShown } from '../../../../entities/personnel/model/structure'
 import { cn } from '../../../../shared/lib/utils'
 import { Button } from '../../../../shared/ui/button'
@@ -59,14 +61,20 @@ import {
   hideField,
   hideTab,
   listHidden,
+  listArchived,
   moveBlockStep,
   moveFieldStep,
   moveTab,
   reorderBlocks,
   reorderFields,
+  placeField,
+  updateTab,
+  updateBlock,
+  updateField,
   reorderTabs,
   restoreBuiltin,
   restoreHidden,
+  restoreArchived,
   type ConstructorDraft,
   type DraftFailure,
   type HiddenEntry,
@@ -75,12 +83,20 @@ import { IconTip } from './chrome'
 import { dragId, parseDragId } from './controls'
 import type { CardSelection } from './PropertiesPanel'
 
+function confirmDelete(message: string): boolean {
+  return typeof window === 'undefined' || window.confirm(message)
+}
+
 const sameKind: CollisionDetection = (args) => {
   const kind = String(args.active.id).split('|')[0] ?? ''
-  return closestCenter({
-    ...args,
-    droppableContainers: args.droppableContainers.filter((container) => String(container.id).startsWith(`${kind}|`)),
+  const candidates = args.droppableContainers.filter((container) => {
+    const target = String(container.id).split('|')[0]
+    return target === kind || (kind === 'field' && target === 'block')
   })
+  const scoped = { ...args, droppableContainers: candidates }
+  const hits = pointerWithin(scoped)
+  if (hits.length) return hits.sort((a, b) => Number(String(b.id).startsWith('field|')) - Number(String(a.id).startsWith('field|')))
+  return closestCenter({ ...scoped, droppableContainers: candidates.filter((container) => String(container.id).startsWith(kind + '|')) })
 }
 
 export function CardTree({
@@ -88,11 +104,9 @@ export function CardTree({
   selection,
   query,
   collapsed,
-  hiddenOpen,
   occupied,
   onQuery,
   onCollapsed,
-  onHiddenOpen,
   onSelect,
   onChange,
   onFailure,
@@ -105,11 +119,9 @@ export function CardTree({
   selection: CardSelection | null
   query: string
   collapsed: Record<string, boolean>
-  hiddenOpen: boolean
   occupied: ReadonlySet<string>
   onQuery: (value: string) => void
   onCollapsed: (value: Record<string, boolean>) => void
-  onHiddenOpen: (open: boolean) => void
   onSelect: (selection: CardSelection) => void
   onChange: (draft: ConstructorDraft) => void
   onFailure: (failure: DraftFailure) => void
@@ -125,6 +137,7 @@ export function CardTree({
   )
   const needle = query.trim().toLowerCase()
   const hidden = listHidden(draft)
+  const archived = listArchived(draft)
   const tabs = useMemo(
     () => draft.tabs.filter((tab) => tabIsShown(tab)).sort((left, right) => left.order - right.order),
     [draft.tabs],
@@ -132,10 +145,19 @@ export function CardTree({
   const onDragEnd = (event: DragEndEvent) => {
     const active = parseDragId(String(event.active.id))
     const over = event.over ? parseDragId(String(event.over.id)) : null
-    if (!active || !over || active.kind !== over.kind) return
+    if (!active || !over || active.id === over.id) return
+    if (active.kind === 'field' && (over.kind === 'field' || over.kind === 'block')) {
+      const target = over.kind === 'block' ? draft.blocks.find((item) => item.id === over.id) : draft.fields.find((item) => item.id === over.id)
+      if (!target) return
+      const blockId = over.kind === 'block' ? target.id : ('blockId' in target ? target.blockId ?? null : null)
+      const placed = placeField(draft, active.id, target.tabId, blockId, occupied)
+      if (typeof placed === 'string') onFailure(placed)
+      else onChange(over.kind === 'field' ? reorderFields(placed, active.id, over.id) : placed)
+      return
+    }
+    if (active.kind !== over.kind) return
     if (active.kind === 'tab') onChange(reorderTabs(draft, active.id, over.id))
     if (active.kind === 'block') onChange(reorderBlocks(draft, active.id, over.id))
-    if (active.kind === 'field') onChange(reorderFields(draft, active.id, over.id))
   }
   const expandAll = () => onCollapsed({})
   const collapseAll = () => {
@@ -146,7 +168,7 @@ export function CardTree({
   }
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-col">
+    <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border p-3">
         <div className="relative min-w-[12rem] flex-1">
           <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -155,9 +177,6 @@ export function CardTree({
         <Button type="button" size="sm" onClick={onAddTab}>
           <Plus className="h-4 w-4" />
           {t('personnel.add-tab')}
-        </Button>
-        <Button type="button" size="sm" variant={hiddenOpen ? 'default' : 'outline'} onClick={() => onHiddenOpen(!hiddenOpen)}>
-          {t('personnel.constructor.hidden-items', { count: hidden.length })}
         </Button>
         <IconTip label={t('personnel.constructor.expand-all')}>
           <Button type="button" size="icon" variant="outline" className="h-8 w-8" aria-label={t('personnel.constructor.expand-all')} onClick={expandAll}>
@@ -170,46 +189,56 @@ export function CardTree({
           </Button>
         </IconTip>
       </div>
-      {hiddenOpen ? (
-        <HiddenCatalog
-          entries={hidden}
-          onClose={() => onHiddenOpen(false)}
-          onRestore={(entry) => {
-            const result = entry.kind === 'builtin' ? restoreBuiltin(draft, entry.builtinKey ?? entry.id, entry.label) : restoreHidden(draft, entry)
-            if (result === 'protected') onFailure(result)
-            else {
-              onChange(result)
-              if (entry.kind === 'tab' || entry.kind === 'builtin') onSelect({ kind: 'tab', id: entry.kind === 'builtin' ? result.tabs.at(-1)?.id ?? entry.id : entry.id })
-            }
-          }}
-        />
-      ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto p-2" aria-label={t('personnel.constructor.tree')}>
-          <DndContext sensors={sensors} collisionDetection={sameKind} modifiers={[restrictToVerticalAxis]} onDragEnd={onDragEnd}>
-            <SortableContext items={tabs.map((tab) => dragId('tab', tab.id))} strategy={verticalListSortingStrategy}>
-              {tabs.map((tab) => (
-                <TabBranch
-                  key={tab.id}
-                  draft={draft}
-                  tab={tab}
-                  needle={needle}
-                  collapsed={collapsed}
-                  selection={selection}
-                  occupied={occupied}
-                  onCollapsed={onCollapsed}
-                  onSelect={onSelect}
-                  onFailure={onFailure}
-                  onRename={onRename}
-                  onAddBlock={onAddBlock}
-                  onAddField={onAddField}
-                  onChange={onChange}
-                />
-              ))}
-            </SortableContext>
-          </DndContext>
-          {needle && !tabs.some((tab) => branchMatches(draft, tab, needle)) ? <p className="px-2 py-3 text-sm text-muted-foreground">{t('personnel.constructor.no-search')}</p> : null}
-        </div>
-      )}
+      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2" aria-label={t('personnel.constructor.tree')}>
+        <DndContext sensors={sensors} collisionDetection={sameKind} modifiers={[restrictToVerticalAxis]} onDragEnd={onDragEnd}>
+          <SortableContext items={tabs.map((tab) => dragId('tab', tab.id))} strategy={verticalListSortingStrategy}>
+            {tabs.map((tab) => (
+              <TabBranch
+                key={tab.id}
+                draft={draft}
+                tab={tab}
+                needle={needle}
+                collapsed={collapsed}
+                selection={selection}
+                occupied={occupied}
+                onCollapsed={onCollapsed}
+                onSelect={onSelect}
+                onFailure={onFailure}
+                onRename={onRename}
+                onAddBlock={onAddBlock}
+                onAddField={onAddField}
+                onChange={onChange}
+              />
+            ))}
+          </SortableContext>
+        </DndContext>
+        {needle && !tabs.some((tab) => branchMatches(draft, tab, needle)) ? <p className="px-2 py-3 text-sm text-muted-foreground">{t('personnel.constructor.no-search')}</p> : null}
+        {hidden.length > 0 ? (
+          <HiddenCatalog
+            entries={hidden}
+            onRestore={(entry) => {
+              const result = entry.kind === 'builtin' ? restoreBuiltin(draft, entry.builtinKey ?? entry.id, entry.label) : restoreHidden(draft, entry)
+              if (result === 'protected') onFailure(result)
+              else {
+                onChange(result)
+                if (entry.kind === 'tab' || entry.kind === 'builtin') onSelect({ kind: 'tab', id: entry.kind === 'builtin' ? result.tabs.at(-1)?.id ?? entry.id : entry.id })
+              }
+            }}
+          />
+        ) : null}
+        {archived.length > 0 ? (
+          <HiddenCatalog
+            title={t('personnel.constructor.archive-title')}
+            entries={archived}
+            restoreLabel={t('personnel.constructor.restore-archived')}
+            onRestore={(entry) => {
+              const result = restoreArchived(draft, entry)
+              if (result === 'protected') onFailure(result)
+              else onChange(result)
+            }}
+          />
+        ) : null}
+      </div>
     </div>
   )
 }
@@ -263,9 +292,9 @@ function TabBranch({
         label={tab.label}
         depth={0}
         selected={selection?.kind === 'tab' && selection.id === tab.id}
-        icon={<Square className="h-3.5 w-3.5" />}
-        system={tab.system}
-        customAccess={tab.access?.mode === 'roles'}
+        icon={<Square className="h-3.5 w-3.5 fill-muted-foreground text-muted-foreground" aria-hidden />}
+        hint={t('personnel.constructor.tab')}
+        onLabelChange={(label) => onChange(updateTab(draft, tab.id, { label }))}
         open={open}
         onToggle={() => onCollapsed({ ...collapsed, [tab.id]: open })}
         onSelect={() => onSelect({ kind: 'tab', id: tab.id })}
@@ -277,7 +306,7 @@ function TabBranch({
           { id: 'up', label: t('personnel.move-up'), onSelect: () => onChange(moveTab(draft, tab.id, -1)) },
           { id: 'down', label: t('personnel.move-down'), onSelect: () => onChange(moveTab(draft, tab.id, 1)) },
           ...(canHideTab(draft, tab) ? [{ id: 'hide', label: t('personnel.constructor.hide'), onSelect: () => commit(hideTab(draft, tab.id), onChange, onFailure) }] : []),
-          ...(canDeleteTab(draft, tab) ? [{ id: 'delete', label: t('personnel.constructor.remove-tab'), onSelect: () => commit(deleteTab(draft, tab.id), onChange, onFailure) }] : []),
+          ...(canDeleteTab(draft, tab) ? [{ id: 'delete', label: t('personnel.constructor.remove-tab'), onSelect: () => confirmDelete(t('personnel.constructor.delete-confirm')) && commit(deleteTab(draft, tab.id), onChange, onFailure) }] : []),
         ]}
       />
       {open ? (
@@ -361,9 +390,8 @@ function BlockBranch({
         depth={1}
         selected={selection?.kind === 'block' && selection.id === block.id}
         icon={block.kind === 'repeating' ? <Rows3 className="h-3.5 w-3.5" /> : <Square className="h-3.5 w-3.5" />}
-        hint={block.kind === 'repeating' ? t('personnel.constructor.repeating') : undefined}
-        system={block.system}
-        customAccess={block.access?.mode === 'roles'}
+        hint={t(block.kind === 'repeating' ? 'personnel.constructor.kind-repeating' : 'personnel.constructor.kind-single')}
+        onLabelChange={(label) => onChange(updateBlock(draft, block.id, { label }))}
         open={open}
         onToggle={() => onCollapsed({ ...collapsed, [block.id]: open })}
         onSelect={() => onSelect({ kind: 'block', id: block.id })}
@@ -408,10 +436,10 @@ function FieldRow({
       label={field.label}
       depth={depth}
       selected={selected}
-      icon={<FieldGlyph type={field.type} />}
+      icon={null}
+      hint={t(`personnel.types.${field.type}`)}
+      onLabelChange={(label) => onChange(updateField(draft, field.id, { label }))}
       required={field.required}
-      system={field.system}
-      customAccess={field.access?.mode === 'roles'}
       onSelect={() => onSelect({ kind: 'field', id: field.id })}
       menu={[
         ...(!field.origin || field.origin.type !== 'attribute' ? [{ id: 'rename', label: t('personnel.constructor.rename'), onSelect: () => onRename({ kind: 'field', id: field.id }) }] : []),
@@ -419,7 +447,7 @@ function FieldRow({
         { id: 'up', label: t('personnel.move-up'), onSelect: () => onChange(moveFieldStep(draft, field.id, -1)) },
         { id: 'down', label: t('personnel.move-down'), onSelect: () => onChange(moveFieldStep(draft, field.id, 1)) },
         ...(canHideField(field) ? [{ id: 'hide', label: t('personnel.constructor.hide'), onSelect: () => commit(hideField(draft, field.id), onChange, onFailure) }] : []),
-        ...(canDeleteField(field, occupied) ? [{ id: 'delete', label: t('personnel.constructor.remove-field'), onSelect: () => commit(deleteField(draft, field.id, occupied), onChange, onFailure) }] : []),
+        ...(canDeleteField(field) ? [{ id: 'delete', label: t('personnel.constructor.remove-field'), onSelect: () => confirmDelete(t('personnel.constructor.delete-confirm')) && commit(deleteField(draft, field.id, occupied), onChange, onFailure) }] : []),
       ]}
     />
   )
@@ -442,7 +470,7 @@ function blockMenu(
     { id: 'up', label: t('personnel.move-up'), onSelect: () => onChange(moveBlockStep(draft, block.id, -1)) },
     { id: 'down', label: t('personnel.move-down'), onSelect: () => onChange(moveBlockStep(draft, block.id, 1)) },
     ...(canHideBlock(draft, block) ? [{ id: 'hide', label: t('personnel.constructor.hide'), onSelect: () => commit(hideBlock(draft, block.id), onChange, onFailure) }] : []),
-    ...(canDeleteBlock(draft, block, occupied) ? [{ id: 'delete', label: t('personnel.constructor.remove-block'), onSelect: () => commit(deleteBlock(draft, block.id, occupied), onChange, onFailure) }] : []),
+    ...(canDeleteBlock(draft, block) ? [{ id: 'delete', label: t('personnel.constructor.remove-block'), onSelect: () => confirmDelete(t('personnel.constructor.delete-confirm')) && commit(deleteBlock(draft, block.id, occupied), onChange, onFailure) }] : []),
   ]
 }
 
@@ -456,12 +484,11 @@ function TreeRow({
   icon,
   hint,
   required,
-  system,
-  customAccess,
   open,
   onToggle,
   onSelect,
   menu,
+  onLabelChange,
 }: {
   id: string
   label: string
@@ -470,20 +497,31 @@ function TreeRow({
   icon: ReactNode
   hint?: string
   required?: boolean
-  system?: boolean
-  customAccess?: boolean
   open?: boolean
   onToggle?: () => void
   onSelect: () => void
   menu: MenuItem[]
+  onLabelChange: (label: string) => void
 }) {
   const { t } = useTranslation()
+  const [editing, setEditing] = useState(false)
+  const [name, setName] = useState(label)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const cancelled = useRef(false)
+  const renaming = useRef(false)
+  useEffect(() => {
+    if (editing) { inputRef.current?.focus({ preventScroll: true }); inputRef.current?.select() }
+  }, [editing])
+  const finish = () => {
+    if (!cancelled.current && name.trim()) onLabelChange(name.trim())
+    setEditing(false)
+  }
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
   return (
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={cn('flex h-9 items-center gap-1 rounded-md pr-1', selected ? 'bg-primary/15' : 'hover:bg-muted/70', isDragging && 'opacity-70')}
+      className={cn('flex h-9 min-w-0 items-center gap-1 rounded-md pr-1', selected ? 'bg-primary/15' : 'hover:bg-muted/70', isDragging && 'opacity-70')}
       data-selected={selected ? 'true' : 'false'}
     >
       <span className="shrink-0" style={{ width: depth * 16 }} />
@@ -495,48 +533,49 @@ function TreeRow({
       <button type="button" className="flex h-7 w-5 cursor-grab items-center justify-center text-muted-foreground" aria-label={t('personnel.constructor.drag', { name: label })} {...attributes} {...listeners}>
         <GripVertical className="h-3.5 w-3.5" />
       </button>
-      <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm" onClick={onSelect}>
-        <span className="text-muted-foreground">{icon}</span>
+      {editing ? <Input ref={inputRef} data-tree-rename className="h-7 min-w-0 flex-1" aria-label={t('personnel.constructor.rename')} value={name} maxLength={id.startsWith('field|') ? 120 : 80} onChange={(event) => setName(event.target.value)} onBlur={finish} onKeyDown={(event) => {
+        if (event.key === 'Enter') { event.preventDefault(); finish() }
+        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelled.current = true; setEditing(false) }
+      }} /> : <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm" onClick={onSelect}>
+        {icon ? <span className="shrink-0 text-muted-foreground">{icon}</span> : null}
         <span className="truncate">{label}</span>
-        {hint ? <span className="shrink-0 text-[11px] text-muted-foreground">{hint}</span> : null}
         {required ? <Asterisk className="h-3 w-3 shrink-0 text-primary" aria-label={t('personnel.required')} /> : null}
-        {system ? <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{t('personnel.constructor.system')}</span> : null}
-        {customAccess ? <Shield className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label={t('personnel.constructor.access-custom')} /> : null}
-      </button>
+      </button>}
+      {hint ? <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">{hint}</span> : null}
+      {(['up', 'down'] as const).map((direction) => {
+        const action = menu.find((item) => item.id === direction)
+        return action ? <Button key={direction} type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" aria-label={action.label + ': ' + label} onClick={action.onSelect}>{direction === 'up' ? <ArrowUp className="h-3.5 w-3.5" /> : <ArrowDown className="h-3.5 w-3.5" />}</Button> : null
+      })}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label={t('personnel.constructor.row-actions', { name: label })}>
+          <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" aria-label={t('personnel.constructor.row-actions', { name: label })}>
             <MoreHorizontal className="h-4 w-4" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="z-[80]">
-          {menu.map((item) => <DropdownMenuItem key={item.id} onSelect={item.onSelect}>{item.label}</DropdownMenuItem>)}
+        <DropdownMenuContent align="end" className="z-[80]" onCloseAutoFocus={(event) => { if (renaming.current) { event.preventDefault(); renaming.current = false } }}>
+          {menu.filter((item) => item.id !== 'up' && item.id !== 'down').map((item) => <DropdownMenuItem key={item.id} onSelect={item.id === 'rename' ? () => { renaming.current = true; cancelled.current = false; setName(label); setEditing(true) } : item.onSelect}>{item.label}</DropdownMenuItem>)}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
   )
 }
 
-function FieldGlyph({ type }: { type: PersonnelFieldType }) {
-  const letter = type === 'date' ? 'D' : type === 'number' ? '#' : type === 'checkbox' ? '✓' : type === 'email' ? '@' : type === 'phone' ? '☎' : 'A'
-  return <span className="inline-flex h-4 w-4 items-center justify-center text-[10px] font-semibold">{letter}</span>
-}
-
 function HiddenCatalog({
+  title,
   entries,
+  restoreLabel,
   onRestore,
-  onClose,
 }: {
+  title?: string
   entries: HiddenEntry[]
+  restoreLabel?: string
   onRestore: (entry: HiddenEntry) => void
-  onClose: () => void
 }) {
   const { t } = useTranslation()
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-3">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">{t('personnel.constructor.hidden-title')}</h2>
-        <Button type="button" variant="ghost" size="sm" onClick={onClose}>{t('personnel.constructor.back-structure')}</Button>
+        <h2 className="text-sm font-semibold">{title ?? t('personnel.constructor.hidden-title')}</h2>
       </div>
       {entries.length === 0 ? <p className="text-sm text-muted-foreground">{t('personnel.constructor.hidden-empty')}</p> : null}
       <ul className="grid gap-2">
@@ -550,7 +589,7 @@ function HiddenCatalog({
               </p>
               {entry.parentHidden ? <p className="text-xs text-muted-foreground">{t('personnel.constructor.parent-hidden')}</p> : null}
             </div>
-            <Button type="button" size="sm" variant="outline" onClick={() => onRestore(entry)}>{t('personnel.constructor.restore')}</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => onRestore(entry)}>{restoreLabel ?? t('personnel.constructor.restore')}</Button>
           </li>
         ))}
       </ul>
