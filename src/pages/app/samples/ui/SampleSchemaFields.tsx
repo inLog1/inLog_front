@@ -1,5 +1,6 @@
 import { Eraser, Trash2 } from 'lucide-react'
 import { useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { AdminPanelNode } from '../../../../entities/admin/model/types'
 import { useGetAdminPanelNodesQuery } from '../../../../entities/admin/model/adminSlice'
 import type { SampleFieldDocumentsController } from '../model/useSampleFieldDocuments'
@@ -85,13 +86,14 @@ function CompactSchemaGroup({ fields, values, errors, render }: { fields: Sample
 }
 
 function SchemaField({ field, values, organizationId, editable, registration, compact = false, newConstructorEntry = false, inherited, error, documents, sampleId, onChange }: { field: SampleRegistryField; values: SampleSchemaValues; organizationId: number; editable: boolean; registration: boolean; compact?: boolean; newConstructorEntry?: boolean; inherited: boolean; error?: string; documents?: SampleFieldDocumentsController; sampleId?: string; onChange: (value: string) => void }) {
+  const { t } = useTranslation()
   const directory = useGetDirectoryQuery({ organizationId, directoryId: field.directoryId ?? '' }, { skip: !field.directoryId || Boolean(field.constructorFieldId) && !newConstructorEntry, pollingInterval: 3000, refetchOnMountOrArgChange: true })
   useEffect(() => {
-    if (newConstructorEntry && field.sourceLabel?.endsWith('→ Вид пробы') && !values[field.id]) {
+    if (newConstructorEntry && !field.constructorRead && field.sourceLabel?.endsWith('→ Вид пробы') && !values[field.id]) {
       const primary = directory.data?.records.find(row => row.label === 'Первичная')
       if (primary) onChange('@directory:' + primary.id)
     }
-  }, [newConstructorEntry, field.id, field.sourceLabel, directory.data, values[field.id]])
+  }, [newConstructorEntry, field.constructorRead, field.id, field.sourceLabel, directory.data, values[field.id]])
   const id = `sample-schema-${field.id}`
   const value = values[field.id] ?? ''
   const readonly = newConstructorEntry && field.constructorFieldId && !field.constructorAutomatic && field.id !== 'code' ? false : schemaFieldReadonly(field, values, inherited)
@@ -111,14 +113,14 @@ function SchemaField({ field, values, organizationId, editable, registration, co
     {field.id === 'photo' ? <div className="flex flex-wrap items-center gap-3">
       {value ? <img src={value} alt="Фото пробы" className="h-20 w-20 rounded-lg border border-border object-cover" /> : <span className="flex h-20 w-20 items-center justify-center rounded-lg border border-border bg-muted/30 text-xs text-muted-foreground">Нет фото</span>}
       {editable ? <div className="space-y-1"><Input id={id} type="file" accept="image/*" disabled={disabled} className="max-w-60" onChange={event => { const file = event.target.files?.[0]; if (!file || !file.type.startsWith('image/')) return; const reader = new FileReader(); reader.onload = () => { if (typeof reader.result === 'string') onChange(reader.result) }; reader.readAsDataURL(file) }} />{value ? <Button type="button" variant="ghost" size="sm" onClick={() => onChange('')}>Удалить фото</Button> : null}</div> : null}
-    </div> : readonly ? <Input {...props} value={registration && (field.id === 'code' || field.constructorAutomatic) ? 'Формируется автоматически' : value} />
+    </div> : readonly ? <Input {...props} value={field.constructorRead ? value || t('samples.field-source.no-value') : registration && (field.id === 'code' || field.constructorAutomatic) ? 'Формируется автоматически' : value} />
       : field.directoryId ? <><SampleSelect id={id} value={value} disabled={disabled || directory.isLoading || directory.isError || Boolean(directory.data?.directory.archived)} className={selectClass} emptyLabel="Выберите значение" options={directoryOptions} aria-invalid={Boolean(error) || undefined} aria-describedby={error ? `${id}-error` : undefined} onChange={onChange} />{directory.isError ? <p className="text-xs text-destructive">Справочник временно недоступен.</p> : null}</>
         : field.type === 'select' || field.type === 'checkbox' ? <SampleSelect id={id} value={value} disabled={disabled} className={selectClass} emptyLabel={!['stage', 'inspection'].includes(field.id) ? 'Выберите значение' : undefined} options={choices.map(choice => ({ value: choice, label: field.type === 'checkbox' ? choice === 'true' ? 'Да' : 'Нет' : choice }))} aria-invalid={Boolean(error) || undefined} aria-describedby={error ? `${id}-error` : undefined} onChange={onChange} />
           : field.type === 'document' && documents ? <SampleDocumentField field={field} controller={documents} compact={compact} organizationId={organizationId} sampleId={sampleId} disabled={disabled} legacyValue={value} />
             : field.type === 'text' && ['conditions', 'inspectionNote', 'document'].includes(field.id) ? <Textarea {...props} rows={2} maxLength={field.constraints?.maxLength ?? undefined} />
               : field.type === 'date' ? <SampleDateField id={id} value={value} disabled={disabled} compact={compact} aria-invalid={Boolean(error) || undefined} aria-describedby={error ? `${id}-error` : undefined} onChange={onChange} />
                 : <Input {...props} className={compact ? 'h-8 bg-card' : 'bg-card'} type={field.type === 'number' ? 'number' : field.type === 'email' ? 'email' : field.type === 'phone' ? 'tel' : 'text'} min={field.constraints?.min ?? undefined} max={field.constraints?.max ?? undefined} step={field.type === 'number' ? field.constraints?.integer ? 1 : field.constraints?.step ?? 'any' : undefined} maxLength={field.constraints?.maxLength ?? undefined} />}
-    {readonly && field.id !== 'code' ? <p className="text-xs text-muted-foreground">{field.constructorFieldId || values['constructor-root-node'] ? 'Обновляется из конструктора БД' : 'Унаследовано от исходной пробы'}</p> : null}
+    {readonly && field.id !== 'code' ? <p className="text-xs text-muted-foreground">{field.constructorRead ? t('samples.field-source.read-only') : field.constructorFieldId || values['constructor-root-node'] ? 'Обновляется из конструктора БД' : 'Унаследовано от исходной пробы'}</p> : null}
     {error ? <p id={`${id}-error`} role="alert" className="text-xs text-destructive">{error}</p> : null}
   </div>
 }

@@ -5,6 +5,8 @@ import type {
   DirectoryField,
   DirectoryPermissions,
 } from '../../../entities/personnel/model/types'
+import type { SampleRegistryConfig } from '../../../entities/sample/model/registry-config'
+import { projectSampleRegistrySchema, type SectionSchemaAttribute } from '../../../entities/sample/model/section-schema'
 import { normalizeConstraintsForWrite } from './attribute-field'
 import { canDeleteDirectoryDefinition } from './directory-metadata'
 
@@ -42,6 +44,43 @@ export function filterAllCatalogFields(rows: CatalogFieldRow[], query: string): 
     || row.field.key.toLowerCase().includes(needle)
     || row.directoryTitle.toLowerCase().includes(needle),
   )
+}
+
+/** The aggregate catalog is a view of both canonical schemas, not a second stored schema. */
+export type SampleCatalogRow = {
+  kind: 'sample'
+  attribute: SectionSchemaAttribute
+  groupLabel: string
+  sectionLabel: string
+}
+
+export type AllCatalogRow = ({ kind: 'directory' } & CatalogFieldRow) | SampleCatalogRow
+
+export function allCatalogRows(
+  directories: { id: string; title: string; fields: DirectoryField[] }[],
+  sampleConfig: SampleRegistryConfig | undefined,
+  sectionLabel: string,
+): AllCatalogRow[] {
+  const schema = sampleConfig && projectSampleRegistrySchema(sampleConfig)
+  const sampleRows: SampleCatalogRow[] = (schema?.attributes ?? []).map(attribute => ({
+    kind: 'sample',
+    attribute,
+    groupLabel: schema?.groups.find(group => group.id === attribute.groupId)?.label ?? attribute.groupId,
+    sectionLabel,
+  }))
+  return [
+    ...sampleRows,
+    ...flattenCatalogFields(directories).map(row => ({ kind: 'directory' as const, ...row })),
+  ]
+}
+
+export function filterAllCatalogRows(rows: AllCatalogRow[], query: string): AllCatalogRow[] {
+  const needle = query.trim().toLowerCase()
+  if (!needle) return rows
+  return rows.filter(row => row.kind === 'directory'
+    ? filterAllCatalogFields([row], needle).length > 0
+    : [row.attribute.label, row.attribute.id, row.groupLabel, row.sectionLabel, row.attribute.sourceLabel ?? '']
+      .some(value => value.toLowerCase().includes(needle)))
 }
 
 export type AttributeFieldDraft = {

@@ -95,7 +95,7 @@ export function SampleAttributeCatalog({
   }
 
   const group = schema.groups.find((item) => item.id === groupId) ?? null
-  const directories = (directoriesQuery.data?.directories ?? []).filter((item) => !item.archived && directoryBelongsToSection(item, 'samples'))
+  const directories = (directoriesQuery.currentData?.directories ?? []).filter((item) => !item.archived && directoryBelongsToSection(item, 'samples'))
 
   return (
     <div className="space-y-3">
@@ -257,8 +257,8 @@ function SampleCatalogEditor({
         patch: {
           label: label.trim() || existing.label,
           section: sampleGroupId(groupId),
-          required,
-          requiredOverride: required,
+          required: existing.constructorRead ? false : required,
+          requiredOverride: existing.constructorRead ? false : required,
           visible,
           customLabel: true,
         },
@@ -340,7 +340,7 @@ function SampleCatalogEditor({
                   )}
                 </>
               ) : <p className="text-xs text-muted-foreground">{t('directories.catalog.field-type-locked')}</p>}
-              <label className="flex items-center gap-2 text-sm"><Checkbox checked={required} onCheckedChange={(checked) => setRequired(checked === true)} />{t('directories.catalog.columns.required')}</label>
+              <label className="flex items-center gap-2 text-sm"><Checkbox disabled={Boolean(existing?.constructorRead)} checked={!existing?.constructorRead && required} onCheckedChange={(checked) => setRequired(checked === true)} />{t('directories.catalog.columns.required')}</label>
               <label className="flex items-center gap-2 text-sm"><Checkbox checked={visible} onCheckedChange={(checked) => setVisible(checked === true)} />{t('directories.samples.show-column')}</label>
             </>
           ) : null}

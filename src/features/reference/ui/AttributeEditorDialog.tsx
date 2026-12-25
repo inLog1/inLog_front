@@ -53,6 +53,8 @@ export function AttributeEditorDialog({
   directory,
   field,
   initialDirectoryId,
+  fixedDirectory = false,
+  contextDescription,
   onClose,
   onSubmit,
 }: {
@@ -61,6 +63,8 @@ export function AttributeEditorDialog({
   directory: DirectoryDefinition | null
   field: DirectoryField | null
   initialDirectoryId: string
+  fixedDirectory?: boolean
+  contextDescription?: string
   onClose: () => void
   onSubmit: (target: DirectoryDefinition, fields: FieldWrite[], announce?: boolean) => Promise<void>
 }) {
@@ -204,9 +208,10 @@ export function AttributeEditorDialog({
           <DialogHeader className="shrink-0 space-y-1 border-b border-border px-6 py-4 pr-12 text-left">
             <DialogTitle>{creating ? t('directories.catalog.create-title') : t('directories.catalog.edit-title')}</DialogTitle>
             <DialogDescription>
-              {creating
+              {creating && !fixedDirectory
                 ? t('directories.catalog.create-lead')
                 : t('directories.catalog.directory-context', { title: directory?.title ?? '' })}
+              {contextDescription ? ' ' + contextDescription : ''}
             </DialogDescription>
           </DialogHeader>
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
@@ -220,7 +225,7 @@ export function AttributeEditorDialog({
                 onChange={(event) => setLabel(event.target.value)}
               />
             </div>
-            {creating ? (
+            {creating && !fixedDirectory ? (
               <div className="grid gap-1.5" data-field="groups">
                 <FieldLabel id="attribute-group-label" required>{t('directories.catalog.field-group')}</FieldLabel>
                 {groupOptions.length > 0 ? (

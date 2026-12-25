@@ -66,10 +66,10 @@ import {
   canReorderAttributes,
   CATALOG_ALL_ID,
   fieldWrite,
-  filterAllCatalogFields,
+  allCatalogRows,
+  filterAllCatalogRows,
   filterCatalogDirectories,
   filterCatalogFields,
-  flattenCatalogFields,
   isCatalogAllView,
   isProtectedCatalogField,
   isUserCatalogField,
@@ -77,6 +77,7 @@ import {
   omitField,
   type CatalogFieldRow,
   type FieldWrite,
+  type SampleCatalogRow,
 } from '../model/attribute-catalog'
 import { DIRECTORY_PAGE_SIZES, pageCount, paginateDirectories, sortDirectories } from '../model/directory-list'
 import { SAMPLE_ATTRIBUTE_CATALOG_ID, sampleSchemaGroupsFromConfig } from '../../../entities/sample/model/section-schema'
@@ -141,7 +142,8 @@ export function AttributeCatalogTab({
   const isSampleCatalog = requestedCatalog === SAMPLE_ATTRIBUTE_CATALOG_ID
   const sampleGroupId = search.get('sampleGroup')
   const sampleConfig = useGetSampleRegistryConfigQuery(organizationId, { refetchOnMountOrArgChange: true })
-  const sampleGroups = sampleConfig.currentData ? sampleSchemaGroupsFromConfig(sampleConfig.currentData) : []
+  const sampleData = sampleConfig.isError ? undefined : sampleConfig.currentData
+  const sampleGroups = sampleData ? sampleSchemaGroupsFromConfig(sampleData) : []
   const isAllCatalog = !isSampleCatalog && isCatalogAllView(requestedCatalog, sorted)
   const selected = isAllCatalog || isSampleCatalog
     ? null
@@ -176,13 +178,14 @@ export function AttributeCatalogTab({
     && canReorderAttributes(activePermissions)
     && attributeQuery.trim() === ''
     && !updateState.isLoading
-  const allAttributesCount = useMemo(
-    () => sorted.reduce((total, item) => total + item.fields.length, 0),
-    [sorted],
+  const sampleSectionLabel = t('directories.sections.samples')
+  const allFieldRows = useMemo(
+    () => allCatalogRows(sorted, sampleData, sampleSectionLabel),
+    [sorted, sampleData, sampleSectionLabel],
   )
-  const allFieldRows = useMemo(() => flattenCatalogFields(sorted), [sorted])
+  const allAttributesCount = allFieldRows.length
   const visibleAllFields = useMemo(
-    () => filterAllCatalogFields(allFieldRows, attributeQuery),
+    () => filterAllCatalogRows(allFieldRows, attributeQuery),
     [allFieldRows, attributeQuery],
   )
   const shownFields = draftOrder && directory && sameFieldIds(draftOrder, directory.fields)
@@ -354,9 +357,9 @@ export function AttributeCatalogTab({
     setPendingDelete(null)
   }
 
-  const selectDirectory = (directoryId: string) => {
+  const selectDirectory = (directoryId: string, groupId?: string) => {
     const currentId = isSampleCatalog ? SAMPLE_ATTRIBUTE_CATALOG_ID : isAllCatalog ? CATALOG_ALL_ID : directory?.id
-    if (directoryId !== currentId) {
+    if (directoryId !== currentId || (directoryId === SAMPLE_ATTRIBUTE_CATALOG_ID && (groupId ?? null) !== sampleGroupId)) {
       setAttributeQuery('')
       setPage(1)
       setPanel('attributes')
@@ -369,7 +372,8 @@ export function AttributeCatalogTab({
     setSearch((prev) => {
       const next = new URLSearchParams(prev)
       next.set('catalog', directoryId)
-      next.delete('sampleGroup')
+      if (directoryId === SAMPLE_ATTRIBUTE_CATALOG_ID && groupId) next.set('sampleGroup', groupId)
+      else next.delete('sampleGroup')
       return next
     }, { replace: true })
   }
@@ -380,7 +384,7 @@ export function AttributeCatalogTab({
 
   return (
     <div className="min-w-0 space-y-4">
-      {sorted.length === 0 && !sampleConfig.currentData ? (
+      {sorted.length === 0 && !sampleData && !sampleConfig.isFetching ? (
         <PageState kind="empty" description={t('directories.catalog.empty-directories')} />
       ) : (
         <div className="flex min-w-0 flex-col gap-4 md:flex-row md:items-start">
@@ -410,27 +414,20 @@ export function AttributeCatalogTab({
                 aria-current={isSampleCatalog && !sampleGroupId ? 'true' : undefined}
               >
                 <span className="min-w-0 flex-1 truncate">{t('directories.sections.samples')}</span>
-                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{sampleConfig.currentData?.fields.length ?? 0}</span>
+                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{sampleData?.fields.length ?? 0}</span>
               </button>
               {isSampleCatalog ? sampleGroups.map((group) => (
                 <button
                   key={group.id}
                   type="button"
-                  onClick={() => {
-                    setSearch((prev) => {
-                      const next = new URLSearchParams(prev)
-                      next.set('catalog', SAMPLE_ATTRIBUTE_CATALOG_ID)
-                      next.set('sampleGroup', group.id)
-                      return next
-                    }, { replace: true })
-                  }}
+                  onClick={() => selectDirectory(SAMPLE_ATTRIBUTE_CATALOG_ID, group.id)}
                   className={cn(
                     'flex w-full items-center gap-2 rounded-lg px-2 py-2 pl-5 text-left text-sm',
                     sampleGroupId === group.id ? 'bg-primary/10 font-medium' : 'hover:bg-muted/60',
                   )}
                 >
                   <span className="min-w-0 flex-1 truncate">{group.label}</span>
-                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{sampleConfig.currentData?.fields.filter((field) => field.section === group.id).length ?? 0}</span>
+                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{sampleData?.fields.filter((field) => field.section === group.id).length ?? 0}</span>
                 </button>
               )) : null}
               <button
@@ -482,12 +479,24 @@ export function AttributeCatalogTab({
               />
             </div>
             {isSampleCatalog ? (
-              <SampleAttributeCatalog
-                organizationId={organizationId}
-                groupId={sampleGroupId}
-                canUpdate={canConfigureSamples}
-                query={attributeQuery}
-              />
+              <div className="space-y-3">
+                <div className="relative min-w-0">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                  <Input
+                    value={attributeQuery}
+                    onChange={(event) => setAttributeQuery(event.target.value)}
+                    placeholder={t('directories.catalog.search-attribute')}
+                    aria-label={t('directories.catalog.search-attribute')}
+                    className="pl-8"
+                  />
+                </div>
+                <SampleAttributeCatalog
+                  organizationId={organizationId}
+                  groupId={sampleGroupId}
+                  canUpdate={canConfigureSamples}
+                  query={attributeQuery}
+                />
+              </div>
             ) : !isAllCatalog && directory ? (
               <div className="flex gap-4 border-b border-border" role="tablist" aria-label={directory.title}>
                 <TabButton active={panel === 'attributes'} onClick={() => setPanel('attributes')}>
@@ -559,6 +568,13 @@ export function AttributeCatalogTab({
                       </TableHeader>
                       <TableBody>
                         {pagedAllFields.map((row) => {
+                          if (row.kind === 'sample') return (
+                            <AllSampleAttributeRow
+                              key={`sample:${row.attribute.id}`}
+                              row={row}
+                              onOpen={() => selectDirectory(SAMPLE_ATTRIBUTE_CATALOG_ID, row.attribute.groupId)}
+                            />
+                          )
                           const rowDirectory = sorted.find((item) => item.id === row.directoryId)
                           if (!rowDirectory) return null
                           const rowPermissions = rowDirectory.permissions ?? permissions
@@ -773,6 +789,40 @@ function LabelledSelect({
         </SelectContent>
       </Select>
     </label>
+  )
+}
+
+function AllSampleAttributeRow({ row, onOpen }: { row: SampleCatalogRow; onOpen: () => void }) {
+  const { t } = useTranslation()
+  const { attribute } = row
+  const type = attribute.type === 'document' ? 'file' : attribute.type
+  return (
+    <TableRow>
+      <TableCell className="text-muted-foreground">
+        <div>{row.sectionLabel}</div>
+        <div className="text-xs">{row.groupLabel}</div>
+      </TableCell>
+      <TableCell className="font-medium">
+        {attribute.label}
+        {attribute.sourceLabel ? <div className="text-xs font-normal text-muted-foreground">{attribute.sourceLabel}</div> : null}
+      </TableCell>
+      <TableCell>{t(`directories.catalog.types.${type}`, { defaultValue: type })}</TableCell>
+      <TableCell>{type === 'select' || type === 'constructor'
+        ? <span className="text-muted-foreground">{t('directories.catalog.constraints.summary.none')}</span>
+        : <AttributeConstraintCell field={{ type, constraints: attribute.constraints }} />}</TableCell>
+      <TableCell>{attribute.required ? t('directories.value-yes') : t('directories.value-no')}</TableCell>
+      <TableCell>
+        <span className="flex flex-wrap gap-1">
+          <span className={cn('inline-flex rounded-full px-2 py-0.5 text-xs font-medium', attribute.archived ? 'bg-muted text-muted-foreground' : 'bg-primary/10 text-primary')}>
+            {attribute.archived ? t('directories.catalog.state-archived') : t('directories.catalog.state-active')}
+          </span>
+          <span className="inline-flex rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">{t(`directories.samples.origin-${attribute.origin}`)}</span>
+        </span>
+      </TableCell>
+      <TableCell className="text-right">
+        <Button type="button" variant="ghost" size="sm" onClick={onOpen}>{t('directories.samples.open-group')}</Button>
+      </TableCell>
+    </TableRow>
   )
 }
 

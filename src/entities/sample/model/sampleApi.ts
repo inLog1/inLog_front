@@ -79,7 +79,7 @@ export const sampleApi = platformApi.injectEndpoints({
     }),
     getSample: build.query<SampleResponse, { organizationId: number; sampleId: string }>({
       query: ({ organizationId, sampleId }) => `samples/${sampleId}/?organization=${organizationId}`,
-      providesTags: (_result, _error, arg) => [sampleTag(arg.sampleId)],
+      providesTags: (_result, _error, arg) => [sampleTag(arg.sampleId), organizationTag(arg.organizationId)],
     }),
     getSampleHistory: build.query<SampleHistoryResponse, { organizationId: number; sampleId: string }>({
       query: ({ organizationId, sampleId }) => `samples/${sampleId}/history/?organization=${organizationId}`,
