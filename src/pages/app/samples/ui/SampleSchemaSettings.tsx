@@ -21,7 +21,7 @@ import { registrationSteps, type RegistrationStep, type SampleRegistryConfig, ty
 import { SampleSelect } from './SampleSelect'
 import { RegistryGroupDeleteDialog } from './RegistryGroupDeleteDialog'
 import { RegistrySettingsDeleteButton, SortableSettingsGroup, SortableSettingsRow } from './RegistrySettingsTable'
-import { settingsDeleteCellClass, settingsDeleteHeadClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
+import { settingsCheckboxCellClass, settingsCheckboxHeadClass, settingsDeleteCellClass, settingsDeleteHeadClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
 
 export function SampleSchemaSettings({ config, onChange, onEditSource }: { config: SampleRegistryConfig; onChange: (next: SampleRegistryConfig) => void; onEditSource: (field: SampleRegistryField) => void }) {
   const groups = sampleSchemaGroups(config, true)
@@ -85,7 +85,7 @@ export function SampleSchemaSettings({ config, onChange, onEditSource }: { confi
                       <TableHead className="w-10"><span className="sr-only">Перетаскивание</span></TableHead>
                       <TableHead>Поле</TableHead>
                       <TableHead className="w-44">Группа</TableHead>
-                      <TableHead className="w-28">Обязательно</TableHead>
+                      <TableHead className={`w-28 ${settingsCheckboxHeadClass}`}>Обязательно</TableHead>
                       <TableHead className={settingsDeleteHeadClass}><span className="sr-only">Удалить</span></TableHead>
                     </TableRow>
                   </TableHeader>
@@ -105,8 +105,10 @@ export function SampleSchemaSettings({ config, onChange, onEditSource }: { confi
                           <TableCell>
                             <SampleSelect aria-label={`Группа поля ${field.label}`} value={field.section} options={groups.map(item => ({ value: item.id, label: item.label }))} onChange={section => update(field.id, { section })} />
                           </TableCell>
-                          <TableCell>
-                            <Checkbox aria-label={`Обязательное поле ${field.label}`} disabled={AUTO_FIELDS.includes(field.id)} checked={!AUTO_FIELDS.includes(field.id) && (field.requiredOverride ?? Boolean(field.required))} onCheckedChange={checked => update(field.id, { requiredOverride: checked === true })} />
+                          <TableCell className={settingsCheckboxCellClass}>
+                            <div className="flex justify-center">
+                              <Checkbox aria-label={`Обязательное поле ${field.label}`} disabled={AUTO_FIELDS.includes(field.id)} checked={!AUTO_FIELDS.includes(field.id) && (field.requiredOverride ?? Boolean(field.required))} onCheckedChange={checked => update(field.id, { requiredOverride: checked === true })} />
+                            </div>
                           </TableCell>
                           <TableCell className={settingsDeleteCellClass}>
                             <RegistrySettingsDeleteButton label={`поле ${field.label}`} onClick={() => setPendingDelete(field)} />

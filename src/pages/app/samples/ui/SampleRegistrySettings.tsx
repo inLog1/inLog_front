@@ -1,4 +1,4 @@
-import { Plus, Settings2, Check } from 'lucide-react'
+import { Plus, Settings2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../../../../shared/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../../../shared/ui/dialog'
@@ -45,11 +45,10 @@ function SampleRegistrySettingsEditor({ organizationId, open, onOpenChange, init
           <Button type="button" aria-current={section === 'fields' ? 'page' : undefined} variant={section === 'fields' ? 'secondary' : 'ghost'} className="h-auto min-h-9 justify-start whitespace-normal text-left" onClick={() => setSection('fields')}>Карточка пробы</Button>
           <Button type="button" aria-current={section === 'view' ? 'page' : undefined} variant={section === 'view' ? 'secondary' : 'ghost'} className="h-auto min-h-9 justify-start whitespace-normal text-left" onClick={() => setSection('view')}>Реестр проб</Button>
           <Button type="button" aria-current={section === 'registration' ? 'page' : undefined} variant={section === 'registration' ? 'secondary' : 'ghost'} className="h-auto min-h-9 justify-start whitespace-normal text-left" onClick={() => setSection('registration')}>Этапы регистрации проб</Button>
-          <p className="mt-auto hidden items-center gap-1.5 pt-6 text-xs text-muted-foreground md:flex"><Check className="h-3.5 w-3.5" />Изменения вступят в силу после сохранения</p>
         </nav>
         <div key={section} role="region" aria-label="Содержимое настроек реестра" tabIndex={0} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 md:p-5">
           {section === 'registration' ? <RegistrationStepsSettings config={config} onChange={update} /> : section === 'fields' ? <>
-            <div className="mb-4 flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-base font-semibold">Карточка пробы</h3><p className="mt-1 text-sm text-muted-foreground">Настройте поля и группы. Группы совпадают с этапами регистрации.</p></div><Button type="button" size="sm" variant="outline" aria-expanded={fieldFormOpen} onClick={() => { setEditing(undefined); setFieldFormOpen(value => !value) }}><Plus className="mr-1.5 h-4 w-4" />Добавить поле</Button></div>
+            <div className="mb-4 flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-sm font-semibold">Карточка пробы</h3><p className="mt-1 text-sm text-muted-foreground">Настройте поля и группы. Группы совпадают с этапами регистрации.</p></div><Button type="button" size="sm" variant="outline" aria-expanded={fieldFormOpen} onClick={() => { setEditing(undefined); setFieldFormOpen(value => !value) }}><Plus className="mr-1.5 h-4 w-4" />Добавить поле</Button></div>
             {config.constructorEnabled && <ConstructorEntrySettings organizationId={organizationId} config={config} onChange={update} />}
             {fieldFormOpen && <div ref={fieldForm}><SampleFieldSourceForm config={config} key={editing?.id ?? 'new'} organizationId={organizationId} existing={editing} onCancel={() => { setEditing(undefined); setFieldFormOpen(false) }} onSave={field => { const current = config; update({ ...current, fields: editing ? current.fields.map(item => item.id === field.id ? field : item) : [...current.fields, field] }); setEditing(undefined); setFieldFormOpen(false) }} /></div>}
             <SampleSchemaSettings config={config} onChange={update} onEditSource={field => { setEditing(field); setFieldFormOpen(true) }} />

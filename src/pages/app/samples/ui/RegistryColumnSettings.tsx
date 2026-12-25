@@ -21,7 +21,7 @@ import { removeRegistryField } from '../model/registry-settings-order'
 import type { SampleRegistryConfig, SampleRegistryField } from '../model/registry-config'
 import { SampleFieldSourceForm } from './SampleFieldSourceForm'
 import { RegistrySettingsDeleteButton, SortableSettingsRow } from './RegistrySettingsTable'
-import { settingsDeleteCellClass, settingsDeleteHeadClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
+import { settingsCheckboxCellClass, settingsCheckboxHeadClass, settingsDeleteCellClass, settingsDeleteHeadClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
 
 export function RegistryColumnSettings({ organizationId, config, onChange }: { organizationId: number; config: SampleRegistryConfig; onChange: (config: SampleRegistryConfig) => void }) {
   const columns = orderedRegistryFields(config.fields.filter(field => !field.archived), config.columnOrder)
@@ -50,11 +50,11 @@ export function RegistryColumnSettings({ organizationId, config, onChange }: { o
           <TableRow>
             <TableHead className="w-10"><span className="sr-only">Перетаскивание</span></TableHead>
             <TableHead>Поле</TableHead>
-            <TableHead className="w-14">Видно</TableHead>
+            <TableHead className={`w-14 ${settingsCheckboxHeadClass}`}>Видно</TableHead>
             <TableHead className="w-20">Ширина</TableHead>
             <TableHead className="w-16">Закрепить</TableHead>
-            <TableHead className="w-16">Фильтр</TableHead>
-            <TableHead className="w-20">Сортировка</TableHead>
+            <TableHead className={`w-16 ${settingsCheckboxHeadClass}`}>Фильтр</TableHead>
+            <TableHead className={`w-20 ${settingsCheckboxHeadClass}`}>Сортировка</TableHead>
             <TableHead className={settingsDeleteHeadClass}><span className="sr-only">Удалить</span></TableHead>
           </TableRow>
         </TableHeader>
@@ -63,11 +63,11 @@ export function RegistryColumnSettings({ organizationId, config, onChange }: { o
             <SortableContext items={columns.map(field => field.id)} strategy={verticalListSortingStrategy}>
               {columns.map(field => <SortableSettingsRow key={field.id} id={field.id} dragLabel={`Перетащить колонку ${field.label}`}>
                 <TableCell className={`min-w-32 ${field.visible ? '' : 'text-muted-foreground'}`} title={field.sourceLabel}>{sampleCatalogLabel(field)}</TableCell>
-                <TableCell><Checkbox aria-label={`Показывать колонку ${field.label}`} checked={field.visible} onCheckedChange={checked => update(field.id, { visible: checked === true })} /></TableCell>
+                <TableCell className={settingsCheckboxCellClass}><div className="flex justify-center"><Checkbox aria-label={`Показывать колонку ${field.label}`} checked={field.visible} onCheckedChange={checked => update(field.id, { visible: checked === true })} /></div></TableCell>
                 <TableCell><ColumnWidth key={`${field.id}-${field.width}`} field={field} onChange={patch => update(field.id, patch)} /></TableCell>
                 <TableCell><Button type="button" variant={field.pinned ? 'secondary' : 'ghost'} size="icon" className="h-8 w-8" aria-label={`Закрепить колонку ${field.label}`} aria-pressed={Boolean(field.pinned)} onClick={() => update(field.id, { pinned: !field.pinned })}><Pin className="h-4 w-4" /></Button></TableCell>
-                <TableCell><Checkbox aria-label={`Фильтр по полю ${field.label}`} checked={field.filterable} onCheckedChange={checked => update(field.id, { filterable: checked === true })} /></TableCell>
-                <TableCell><Checkbox aria-label={`Сортировка по полю ${field.label}`} checked={field.sortable} onCheckedChange={checked => update(field.id, { sortable: checked === true })} /></TableCell>
+                <TableCell className={settingsCheckboxCellClass}><div className="flex justify-center"><Checkbox aria-label={`Фильтр по полю ${field.label}`} checked={field.filterable} onCheckedChange={checked => update(field.id, { filterable: checked === true })} /></div></TableCell>
+                <TableCell className={settingsCheckboxCellClass}><div className="flex justify-center"><Checkbox aria-label={`Сортировка по полю ${field.label}`} checked={field.sortable} onCheckedChange={checked => update(field.id, { sortable: checked === true })} /></div></TableCell>
                 <TableCell className={settingsDeleteCellClass}>
                   <RegistrySettingsDeleteButton label={`поле ${field.label}`} onClick={() => setPendingDelete(field)} />
                 </TableCell>
@@ -77,7 +77,6 @@ export function RegistryColumnSettings({ organizationId, config, onChange }: { o
         </TableBody>
       </Table>
     </div>
-    <p className="text-xs text-muted-foreground">Фильтры доступны и для скрытых колонок. Чтобы переместить колонку между закреплённой и обычной группой, нажмите значок закрепления.</p>
     {!columns.some(field => field.visible) ? <p role="status" className="text-sm text-amber-700">Все колонки скрыты. Включите хотя бы одну, чтобы увидеть таблицу и выгрузить данные.</p> : null}
     <AlertDialog open={pendingDelete != null} onOpenChange={open => { if (!open) setPendingDelete(null) }}>
       <AlertDialogContent className="z-[70]">
