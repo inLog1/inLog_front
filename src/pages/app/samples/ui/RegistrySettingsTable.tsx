@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { GripVertical, Trash2 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { Button } from '../../../../shared/ui/button'
 import { TableCell, TableRow } from '../../../../shared/ui/table'
 
@@ -37,6 +38,7 @@ export function SortableSettingsRow({ id, dragLabel, disabled, children }: { id:
 }
 
 export function RegistrySettingsDeleteButton({ label, disabled, disabledReason, onClick }: { label: string; disabled?: boolean; disabledReason?: string; onClick: () => void }) {
+  const { t } = useTranslation()
   return (
     <Button
       type="button"
@@ -44,7 +46,7 @@ export function RegistrySettingsDeleteButton({ label, disabled, disabledReason, 
       size="icon"
       className="h-8 w-8"
       disabled={disabled}
-      aria-label={disabled && disabledReason ? disabledReason : `Удалить ${label}`}
+      aria-label={disabled && disabledReason ? disabledReason : t('samples.settings.delete-item', { name: label })}
       title={disabled ? disabledReason : undefined}
       onClick={onClick}
     >

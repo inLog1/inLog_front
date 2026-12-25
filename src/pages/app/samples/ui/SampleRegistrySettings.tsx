@@ -27,9 +27,10 @@ function RequiredMark({ label }: { label: string }) {
 }
 
 export function SampleRegistrySettings(props: Props) {
+  const { t } = useTranslation()
   const query = useGetSampleRegistryConfigQuery(props.organizationId, {skip: !props.open, refetchOnMountOrArgChange: true})
   if (!props.open) return null
-  if (!query.currentData) return <Dialog open={props.open} onOpenChange={props.onOpenChange}><DialogContent><DialogHeader><DialogTitle>Настройка реестра проб</DialogTitle><DialogDescription>{query.isError ? 'Не удалось загрузить настройки' : 'Загрузка настроек…'}</DialogDescription></DialogHeader>{query.isError && <Button onClick={() => void query.refetch()}>Повторить</Button>}</DialogContent></Dialog>
+  if (!query.currentData) return <Dialog open={props.open} onOpenChange={props.onOpenChange}><DialogContent><DialogHeader><DialogTitle>{t('samples.settings.title')}</DialogTitle><DialogDescription>{query.isError ? t('samples.settings.load-error') : t('samples.settings.loading')}</DialogDescription></DialogHeader>{query.isError && <Button onClick={() => void query.refetch()}>{t('samples.retry')}</Button>}</DialogContent></Dialog>
   // Mount an independent draft on opening; refetches must not overwrite unsaved edits.
   return <SampleRegistrySettingsEditor key={props.organizationId} {...props} initialConfig={query.currentData}/>
 }
@@ -63,17 +64,17 @@ function SampleRegistrySettingsEditor({ organizationId, open, onOpenChange, init
         subsections: item.subsections.map(subsection => ({ ...subsection, label: subsection.label.trim() || t('samples.settings.new-subsection') })),
       })),
     }
-    try { await save({organizationId, config: payload}).unwrap(); onOpenChange(false) } catch { toast.error('Не удалось сохранить настройки. Проверьте права и актуальность версии.') }
+    try { await save({organizationId, config: payload}).unwrap(); onOpenChange(false) } catch { toast.error(t('samples.settings.save-error')) }
   }
   const draftOpen = fieldFormOpen || customDraftOpen
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="flex h-[min(90dvh,52rem)] w-[calc(100%-1rem)] max-w-7xl flex-col gap-0 overflow-hidden p-0">
       <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-10">
-        <DialogTitle className="flex items-center gap-2"><Settings2 className="h-5 w-5" />Настройка реестра проб</DialogTitle>
-        <DialogDescription>Названия, группы, порядок и обязательность полей общие для карточки и регистрации.</DialogDescription>
+        <DialogTitle className="flex items-center gap-2"><Settings2 className="h-5 w-5" />{t('samples.settings.title')}</DialogTitle>
+        <DialogDescription>{t('samples.settings.lead')}</DialogDescription>
       </DialogHeader>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <nav className="flex shrink-0 flex-col gap-2 border-b border-border p-3 md:w-72 md:border-b-0 md:border-r" aria-label="Разделы настройки реестра">
+        <nav className="flex shrink-0 flex-col gap-2 border-b border-border p-3 md:w-72 md:border-b-0 md:border-r" aria-label={t('samples.settings.nav')}>
           <div className="flex flex-wrap gap-1 md:flex-col md:flex-nowrap">
             <Button type="button" aria-current={visibleSection === 'fields' ? 'page' : undefined} variant={visibleSection === 'fields' ? 'secondary' : 'ghost'} className="h-auto min-h-9 justify-start whitespace-normal text-left" onClick={() => setSection('fields')}>{t('samples.settings.card')}<RequiredMark label={t('samples.settings.required-section')} /></Button>
             <Button type="button" aria-current={visibleSection === 'view' ? 'page' : undefined} variant={visibleSection === 'view' ? 'secondary' : 'ghost'} className="h-auto min-h-9 justify-start whitespace-normal text-left" onClick={() => setSection('view')}>{t('samples.settings.registry')}<RequiredMark label={t('samples.settings.required-section')} /></Button>
@@ -88,16 +89,16 @@ function SampleRegistrySettingsEditor({ organizationId, open, onOpenChange, init
             </div>
           </div> : <Button type="button" size="sm" variant="outline" className="justify-start" onClick={() => setAddingSection(true)}><Plus className="mr-1.5 h-4 w-4" />{t('samples.settings.add-section')}</Button>}
         </nav>
-        <div key={visibleSection} role="region" aria-label="Содержимое настроек реестра" tabIndex={0} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 md:p-5">
+        <div key={visibleSection} role="region" aria-label={t('samples.settings.content')} tabIndex={0} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 md:p-5">
           {visibleCustomSectionId ? <CustomRegistrySectionSettings organizationId={organizationId} config={config} sectionId={visibleCustomSectionId} onChange={update} onDraftOpenChange={setCustomDraftOpen} onRemoved={() => setSection('fields')} /> : visibleSection === 'registration' ? <RegistrationStepsSettings config={config} onChange={update} /> : visibleSection === 'fields' ? <>
-            <div className="mb-4 flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-sm font-semibold">Карточка пробы</h3><p className="mt-1 text-sm text-muted-foreground">Настройте поля и группы. Группы совпадают с этапами регистрации. Пользовательские разделы показаны внизу.</p></div><Button type="button" size="sm" variant="outline" aria-expanded={fieldFormOpen} onClick={() => { setEditing(undefined); setFieldFormOpen(value => !value) }}><Plus className="mr-1.5 h-4 w-4" />Добавить поле</Button></div>
+            <div className="mb-4 flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-sm font-semibold">{t('samples.settings.card')}</h3><p className="mt-1 text-sm text-muted-foreground">{t('samples.settings.card-lead')}</p></div><Button type="button" size="sm" variant="outline" aria-expanded={fieldFormOpen} onClick={() => { setEditing(undefined); setFieldFormOpen(value => !value) }}><Plus className="mr-1.5 h-4 w-4" />{t('samples.settings.add-field')}</Button></div>
             {config.constructorEnabled && <ConstructorEntrySettings organizationId={organizationId} config={config} onChange={update} />}
             {fieldFormOpen && <div ref={fieldForm}><SampleFieldSourceForm config={config} key={editing?.id ?? 'new'} organizationId={organizationId} existing={editing} onCancel={() => { setEditing(undefined); setFieldFormOpen(false) }} onSave={field => { const current = config; update({ ...current, fields: editing ? current.fields.map(item => item.id === field.id ? field : item) : [...current.fields, field] }); setEditing(undefined); setFieldFormOpen(false) }} /></div>}
             <SampleSchemaSettings config={config} onChange={update} onEditSource={field => { setEditing(field); setFieldFormOpen(true) }} />
           </> : <RegistryColumnSettings organizationId={organizationId} config={config} onChange={update} />}
         </div>
       </div>
-      <div className="flex justify-end gap-2 border-t border-border p-4"><Button variant="outline" onClick={() => onOpenChange(false)}>Отмена</Button><Button disabled={saving.isLoading || draftOpen} onClick={() => void persist()}>Сохранить</Button></div>
+      <div className="flex justify-end gap-2 border-t border-border p-4"><Button variant="outline" onClick={() => onOpenChange(false)}>{t('samples.settings.cancel')}</Button><Button disabled={saving.isLoading || draftOpen} onClick={() => void persist()}>{t('samples.settings.save')}</Button></div>
     </DialogContent>
   </Dialog>
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { closestCenter, DndContext, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { useTranslation } from 'react-i18next'
 import { Button } from '../../../../shared/ui/button'
 import { Input } from '../../../../shared/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../../../shared/ui/table'
@@ -11,6 +12,7 @@ import { RegistrySettingsDeleteButton, SortableSettingsRow } from './RegistrySet
 import { settingsDeleteCellClass, settingsDeleteHeadClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
 
 export function RegistrationStepsSettings({ config, onChange }: { config: SampleRegistryConfig; onChange: (config: SampleRegistryConfig) => void }) {
+  const { t } = useTranslation()
   const steps = registrationSteps(config)
   const [newGroup, setNewGroup] = useState('')
   const [pendingDelete, setPendingDelete] = useState<RegistrationStep | null>(null)
@@ -28,28 +30,28 @@ export function RegistrationStepsSettings({ config, onChange }: { config: Sample
     setPendingDelete(null)
   }
   return <div className="space-y-4">
-    <div><h3 className="text-sm font-semibold">Этапы регистрации проб</h3><p className="mt-1 text-sm text-muted-foreground">Названия и порядок этапов также определяют группы в карточке пробы. Поля перемещаются вместе с группой. Сохраните изменения после настройки.</p></div>
+    <div><h3 className="text-sm font-semibold">{t('samples.settings.registration')}</h3><p className="mt-1 text-sm text-muted-foreground">{t('samples.settings.registration-lead')}</p></div>
     <div className="overflow-x-auto rounded-lg border border-border">
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead className="w-10"><span className="sr-only">Перетаскивание</span></TableHead>
-            <TableHead>Этап</TableHead>
-            <TableHead className={settingsDeleteHeadClass}><span className="sr-only">Удалить</span></TableHead>
+            <TableHead className="w-10"><span className="sr-only">{t('samples.settings.drag')}</span></TableHead>
+            <TableHead>{t('samples.settings.stage')}</TableHead>
+            <TableHead className={settingsDeleteHeadClass}><span className="sr-only">{t('samples.settings.delete')}</span></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={dragEnd}>
             <SortableContext items={steps.map(step => step.id)} strategy={verticalListSortingStrategy}>
-              {steps.map((step, index) => <SortableSettingsRow key={step.id} id={step.id} dragLabel={`Перетащить этап ${step.label}`}>
+              {steps.map((step, index) => <SortableSettingsRow key={step.id} id={step.id} dragLabel={t('samples.settings.drag-stage', { name: step.label })}>
                   <TableCell>
-                    <Input aria-label={`Название этапа ${index + 1}`} value={step.label} onChange={event => onChange(renameRegistryGroup(config, step.id, event.target.value))} />
+                    <Input aria-label={t('samples.settings.stage-name', { n: index + 1 })} value={step.label} onChange={event => onChange(renameRegistryGroup(config, step.id, event.target.value))} />
                   </TableCell>
                   <TableCell className={settingsDeleteCellClass}>
                     <RegistrySettingsDeleteButton
-                      label={`группу ${step.label}`}
+                      label={t('samples.settings.group-delete-label', { name: step.label })}
                       disabled={steps.length < 2}
-                      disabledReason="Нельзя удалить последнюю группу"
+                      disabledReason={t('samples.settings.last-group')}
                       onClick={() => {
                         setPendingDelete(step)
                         setTransferTo(steps.find(item => item.id !== step.id)?.id.slice('sample-'.length) ?? '')
@@ -62,7 +64,7 @@ export function RegistrationStepsSettings({ config, onChange }: { config: Sample
         </TableBody>
       </Table>
     </div>
-    <div className="flex gap-2"><Input aria-label="Название новой группы" placeholder="Название новой группы" value={newGroup} onChange={event => setNewGroup(event.target.value)} /><Button type="button" variant="outline" disabled={!newGroup.trim()} onClick={() => { onChange(addRegistryGroup(config, newGroup)); setNewGroup('') }}>Добавить группу</Button></div>
+    <div className="flex gap-2"><Input aria-label={t('samples.settings.new-group')} placeholder={t('samples.settings.new-group')} value={newGroup} onChange={event => setNewGroup(event.target.value)} /><Button type="button" variant="outline" disabled={!newGroup.trim()} onClick={() => { onChange(addRegistryGroup(config, newGroup)); setNewGroup('') }}>{t('samples.settings.add-group')}</Button></div>
     <RegistryGroupDeleteDialog
       config={config}
       pendingDelete={pendingDelete}

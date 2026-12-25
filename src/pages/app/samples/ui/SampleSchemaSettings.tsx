@@ -55,26 +55,26 @@ export function SampleSchemaSettings({ config, onChange }: { config: SampleRegis
     setPendingGroupDelete(null)
   }
   return <div className="space-y-5">
-    <div className="flex flex-wrap items-center gap-3"><Input aria-label="Поиск полей карточки" placeholder="Найти поле по названию или источнику" className="h-9 sm:max-w-sm" value={search} onChange={event => setSearch(event.target.value)} /><p className="text-xs text-muted-foreground">Группы карточки совпадают с этапами регистрации. Порядок групп и полей меняется перетаскиванием. Пользовательские разделы показаны внизу.</p></div>
-    {searching && !groups.some(group => group.fields.some(matches)) && !customFieldsMatch && <p role="status" className="py-4 text-sm text-muted-foreground">Поля не найдены. Измените запрос.</p>}
+    <div className="flex flex-wrap items-center gap-3"><Input aria-label={t('samples.settings.card-search')} placeholder={t('samples.settings.card-search-placeholder')} className="h-9 sm:max-w-sm" value={search} onChange={event => setSearch(event.target.value)} /><p className="text-xs text-muted-foreground">{t('samples.settings.card-hint')}</p></div>
+    {searching && !groups.some(group => group.fields.some(matches)) && !customFieldsMatch && <p role="status" className="py-4 text-sm text-muted-foreground">{t('samples.settings.card-empty-search')}</p>}
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={dragGroups}>
       <SortableContext items={groups.map(group => group.stepId)} strategy={verticalListSortingStrategy}>
         {groups.map(group => {
           const visibleFields = group.fields.filter(matches)
           if (searching && !visibleFields.length) return null
           const step = steps.find(item => item.id === group.stepId)
-          return <SortableSettingsGroup key={group.stepId} id={group.stepId} dragLabel={`Перетащить группу ${group.label}`} disabled={searching}>
-            {({ attributes, listeners }) => <div className="space-y-2" aria-label={`Поля группы ${group.label}`}>
+          return <SortableSettingsGroup key={group.stepId} id={group.stepId} dragLabel={t('samples.settings.drag-group', { name: group.label })} disabled={searching}>
+            {({ attributes, listeners }) => <div className="space-y-2" aria-label={t('samples.settings.group-fields', { name: group.label })}>
               <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted/60 px-2 py-1.5">
-                <Button type="button" variant="ghost" size="icon" className="h-8 w-8 touch-none cursor-grab" disabled={searching} aria-label={`Перетащить группу ${group.label}`} {...attributes} {...listeners}>
+                <Button type="button" variant="ghost" size="icon" className="h-8 w-8 touch-none cursor-grab" disabled={searching} aria-label={t('samples.settings.drag-group', { name: group.label })} {...attributes} {...listeners}>
                   <GripVertical className="h-4 w-4" />
                 </Button>
-                <Input className="h-9 min-w-40 flex-1" aria-label={`Название группы ${group.label}`} value={step?.label ?? group.label} onChange={event => onChange(renameRegistryGroup(config, group.stepId, event.target.value))} onBlur={() => { if (!(step?.label ?? group.label).trim()) onChange(renameRegistryGroup(config, group.stepId, group.label)) }} />
+                <Input className="h-9 min-w-40 flex-1" aria-label={t('samples.settings.group-name', { name: group.label })} value={step?.label ?? group.label} onChange={event => onChange(renameRegistryGroup(config, group.stepId, event.target.value))} onBlur={() => { if (!(step?.label ?? group.label).trim()) onChange(renameRegistryGroup(config, group.stepId, group.label)) }} />
                 <span className="text-sm text-muted-foreground">{visibleFields.length}</span>
                 <RegistrySettingsDeleteButton
-                  label={`группу ${group.label}`}
+                  label={t('samples.settings.group-delete-label', { name: group.label })}
                   disabled={steps.length < 2}
-                  disabledReason="Нельзя удалить последнюю группу"
+                  disabledReason={t('samples.settings.last-group')}
                   onClick={() => {
                     if (!step) return
                     setPendingGroupDelete(step)
@@ -86,46 +86,46 @@ export function SampleSchemaSettings({ config, onChange }: { config: SampleRegis
                 <Table className={settingsCardTableClass}>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className={settingsDragHeadClass}><span className="sr-only">Перетаскивание</span></TableHead>
-                      <TableHead className={settingsCardFieldHeadClass}>Поле</TableHead>
-                      <TableHead>Группа</TableHead>
-                      <TableHead className={`${settingsRequiredHeadClass} ${settingsCheckboxHeadClass}`}>Обязательно</TableHead>
-                      <TableHead className={settingsDeleteHeadClass}><span className="sr-only">Удалить</span></TableHead>
+                      <TableHead className={settingsDragHeadClass}><span className="sr-only">{t('samples.settings.drag')}</span></TableHead>
+                      <TableHead className={settingsCardFieldHeadClass}>{t('samples.settings.field')}</TableHead>
+                      <TableHead>{t('samples.settings.group')}</TableHead>
+                      <TableHead className={`${settingsRequiredHeadClass} ${settingsCheckboxHeadClass}`}>{t('samples.settings.required-column')}</TableHead>
+                      <TableHead className={settingsDeleteHeadClass}><span className="sr-only">{t('samples.settings.delete')}</span></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={event => dragFields(group.id, event)}>
                       <SortableContext items={visibleFields.map(field => field.id)} strategy={verticalListSortingStrategy}>
-                        {visibleFields.map(field => <SortableSettingsRow key={field.id} id={field.id} dragLabel={`Перетащить поле ${field.label}`} disabled={searching}>
+                        {visibleFields.map(field => <SortableSettingsRow key={field.id} id={field.id} dragLabel={t('samples.settings.drag-field', { name: field.label })} disabled={searching}>
                           <TableCell>
                             <div className="space-y-1">
-                              <Input className="h-9" aria-label={`Название поля ${field.label}`} value={field.label} onChange={event => update(field.id, { label: event.target.value, customLabel: true })} onBlur={() => { if (!field.label.trim()) update(field.id, { label: field.sourceName || field.id }) }} />
+                              <Input className="h-9" aria-label={t('samples.settings.field-name', { name: field.label })} value={field.label} onChange={event => update(field.id, { label: event.target.value, customLabel: true })} onBlur={() => { if (!field.label.trim()) update(field.id, { label: field.sourceName || field.id }) }} />
                               {field.constructorRead && <p className="break-words text-xs text-muted-foreground">{field.sourceLabel}</p>}
                             </div>
                           </TableCell>
                           <TableCell>
-                            <SampleSelect aria-label={`Группа поля ${field.label}`} value={field.section} options={groups.map(item => ({ value: item.id, label: item.label }))} onChange={section => update(field.id, { section })} />
+                            <SampleSelect aria-label={t('samples.settings.field-group', { name: field.label })} value={field.section} options={groups.map(item => ({ value: item.id, label: item.label }))} onChange={section => update(field.id, { section })} />
                           </TableCell>
                           <TableCell className={settingsCheckboxCellClass}>
                             <div className="flex justify-center">
-                              <Checkbox aria-label={`Обязательное поле ${field.label}`} disabled={AUTO_FIELDS.includes(field.id) || Boolean(field.constructorRead)} checked={!field.constructorRead && !AUTO_FIELDS.includes(field.id) && (field.requiredOverride ?? Boolean(field.required))} onCheckedChange={checked => update(field.id, { requiredOverride: checked === true })} />
+                              <Checkbox aria-label={t('samples.settings.required-field', { name: field.label })} disabled={AUTO_FIELDS.includes(field.id) || Boolean(field.constructorRead)} checked={!field.constructorRead && !AUTO_FIELDS.includes(field.id) && (field.requiredOverride ?? Boolean(field.required))} onCheckedChange={checked => update(field.id, { requiredOverride: checked === true })} />
                             </div>
                           </TableCell>
                           <TableCell className={settingsDeleteCellClass}>
-                            <RegistrySettingsDeleteButton label={`поле ${field.label}`} onClick={() => setPendingDelete(field)} />
+                            <RegistrySettingsDeleteButton label={t('samples.settings.field-delete-label', { name: field.label })} onClick={() => setPendingDelete(field)} />
                           </TableCell>
                         </SortableSettingsRow>)}
                       </SortableContext>
                     </DndContext>
                   </TableBody>
                 </Table>
-              </div> : <p className="px-3 text-sm text-muted-foreground">В группе пока нет полей.</p>}
+              </div> : <p className="px-3 text-sm text-muted-foreground">{t('samples.settings.group-empty')}</p>}
             </div>}
           </SortableSettingsGroup>
         })}
       </SortableContext>
     </DndContext>
-    <div className="flex gap-2"><Input aria-label="Название новой группы карточки" placeholder="Название новой группы" value={newGroup} onChange={event => setNewGroup(event.target.value)} /><Button type="button" variant="outline" disabled={!newGroup.trim()} onClick={() => { onChange(addRegistryGroup(config, newGroup)); setNewGroup('') }}>Добавить группу</Button></div>
+    <div className="flex gap-2"><Input aria-label={t('samples.settings.new-group-card')} placeholder={t('samples.settings.new-group')} value={newGroup} onChange={event => setNewGroup(event.target.value)} /><Button type="button" variant="outline" disabled={!newGroup.trim()} onClick={() => { onChange(addRegistryGroup(config, newGroup)); setNewGroup('') }}>{t('samples.settings.add-group')}</Button></div>
     {customSections.map(section => {
       const subsections = section.subsections.map(subsection => ({ ...subsection, fields: subsection.fields.filter(matches) })).filter(subsection => !searching || subsection.fields.length)
       if (searching && !subsections.length) return null
@@ -177,12 +177,12 @@ export function SampleSchemaSettings({ config, onChange }: { config: SampleRegis
     <AlertDialog open={pendingDelete != null} onOpenChange={open => { if (!open) setPendingDelete(null) }}>
       <AlertDialogContent className="z-[70]">
         <AlertDialogHeader>
-          <AlertDialogTitle>Удалить поле</AlertDialogTitle>
-          <AlertDialogDescription>Удалить неиспользуемое поле «{pendingDelete?.label}»? Источник справочника не удаляется.</AlertDialogDescription>
+          <AlertDialogTitle>{t('samples.settings.delete-field')}</AlertDialogTitle>
+          <AlertDialogDescription>{t('samples.settings.delete-field-lead', { name: pendingDelete?.label ?? '' })}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Отмена</AlertDialogCancel>
-          <Button type="button" variant="destructive" onClick={() => { if (!pendingDelete) return; onChange(removeRegistryField(config, pendingDelete.id)); setPendingDelete(null) }}>Удалить</Button>
+          <AlertDialogCancel>{t('samples.settings.cancel')}</AlertDialogCancel>
+          <Button type="button" variant="destructive" onClick={() => { if (!pendingDelete) return; onChange(removeRegistryField(config, pendingDelete.id)); setPendingDelete(null) }}>{t('samples.settings.delete')}</Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

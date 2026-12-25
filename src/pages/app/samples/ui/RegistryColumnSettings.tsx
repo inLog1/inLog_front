@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { closestCenter, DndContext, type DragEndEvent } from '@dnd-kit/core'
 import { arrayMove, SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { Plus } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { Button } from '../../../../shared/ui/button'
 import { Checkbox } from '../../../../shared/ui/checkbox'
 import { Input } from '../../../../shared/ui/input'
@@ -24,6 +25,7 @@ import { RegistrySettingsDeleteButton, SortableSettingsRow } from './RegistrySet
 import { settingsCheckboxCellClass, settingsCheckboxHeadClass, settingsDeleteCellClass, settingsDeleteHeadClass, settingsDragHeadClass, settingsRegistryFieldHeadClass, settingsRegistryTableClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
 
 export function RegistryColumnSettings({ organizationId, config, onChange }: { organizationId: number; config: SampleRegistryConfig; onChange: (config: SampleRegistryConfig) => void }) {
+  const { t } = useTranslation()
   const columns = orderedRegistryFields(config.fields.filter(field => !field.archived), config.columnOrder)
   const [adding, setAdding] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<SampleRegistryField | null>(null)
@@ -40,34 +42,34 @@ export function RegistryColumnSettings({ organizationId, config, onChange }: { o
   }
   return <div className="space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h3 className="text-sm font-semibold">Колонки реестра</h3><p className="mt-1 text-sm text-muted-foreground">Перетаскивайте колонки за ручку. Скрытие колонки не удаляет поле. Новое поле получает тот же идентификатор в карточке, регистрации и каталоге.</p></div>
-      <Button type="button" size="sm" variant="outline" aria-expanded={adding} onClick={() => setAdding(value => !value)}><Plus className="mr-1.5 h-4 w-4" />Добавить поле</Button>
+      <div><h3 className="text-sm font-semibold">{t('samples.settings.columns-title')}</h3><p className="mt-1 text-sm text-muted-foreground">{t('samples.settings.columns-lead')}</p></div>
+      <Button type="button" size="sm" variant="outline" aria-expanded={adding} onClick={() => setAdding(value => !value)}><Plus className="mr-1.5 h-4 w-4" />{t('samples.settings.add-field')}</Button>
     </div>
     {adding ? <SampleFieldSourceForm config={config} organizationId={organizationId} allowVisibility onCancel={() => setAdding(false)} onSave={field => { onChange({ ...config, fields: [...config.fields, field], columnOrder: [...(config.columnOrder ?? config.fields.map(item => item.id)), field.id] }); setAdding(false) }} /> : null}
     <div className="overflow-x-auto rounded-lg border border-border">
       <Table className={settingsRegistryTableClass}>
         <TableHeader>
           <TableRow>
-            <TableHead className={settingsDragHeadClass}><span className="sr-only">Перетаскивание</span></TableHead>
-            <TableHead className={settingsRegistryFieldHeadClass}>Поле</TableHead>
-            <TableHead className={settingsCheckboxHeadClass}>Видно</TableHead>
-            <TableHead>Ширина</TableHead>
-            <TableHead className={settingsCheckboxHeadClass}>Фильтр</TableHead>
-            <TableHead className={settingsCheckboxHeadClass}>Сортировка</TableHead>
-            <TableHead className={settingsDeleteHeadClass}><span className="sr-only">Удалить</span></TableHead>
+            <TableHead className={settingsDragHeadClass}><span className="sr-only">{t('samples.settings.drag')}</span></TableHead>
+            <TableHead className={settingsRegistryFieldHeadClass}>{t('samples.settings.field')}</TableHead>
+            <TableHead className={settingsCheckboxHeadClass}>{t('samples.settings.visible')}</TableHead>
+            <TableHead>{t('samples.settings.width')}</TableHead>
+            <TableHead className={settingsCheckboxHeadClass}>{t('samples.settings.filter')}</TableHead>
+            <TableHead className={settingsCheckboxHeadClass}>{t('samples.settings.sort')}</TableHead>
+            <TableHead className={settingsDeleteHeadClass}><span className="sr-only">{t('samples.settings.delete')}</span></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={dragEnd}>
             <SortableContext items={columns.map(field => field.id)} strategy={verticalListSortingStrategy}>
-              {columns.map(field => <SortableSettingsRow key={field.id} id={field.id} dragLabel={`Перетащить колонку ${field.label}`}>
+              {columns.map(field => <SortableSettingsRow key={field.id} id={field.id} dragLabel={t('samples.settings.drag-column', { name: field.label })}>
                 <TableCell className={`break-words ${field.visible ? '' : 'text-muted-foreground'}`} title={field.sourceLabel}>{sampleCatalogLabel(field)}</TableCell>
-                <TableCell className={settingsCheckboxCellClass}><div className="flex justify-center"><Checkbox aria-label={`Показывать колонку ${field.label}`} checked={field.visible} onCheckedChange={checked => update(field.id, { visible: checked === true })} /></div></TableCell>
+                <TableCell className={settingsCheckboxCellClass}><div className="flex justify-center"><Checkbox aria-label={t('samples.settings.show-column', { name: field.label })} checked={field.visible} onCheckedChange={checked => update(field.id, { visible: checked === true })} /></div></TableCell>
                 <TableCell><ColumnWidth key={`${field.id}-${field.width}`} field={field} onChange={patch => update(field.id, patch)} /></TableCell>
-                <TableCell className={settingsCheckboxCellClass}><div className="flex justify-center"><Checkbox aria-label={`Фильтр по полю ${field.label}`} checked={field.filterable} onCheckedChange={checked => update(field.id, { filterable: checked === true })} /></div></TableCell>
-                <TableCell className={settingsCheckboxCellClass}><div className="flex justify-center"><Checkbox aria-label={`Сортировка по полю ${field.label}`} checked={field.sortable} onCheckedChange={checked => update(field.id, { sortable: checked === true })} /></div></TableCell>
+                <TableCell className={settingsCheckboxCellClass}><div className="flex justify-center"><Checkbox aria-label={t('samples.settings.filter-field', { name: field.label })} checked={field.filterable} onCheckedChange={checked => update(field.id, { filterable: checked === true })} /></div></TableCell>
+                <TableCell className={settingsCheckboxCellClass}><div className="flex justify-center"><Checkbox aria-label={t('samples.settings.sort-field', { name: field.label })} checked={field.sortable} onCheckedChange={checked => update(field.id, { sortable: checked === true })} /></div></TableCell>
                 <TableCell className={settingsDeleteCellClass}>
-                  <RegistrySettingsDeleteButton label={`поле ${field.label}`} onClick={() => setPendingDelete(field)} />
+                  <RegistrySettingsDeleteButton label={t('samples.settings.field-delete-label', { name: field.label })} onClick={() => setPendingDelete(field)} />
                 </TableCell>
               </SortableSettingsRow>)}
             </SortableContext>
@@ -75,16 +77,16 @@ export function RegistryColumnSettings({ organizationId, config, onChange }: { o
         </TableBody>
       </Table>
     </div>
-    {!columns.some(field => field.visible) ? <p role="status" className="text-sm text-amber-700">Все колонки скрыты. Включите хотя бы одну, чтобы увидеть таблицу и выгрузить данные.</p> : null}
+    {!columns.some(field => field.visible) ? <p role="status" className="text-sm text-amber-700">{t('samples.settings.all-hidden')}</p> : null}
     <AlertDialog open={pendingDelete != null} onOpenChange={open => { if (!open) setPendingDelete(null) }}>
       <AlertDialogContent className="z-[70]">
         <AlertDialogHeader>
-          <AlertDialogTitle>Удалить поле</AlertDialogTitle>
-          <AlertDialogDescription>Удалить неиспользуемое поле «{pendingDelete?.label}»? Источник справочника не удаляется. Поле исчезнет из карточки, регистрации и таблицы.</AlertDialogDescription>
+          <AlertDialogTitle>{t('samples.settings.delete-field')}</AlertDialogTitle>
+          <AlertDialogDescription>{t('samples.settings.delete-field-registry-lead', { name: pendingDelete?.label ?? '' })}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Отмена</AlertDialogCancel>
-          <Button type="button" variant="destructive" onClick={() => { if (!pendingDelete) return; onChange(removeRegistryField(config, pendingDelete.id)); setPendingDelete(null) }}>Удалить</Button>
+          <AlertDialogCancel>{t('samples.settings.cancel')}</AlertDialogCancel>
+          <Button type="button" variant="destructive" onClick={() => { if (!pendingDelete) return; onChange(removeRegistryField(config, pendingDelete.id)); setPendingDelete(null) }}>{t('samples.settings.delete')}</Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -92,10 +94,11 @@ export function RegistryColumnSettings({ organizationId, config, onChange }: { o
 }
 
 function ColumnWidth({ field, onChange }: { field: SampleRegistryField; onChange: (patch: Partial<SampleRegistryField>) => void }) {
+  const { t } = useTranslation()
   const [value, setValue] = useState(String(registryColumnWidth(field)))
   const commit = () => {
     const width = registryColumnWidth({ ...field, width: value ? Number(value) : undefined })
     setValue(String(width)); onChange({ width })
   }
-  return <Input aria-label={`Ширина колонки ${field.label}`} type="number" min={64} max={600} step={8} className="h-8 w-16 px-2" value={value} onChange={event => setValue(event.target.value)} onBlur={commit} onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }} />
+  return <Input aria-label={t('samples.settings.column-width', { name: field.label })} type="number" min={64} max={600} step={8} className="h-8 w-16 px-2" value={value} onChange={event => setValue(event.target.value)} onBlur={commit} onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }} />
 }
