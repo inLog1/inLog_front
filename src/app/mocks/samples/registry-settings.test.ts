@@ -26,6 +26,19 @@ describe('organization sample registry', () => {
     expect(readRegistryConfig(saved.state,token,102).status).not.toBe(200)
     expect(saveRegistryConfig(saved.state,null,101,next).status).not.toBe(200)
   })
+  it('saves custom sections with subsection fields', () => {
+    const {state,token}=fixture()
+    const config = registryConfig(state,101)
+    const next = {
+      ...config,
+      customSections: [{ id: 'csec-lab', label: 'Испытания', subsections: [{ id: 'csub-strength', label: 'Прочность' }] }],
+      fields: [...config.fields, { id: 'custom-strength', label: 'Предел', type: 'text' as const, section: 'csub-strength', source: 'card' as const, visible: true, filterable: true, sortable: true }],
+    }
+    const saved = saveRegistryConfig(state, token, 101, next)
+    expect(saved.status).toBe(200)
+    expect(registryConfig(saved.state, 101).customSections).toEqual(next.customSections)
+    expect(registryConfig(saved.state, 101).fields.some(field => field.id === 'custom-strength' && field.section === 'csub-strength')).toBe(true)
+  })
   it('saves custom values and enforces required fields independently of client requiredFields', () => {
     const {state,token}=fixture()
     const config=registryConfig(state,101)

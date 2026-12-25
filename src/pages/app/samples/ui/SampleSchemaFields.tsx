@@ -13,7 +13,7 @@ import { Label } from '../../../../shared/ui/label'
 import { Textarea } from '../../../../shared/ui/textarea'
 import { sampleCatalogLabel } from '../model/catalog-sync'
 import type { SampleRegistryConfig, SampleRegistryField } from '../model/registry-config'
-import { sampleSchemaGroups, schemaFieldReadonly, schemaFieldRequired, type SampleSchemaValues } from '../model/sample-schema'
+import { sampleCustomSchemaSections, sampleSchemaGroups, schemaFieldReadonly, schemaFieldRequired, type SampleSchemaValues } from '../model/sample-schema'
 import { SampleDateField } from './SampleDateField'
 import { SampleSelect } from './SampleSelect'
 
@@ -21,11 +21,22 @@ export function SampleSchemaFields({ config, values, organizationId, editable, r
   const entry = registration && !!config.constructorRegistration
   const nodes = useGetAdminPanelNodesQuery({ organizationId }, { skip: !entry })
   const render = (field: SampleRegistryField) => <SchemaField key={field.id} field={field} values={values} organizationId={organizationId} editable={editable} registration={registration} compact={compact} newConstructorEntry={entry} inherited={inherited} error={errors[field.id]} documents={documents} sampleId={sampleId} onChange={value => onChange(field.id, value)} />
-  return <div className="space-y-4">{sampleSchemaGroups(config).map((group, index) => <Card key={group.id} className={compact ? 'min-w-0 overflow-hidden p-3 shadow-sm sm:p-4' : 'min-w-0 overflow-hidden p-4 shadow-sm sm:p-5'} id={group.stepId}>
+  const groups = sampleSchemaGroups(config)
+  return <div className="space-y-4">{groups.map((group, index) => <Card key={group.id} className={compact ? 'min-w-0 overflow-hidden p-3 shadow-sm sm:p-4' : 'min-w-0 overflow-hidden p-4 shadow-sm sm:p-5'} id={group.stepId}>
     <h2 className={compact ? 'mb-2 text-base font-semibold' : 'mb-4 text-base font-semibold'}>{registration ? `${index + 1}. ` : ''}{group.label}</h2>
     {entry && group.id === 'origin' ? <ConstructorOriginFields fields={group.fields} nodes={nodes.data ?? []} values={values} errors={errors} editable={editable} render={render} onChange={onChange} /> : compact ? <CompactSchemaGroup fields={group.fields.filter(field => !omitPhoto || field.id !== 'photo')} values={values} errors={errors} render={render} /> : <div className="grid items-start gap-4 sm:grid-cols-2">{group.fields.filter(field => !omitPhoto || field.id !== 'photo').map(render)}</div>}
     {!group.fields.length ? <p className="text-sm text-muted-foreground">В этой группе пока нет полей.</p> : null}
-  </Card>)}</div>
+  </Card>)}
+  {sampleCustomSchemaSections(config).map(section => <Card key={section.id} className={compact ? 'min-w-0 overflow-hidden p-3 shadow-sm sm:p-4' : 'min-w-0 overflow-hidden p-4 shadow-sm sm:p-5'} id={section.id}>
+    <h2 className={compact ? 'mb-2 text-base font-semibold' : 'mb-4 text-base font-semibold'}>{section.label}</h2>
+    <div className="space-y-4">{section.subsections.map(subsection => <div key={subsection.id} className="space-y-2">
+      <h3 className={compact ? 'text-sm font-medium' : 'text-sm font-semibold'}>{subsection.label}</h3>
+      {compact ? <CompactSchemaGroup fields={subsection.fields} values={values} errors={errors} render={render} /> : <div className="grid items-start gap-4 sm:grid-cols-2">{subsection.fields.map(render)}</div>}
+      {!subsection.fields.length ? <p className="text-sm text-muted-foreground">В этом подразделе пока нет полей.</p> : null}
+    </div>)}</div>
+    {!section.subsections.length ? <p className="text-sm text-muted-foreground">В этом разделе пока нет подразделов.</p> : null}
+  </Card>)}
+  </div>
 }
 
 function ConstructorOriginFields({ fields, nodes, values, errors, editable, render, onChange }: {

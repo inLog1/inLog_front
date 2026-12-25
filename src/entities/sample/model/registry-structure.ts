@@ -1,4 +1,4 @@
-import { registrationSteps, type SampleRegistryConfig, type SampleRegistryField } from './registry-config'
+import { customSampleSubsectionIds, registrationSteps, sampleRegistryGroupIds, type SampleRegistryConfig, type SampleRegistryField } from './registry-config'
 import {
   isDefaultSampleGroup,
   isSampleFieldArchived,
@@ -26,8 +26,16 @@ function groupsOf(config: SampleRegistryConfig) {
 }
 
 function hasGroup(config: SampleRegistryConfig, groupId: string): boolean {
+  return sampleRegistryGroupIds(config).has(sampleGroupId(groupId))
+}
+
+function isRegistrationGroup(config: SampleRegistryConfig, groupId: string): boolean {
   const id = sampleGroupId(groupId)
   return groupsOf(config).some((step) => sampleGroupId(step.id) === id)
+}
+
+function isCustomSubsection(config: SampleRegistryConfig, groupId: string): boolean {
+  return customSampleSubsectionIds(config).has(sampleGroupId(groupId))
 }
 
 function fieldById(config: SampleRegistryConfig, fieldId: string): SampleRegistryField | undefined {
@@ -60,7 +68,7 @@ export function applySampleStructureOperation(
   if (operation.type === 'rename-group') {
     const label = operation.label.trim()
     const groupId = sampleGroupId(operation.groupId)
-    if (!label || !hasGroup(config, groupId)) return { error: label ? 'unknown-group' : 'invalid' }
+    if (!label || !isRegistrationGroup(config, groupId)) return { error: label ? 'unknown-group' : 'invalid' }
     return {
       config: {
         ...config,
@@ -70,7 +78,7 @@ export function applySampleStructureOperation(
   }
   if (operation.type === 'reorder-groups') {
     const ids = operation.groupIds.map(sampleGroupId)
-    if (ids.length !== steps.length || new Set(ids).size !== ids.length || ids.some((id) => !hasGroup(config, id))) return { error: 'invalid' }
+    if (ids.length !== steps.length || new Set(ids).size !== ids.length || ids.some((id) => !isRegistrationGroup(config, id))) return { error: 'invalid' }
     return {
       config: {
         ...config,
@@ -80,7 +88,8 @@ export function applySampleStructureOperation(
   }
   if (operation.type === 'delete-group') {
     const groupId = sampleGroupId(operation.groupId)
-    if (!hasGroup(config, groupId)) return { error: 'unknown-group' }
+    if (isCustomSubsection(config, groupId)) return { error: 'system-protected' }
+    if (!isRegistrationGroup(config, groupId)) return { error: 'unknown-group' }
     if (isDefaultSampleGroup(groupId)) return { error: 'system-protected' }
     const occupants = config.fields.filter((field) => field.section === groupId)
     if (occupants.length > 0) {
@@ -159,7 +168,7 @@ export function validateSampleRegistryWrite(
     if (nextGroupIds.has(groupId)) continue
     if (next.fields.some((field) => field.section === groupId)) return 'group-not-empty'
   }
-  const restoredGroups = new Set(groupsOf(next).map((step) => sampleGroupId(step.id)))
+  const restoredGroups = sampleRegistryGroupIds(next)
   if (next.fields.some((field) => !restoredGroups.has(field.section))) return 'unknown-group'
 
   const currentById = new Map(current.fields.map((field) => [field.id, field]))

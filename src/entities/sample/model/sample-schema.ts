@@ -1,6 +1,6 @@
 import { sampleTypeOf } from './origin'
 import type { Sample } from './types'
-import { registrationSteps, sampleNumericId, type SampleRegistryConfig, type SampleRegistryField } from './registry-config'
+import { customSampleSections, registrationSteps, sampleNumericId, type SampleRegistryConfig, type SampleRegistryField } from './registry-config'
 import { isActiveSampleField } from './section-schema'
 
 export type SampleSchemaValues = Record<string, string>
@@ -9,6 +9,18 @@ export const ORIGIN_FIELDS = ['sampleType', 'field', 'well', 'formation', 'inter
 
 export function sampleSchemaGroups(config: SampleRegistryConfig, includeArchived = false) {
   return registrationSteps(config).map(step => ({ id: step.id.slice('sample-'.length), stepId: step.id, label: step.label, fields: config.fields.filter(field => (includeArchived || isActiveSampleField(field)) && field.section === step.id.slice('sample-'.length)) }))
+}
+
+export function sampleCustomSchemaSections(config: SampleRegistryConfig, includeArchived = false) {
+  return customSampleSections(config).map(section => ({
+    id: section.id,
+    label: section.label,
+    subsections: section.subsections.map(subsection => ({
+      id: subsection.id,
+      label: subsection.label,
+      fields: config.fields.filter(field => (includeArchived || isActiveSampleField(field)) && field.section === subsection.id),
+    })),
+  }))
 }
 
 export function schemaFieldRequired(field: SampleRegistryField, values: SampleSchemaValues): boolean {

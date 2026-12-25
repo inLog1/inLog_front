@@ -1,5 +1,6 @@
 import type { DirectoryAttributeConstraints } from '../../personnel/model/types'
 import {
+  customSampleSections,
   DEFAULT_REGISTRATION_STEPS,
   registrationSteps,
   type SampleRegistryConfig,
@@ -83,12 +84,20 @@ export function isActiveSampleField(field: SampleRegistryField): boolean {
 }
 
 export function sampleSchemaGroupsFromConfig(config: SampleRegistryConfig): SectionSchemaGroup[] {
-  return registrationSteps(config).map((step) => ({
-    id: sampleGroupId(step.id),
-    stepId: step.id,
-    label: step.label,
-    system: isDefaultSampleGroup(step.id),
-  }))
+  return [
+    ...registrationSteps(config).map((step) => ({
+      id: sampleGroupId(step.id),
+      stepId: step.id,
+      label: step.label,
+      system: isDefaultSampleGroup(step.id),
+    })),
+    ...customSampleSections(config).flatMap((section) => section.subsections.map((subsection) => ({
+      id: subsection.id,
+      stepId: sampleStepId(subsection.id),
+      label: `${section.label} · ${subsection.label}`,
+      system: true,
+    }))),
+  ]
 }
 
 export function projectSampleRegistrySchema(config: SampleRegistryConfig): SectionSchema {

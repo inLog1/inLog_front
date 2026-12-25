@@ -37,6 +37,17 @@ export type SampleRegistryField = {
   filterOptions?: string[]
 }
 
+export type SampleRegistryCustomSubsection = {
+  id: string
+  label: string
+}
+
+export type SampleRegistryCustomSection = {
+  id: string
+  label: string
+  subsections: SampleRegistryCustomSubsection[]
+}
+
 export type SampleRegistryConfig = {
   revision?: number
   constructorEnabled?: boolean
@@ -45,6 +56,7 @@ export type SampleRegistryConfig = {
   stages: string[]
   registrationSteps?: RegistrationStep[]
   columnOrder?: string[]
+  customSections?: SampleRegistryCustomSection[]
 }
 
 export type RegistrationStep = { id: `sample-${string}`; label: string }
@@ -63,6 +75,44 @@ export function registrationSteps(config: SampleRegistryConfig): RegistrationSte
   return result.length ? result : DEFAULT_REGISTRATION_STEPS.map(step => ({ ...step }))
 }
 
+const CUSTOM_SECTION_ID = /^csec-[a-z0-9-]+$/
+const CUSTOM_SUBSECTION_ID = /^csub-[a-z0-9-]+$/
+
+export function customSampleSections(config: SampleRegistryConfig): SampleRegistryCustomSection[] {
+  const sections: SampleRegistryCustomSection[] = []
+  const subsectionIds = new Set<string>()
+  for (const item of Array.isArray(config.customSections) ? config.customSections : []) {
+    if (!item || typeof item.id !== 'string' || !CUSTOM_SECTION_ID.test(item.id) || sections.some(section => section.id === item.id)) continue
+    const subsections: SampleRegistryCustomSubsection[] = []
+    for (const subsection of Array.isArray(item.subsections) ? item.subsections : []) {
+      if (!subsection || typeof subsection.id !== 'string' || !CUSTOM_SUBSECTION_ID.test(subsection.id) || subsectionIds.has(subsection.id)) continue
+      subsectionIds.add(subsection.id)
+      subsections.push({ id: subsection.id, label: typeof subsection.label === 'string' ? subsection.label : 'Новый подраздел' })
+    }
+    sections.push({
+      id: item.id,
+      label: typeof item.label === 'string' ? item.label : 'Новый раздел',
+      subsections,
+    })
+  }
+  return sections
+}
+
+export function customSampleSubsectionIds(config: SampleRegistryConfig): Set<string> {
+  return new Set(customSampleSections(config).flatMap(section => section.subsections.map(subsection => subsection.id)))
+}
+
+export function isCustomSampleSubsection(config: SampleRegistryConfig, sectionId: string): boolean {
+  return customSampleSubsectionIds(config).has(sectionId)
+}
+
+export function sampleRegistryGroupIds(config: SampleRegistryConfig): Set<string> {
+  return new Set([
+    ...registrationSteps(config).map(step => step.id.slice('sample-'.length)),
+    ...customSampleSubsectionIds(config),
+  ])
+}
+
 export const SAMPLE_REGISTRY_SECTIONS: { id: SampleRegistrySection; label: string }[] = [
   { id: 'origin', label: 'Происхождение и отбор' },
   { id: 'receipt', label: 'Поступление в лабораторию' },
@@ -71,14 +121,14 @@ export const SAMPLE_REGISTRY_SECTIONS: { id: SampleRegistrySection; label: strin
 
 const systemFields: SampleRegistryField[] = [
   { id: 'photo', label: 'Фото', type: 'document', section: 'receipt', source: 'card', system: true, visible: true, filterable: false, sortable: false },
-  { id: 'code', label: 'ID пробы', type: 'number', section: 'origin', source: 'constructor', sourceLabel: 'Проба → ID', system: true, visible: true, filterable: true, sortable: true },
+  { id: 'code', label: 'ID пробы', type: 'number', section: 'origin', source: 'constructor', system: true, visible: true, filterable: true, sortable: true },
   { id: 'sampleType', label: 'Тип пробы', type: 'select', section: 'origin', source: 'attribute', system: true, visible: true, filterable: true, sortable: true },
   { id: 'material', label: 'Уточнение типа / материал', type: 'text', section: 'origin', source: 'card', system: true, visible: false, filterable: true, sortable: true },
-  { id: 'field', label: 'Место отбора', type: 'text', section: 'origin', source: 'constructor', sourceLabel: 'Завод-заказчик → Наименование', system: true, visible: true, filterable: true, sortable: true },
-  { id: 'well', label: 'Объект отбора', type: 'text', section: 'origin', source: 'constructor', sourceLabel: 'Изделие / заготовка → Номер', system: true, visible: true, filterable: true, sortable: true },
-  { id: 'formation', label: 'Материал / марка', type: 'text', section: 'origin', source: 'constructor', sourceLabel: 'Изделие / заготовка → Марка стали', system: true, visible: true, filterable: true, sortable: true },
-  { id: 'interval', label: 'Интервал / размер', type: 'text', section: 'origin', source: 'constructor', sourceLabel: 'Проба → Размер / интервал', system: true, visible: true, filterable: true, sortable: true },
-  { id: 'collectedAt', label: 'Дата отбора', type: 'date', section: 'origin', source: 'constructor', sourceLabel: 'Проба → Дата отбора', system: true, visible: true, filterable: true, sortable: true },
+  { id: 'field', label: 'Место отбора', type: 'text', section: 'origin', source: 'constructor', system: true, visible: true, filterable: true, sortable: true },
+  { id: 'well', label: 'Объект отбора', type: 'text', section: 'origin', source: 'constructor', system: true, visible: true, filterable: true, sortable: true },
+  { id: 'formation', label: 'Материал / марка', type: 'text', section: 'origin', source: 'constructor', system: true, visible: true, filterable: true, sortable: true },
+  { id: 'interval', label: 'Интервал / размер', type: 'text', section: 'origin', source: 'constructor', system: true, visible: true, filterable: true, sortable: true },
+  { id: 'collectedAt', label: 'Дата отбора', type: 'date', section: 'origin', source: 'constructor', system: true, visible: true, filterable: true, sortable: true },
   { id: 'stage', label: 'Статус пробы', type: 'select', section: 'receipt', source: 'attribute', system: true, visible: true, filterable: true, sortable: true },
   { id: 'receivedAt', label: 'Дата поступления', type: 'date', section: 'receipt', source: 'card', system: true, visible: true, filterable: true, sortable: true },
   { id: 'location', label: 'Местонахождение', type: 'text', section: 'receipt', source: 'card', system: true, visible: true, filterable: true, sortable: true },
@@ -97,6 +147,7 @@ export const defaultSampleRegistryConfig = (): SampleRegistryConfig => ({
   fields: systemFields.map(field => ({ ...field, required: ['sampleType', 'field', 'well', 'receivedAt', 'location'].includes(field.id) })),
   stages: ['Поступила', 'На хранении', 'На исследовании', 'Утилизирована'],
   registrationSteps: DEFAULT_REGISTRATION_STEPS.map(step => ({ ...step })),
+  customSections: [],
 })
 
 export function compatibleSampleRegistryConfig(stored?: SampleRegistryConfig): SampleRegistryConfig {
@@ -111,6 +162,7 @@ export function compatibleSampleRegistryConfig(stored?: SampleRegistryConfig): S
     fields: [...storedFields, ...missingSystem],
     stages: Array.isArray(stored.stages) && stored.stages.length ? stored.stages : defaults.stages,
     registrationSteps: registrationSteps({ ...defaults, ...stored, fields: storedFields }),
+    customSections: customSampleSections({ ...defaults, ...stored, fields: storedFields }),
     revision: stored.revision ?? 0,
   }
 }
