@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AdminPanelGroup, AdminPanelNode } from '../../admin/model/types'
-import { constructorReadBranch, describeConstructorRead, resolveConstructorReadValues } from './constructor-read'
+import { constructorReadBranch, constructorReadRoot, describeConstructorRead, resolveConstructorReadValues } from './constructor-read'
 import type { ConstructorReadBinding, SampleRegistryField } from './registry-config'
 import { schemaCustomValues, schemaFieldReadonly, validateSampleSchema } from './sample-schema'
 import { defaultSampleRegistryConfig } from './registry-config'
@@ -37,6 +37,17 @@ const records = {
 }
 const root = { nodeId: 1, recordId: 100 }
 describe('explicit read paths', () => {
+  it('suggests a legacy sample root without the template key, but resolution is always by explicit ID', () => {
+    const legacy = { ...schema, nodes: nodes.map(node => ({ ...node, template_key: undefined })) }
+    expect(constructorReadRoot(legacy)).toBe(1)
+    expect(describeConstructorRead(legacy, binding(12, [productStep]))?.field.id).toBe(12)
+    const renamed = { ...legacy, nodes: legacy.nodes.map(node => node.id === 1 ? { ...node, name_ru: 'Образец', name_en: 'Specimen' } : node) }
+    expect(constructorReadRoot(renamed)).toBeUndefined()
+    expect(describeConstructorRead(renamed, binding(12, [productStep]))?.field.id).toBe(12)
+    expect(resolveConstructorReadValues(renamed, records, root, [linked('custom-grade', binding(12, [productStep]))], () => undefined)).toEqual({ 'custom-grade': 'A' })
+    expect(resolveConstructorReadValues(renamed, records, { nodeId: 2, recordId: 200 }, [linked('custom-grade', binding(12, [productStep]))], () => undefined)).toEqual({ 'custom-grade': '' })
+    expect(constructorReadRoot({ ...legacy, nodes: [...legacy.nodes, { ...legacy.nodes[0], id: 20 }] })).toBeUndefined()
+  })
   it('resolves shared prefixes consistently, even in a different order and with the same target entity via a different relation', () => {
     const items = [
       linked('custom-grade', binding(12, [productStep])),

@@ -3,31 +3,47 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { constructorReadBranch, constructorReadKey, constructorReadRoot, describeConstructorRead, type ConstructorReadBinding, type ConstructorReadSchema } from '../../../../entities/sample'
 import { Button } from '../../../../shared/ui/button'
+import { SampleSelect } from './SampleSelect'
 import type { SampleRegistryConfig } from '../model/registry-config'
 
 type Props = {
+  lockRoot?: boolean
   schema: ConstructorReadSchema
   config: SampleRegistryConfig
   value?: ConstructorReadBinding
-  onChange: (binding: ConstructorReadBinding) => void
+  onChange: (binding: ConstructorReadBinding | undefined) => void
 }
 
-export function ConstructorReadPicker({ schema, config, value, onChange }: Props) {
+export function ConstructorReadPicker({ schema, config, value, onChange, lockRoot }: Props) {
   const { t } = useTranslation()
-  const rootNodeId = constructorReadRoot(schema)
-  if (!rootNodeId) return <p role="status" className="text-sm text-muted-foreground">{t('samples.field-source.no-root')}</p>
-  const picked = value && describeConstructorRead(schema, value)
   const used = config.fields.flatMap(field => field.constructorRead ? [field.constructorRead] : [])
-  return <div className="space-y-2 sm:col-span-2">
-    <p className="text-sm">{t('samples.field-source.choose-constructor')}</p>
-    <p className="text-xs text-muted-foreground">{t('samples.field-source.path-limit')}</p>
-    <div className="max-h-80 overflow-y-auto rounded-md border border-border p-2" role="group" aria-label={t('samples.field-source.choose-constructor')}>
-      <Branch schema={schema} rootNodeId={rootNodeId} steps={[]} title={schema.nodes.find(node => node.id === rootNodeId)!.name_ru} used={used} value={value} onChange={onChange} />
-    </div>
-    {picked && <div className="rounded-md border border-border bg-card p-2 text-sm">
-      <p className="text-xs text-muted-foreground">{t('samples.field-source.selected-path')}</p>
-      <p className="break-words">{picked.sourceLabel}</p>
-    </div>}
+  const roots = [...new Set(used.map(binding => binding.rootNodeId))]
+  const lockedRoot = roots.length === 1 ? roots[0] : undefined
+  const [rootChoice, setRootChoice] = useState<number>()
+  const rootNodeId = lockedRoot ?? value?.rootNodeId ?? rootChoice ?? constructorReadRoot(schema)
+  const rootNode = schema.nodes.find(node => node.id === rootNodeId)
+  const picked = value && describeConstructorRead(schema, value)
+  const inputLabel = t('samples.field-source.root-node')
+  if (!schema.nodes.length) return <p role="status" className="rounded-md border border-border p-3 text-sm text-muted-foreground">{t('samples.field-source.empty-constructor')}</p>
+  if (roots.length > 1 || (lockedRoot && !rootNode)) return <p role="status" className="rounded-md border border-border p-3 text-sm text-muted-foreground">{t('samples.field-source.root-conflict')}</p>
+  return <div className="space-y-3">
+    <label className="grid gap-1.5 text-sm font-medium">{inputLabel}
+      <SampleSelect aria-label={inputLabel} value={rootNode ? String(rootNode.id) : ''} disabled={Boolean(lockedRoot || lockRoot)} emptyLabel={!rootNode ? t('samples.field-source.choose-root') : undefined} options={schema.nodes.map(node => ({ value: String(node.id), label: node.name_ru || node.name_en }))} onChange={id => { setRootChoice(id ? Number(id) : undefined); onChange(undefined) }} />
+    </label>
+    {!rootNode ? <p className="text-sm text-muted-foreground">{t('samples.field-source.root-help')}</p> : <>
+      <div className="space-y-1">
+        <p className="text-sm font-medium">{t('samples.field-source.choose-constructor')}</p>
+        <p className="text-xs text-muted-foreground">{t('samples.field-source.path-limit')}</p>
+      </div>
+      <div className="max-h-80 overflow-y-auto rounded-md border border-border bg-card p-2" role="group" aria-label={t('samples.field-source.choose-constructor')}>
+        <Branch key={rootNode.id} schema={schema} rootNodeId={rootNode.id} steps={[]} title={rootNode.name_ru || rootNode.name_en} used={used} value={value} onChange={onChange} />
+      </div>
+      {picked && <div className="rounded-md border border-border bg-card p-3 text-sm">
+        <p className="mb-1 text-xs text-muted-foreground">{t('samples.field-source.selected-path')}</p>
+        <p className="break-words">{picked.sourceLabel}</p>
+      </div>}
+      <p className="text-xs text-muted-foreground">{t('samples.field-source.read-only')} · {t('samples.field-source.root-values-help')}</p>
+    </>}
   </div>
 }
 

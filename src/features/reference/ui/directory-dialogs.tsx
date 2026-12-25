@@ -39,26 +39,28 @@ export function CreateDirectoryDialog({
   open,
   onOpenChange,
   onCreated,
+  fixedSection,
 }: {
   organizationId: number
   open: boolean
   onOpenChange: (open: boolean) => void
   onCreated?: (directoryId: string) => void
+  fixedSection?: DirectoryCatalogSection
 }) {
   const { t } = useTranslation()
   const formRef = useRef<HTMLFormElement>(null)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [sections, setSections] = useState<DirectoryCatalogSection[]>(['other'])
+  const [sections, setSections] = useState<DirectoryCatalogSection[]>([fixedSection ?? 'other'])
   const [error, setError] = useState('')
   const [createDefinition, createState] = useCreateDirectoryDefinitionMutation()
-  const dirty = open && (title.trim() !== '' || description.trim() !== '' || !sameSectionSet(sections, ['other']))
+  const dirty = open && (title.trim() !== '' || description.trim() !== '' || !sameSectionSet(sections, [fixedSection ?? 'other']))
   useUnsavedSource('directory-create', dirty)
 
   const reset = () => {
     setTitle('')
     setDescription('')
-    setSections(['other'])
+    setSections([fixedSection ?? 'other'])
     setError('')
   }
 
@@ -119,12 +121,12 @@ export function CreateDirectoryDialog({
               <FieldLabel>{t('directories.definition-description')}</FieldLabel>
               <Input value={description} onChange={(event) => setDescription(event.target.value)} />
             </div>
-            <DirectorySectionsField
+            {fixedSection ? <p className="text-sm text-muted-foreground">{fixedSection === 'samples' ? t('samples.field-source.create-directory-scope') : t('directories.sections.' + fixedSection)}</p> : <DirectorySectionsField
               id="sections"
               required
               value={sections}
               onChange={setSections}
-            />
+            />}
             {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
           </div>
           <DialogFooter className="gap-2 sm:gap-0">

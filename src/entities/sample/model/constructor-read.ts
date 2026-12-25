@@ -16,10 +16,13 @@ const targetIds = (field: AdminPanelGroup) => {
 const tabId = (field: AdminPanelGroup) => field.structure_element || null
 const positiveId = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 
-/** This registry currently binds records of the steel sample template. Never infer a root by its label. */
+/** Suggested root for the picker only. Actual bindings always store explicit node IDs. */
 export function constructorReadRoot(schema: ConstructorReadSchema): number | undefined {
   const roots = schema.nodes.filter(node => node.template_key === 'steel-node-7')
-  return roots.length === 1 ? roots[0].id : undefined
+  if (roots.length) return roots.length === 1 ? roots[0].id : undefined
+  // Older/custom schemas can lack the steel template key. This is only a UI suggestion.
+  const named = schema.nodes.filter(node => node.name_ru?.trim().toLowerCase() === 'проба' || node.name_en?.trim().toLowerCase() === 'sample')
+  return named.length === 1 ? named[0].id : undefined
 }
 
 function relationStep(field: AdminPanelGroup): Step | undefined {
@@ -73,7 +76,7 @@ function scopeLabel(schema: ConstructorReadSchema, scope: Scope) {
 }
 
 export function describeConstructorRead(schema: ConstructorReadSchema, binding: ConstructorReadBinding) {
-  if (!binding || !positiveId(binding.rootNodeId) || binding.rootNodeId !== constructorReadRoot(schema) || !positiveId(binding.fieldId) || !Array.isArray(binding.steps) || binding.steps.length > MAX_DEPTH) return undefined
+  if (!binding || !positiveId(binding.rootNodeId) || !hasScope(schema, { nodeId: binding.rootNodeId, tabId: null }) || !positiveId(binding.fieldId) || !Array.isArray(binding.steps) || binding.steps.length > MAX_DEPTH) return undefined
   let scope: Scope = { nodeId: binding.rootNodeId, tabId: null }
   const seen = new Set([scopeKey(scope)])
   const labels = [scopeLabel(schema, scope)]

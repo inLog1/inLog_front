@@ -21,6 +21,7 @@ import { sampleCatalogLabel } from '../model/catalog-sync'
 import { removeRegistryField } from '../model/registry-settings-order'
 import type { SampleRegistryConfig, SampleRegistryField } from '../model/registry-config'
 import { SampleFieldSourceForm } from './SampleFieldSourceForm'
+import { addOrShowRegistryColumn } from '../model/sample-field-sources'
 import { RegistrySettingsDeleteButton, SortableSettingsRow } from './RegistrySettingsTable'
 import { settingsCheckboxCellClass, settingsCheckboxHeadClass, settingsDeleteCellClass, settingsDeleteHeadClass, settingsDragHeadClass, settingsRegistryFieldHeadClass, settingsRegistryTableClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
 
@@ -45,7 +46,7 @@ export function RegistryColumnSettings({ organizationId, config, onChange }: { o
       <div><h3 className="text-sm font-semibold">{t('samples.settings.columns-title')}</h3><p className="mt-1 text-sm text-muted-foreground">{t('samples.settings.columns-lead')}</p></div>
       <Button type="button" size="sm" variant="outline" aria-expanded={adding} onClick={() => setAdding(value => !value)}><Plus className="mr-1.5 h-4 w-4" />{t('samples.settings.add-field')}</Button>
     </div>
-    {adding ? <SampleFieldSourceForm config={config} organizationId={organizationId} allowVisibility onCancel={() => setAdding(false)} onSave={field => { onChange({ ...config, fields: [...config.fields, field], columnOrder: [...(config.columnOrder ?? config.fields.map(item => item.id)), field.id] }); setAdding(false) }} /> : null}
+    {adding ? <SampleFieldSourceForm config={config} organizationId={organizationId} allowVisibility onCancel={() => setAdding(false)} onSave={field => { onChange(addOrShowRegistryColumn(config, field)); setAdding(false) }} /> : null}
     <div className="overflow-x-auto rounded-lg border border-border">
       <Table className={settingsRegistryTableClass}>
         <TableHeader>

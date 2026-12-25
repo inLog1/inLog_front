@@ -10,7 +10,7 @@ import { createRecord, updateRecord } from '../constructor/service'
 import { applyConstructorTemplate } from '../constructor/templates'
 import { readRegistryConfig, registryConfig, saveRegistryConfig } from './registry-settings'
 import { readSample, registerSample, updateSampleSchema } from './service'
-import { createDirectoryDefinition } from '../personnel/directories'
+import { createDirectoryDefinition, listDirectories } from '../personnel/directories'
 import { sampleFieldType } from '../../../entities/sample/model/catalog-fields'
 
 function setup() {
@@ -77,12 +77,36 @@ describe('sample registry constructor path service', () => {
     expect(removed.state.constructorFields).toBe(unlinked.constructorFields)
   })
 
+  it('supports an explicitly chosen root without a steel setup or template key, and rejects a second root', () => {
+    const { state, token, root, product, name, bindings } = setup()
+    const legacy = { ...state,
+      constructorSetups: (state.constructorSetups ?? []).filter(setup => setup.organizationId !== 102),
+      constructorNodes: state.constructorNodes.map(node => node.id === root.id ? { ...node, templateKey: undefined, nameRu: 'Образец', nameEn: 'Specimen' } : node),
+    }
+    const config = registryConfig(legacy, 102)
+    expect(config.constructorEnabled).toBe(false)
+    const saved = saveRegistryConfig(legacy, token, 102, { ...config, fields: [...config.fields, ...bindings] })
+    expect(saved.status).toBe(200)
+    expect(saved.state.constructorNodes).toBe(legacy.constructorNodes)
+    expect(saved.state.constructorFields).toBe(legacy.constructorFields)
+    expect(saved.state.constructorRecords).toBe(legacy.constructorRecords)
+    const read = readRegistryConfig(saved.state, token, 102).body as SampleRegistryConfig
+    expect(read.fields.find(field => field.id === bindings[0].id)?.sourceState).toBe('active')
+    const otherRoot: SampleRegistryField = { ...bindings[0], id: 'custom-other-root', constructorRead: { rootNodeId: product.id, steps: [], fieldId: name.id } }
+    expect(saveRegistryConfig(saved.state, token, 102, { ...read, fields: [...read.fields, otherRoot] }).status).toBe(400)
+  })
+
   it('binds both the values list and an existing attribute to one directory without cloning it', () => {
     const { state, token } = setup()
     const created = createDirectoryDefinition(state, token, { organizationId: 102, title: 'Test directory', description: '', sections: ['samples'] })
     expect(created.status).toBe(201)
     const id = (created.body as { id: string }).id
     const definition = created.state.directoryDefinitions.find(item => item.id === id)!
+    expect(definition.sections).toEqual(['samples'])
+    const listed = listDirectories(created.state, token, 102)
+    expect(listed.status).toBe(200)
+    expect((listed.body as { directories: Array<{ id: string }> }).directories.some(item => item.id === id)).toBe(true)
+    expect(registryConfig(created.state, 102).revision).toBe(registryConfig(state, 102).revision)
     const attribute = definition.fields[0]
     const base = { section: 'receipt', visible: true, filterable: true, sortable: true }
     const list: SampleRegistryField = { ...base, id: 'custom-list', source: 'directory', type: 'select', label: definition.title, directoryId: id }

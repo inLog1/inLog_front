@@ -128,6 +128,10 @@ export function saveRegistryConfig(state: MockState, token: string | null, organ
   const previousFields = new Map(current.fields.map((field) => [field.id, field]))
   const readSchema = config.fields.some(field => field.constructorRead !== undefined) ? constructorReadSchema(state, token, organizationId) : undefined
   const paths = new Set<string>()
+  const readRoots = new Set(config.fields.flatMap(field => field.constructorRead ? [field.constructorRead.rootNodeId] : []))
+  const addsRead = config.fields.some(field => field.constructorRead && !previousFields.get(field.id)?.constructorRead)
+  // Every projection in a registry shares the explicitly selected sample root.
+  if (addsRead && readRoots.size !== 1) return bad()
   for (const field of config.fields) {
     const previous = previousFields.get(field.id)
     if (previous?.constructorRead && !field.constructorRead) return bad()
@@ -140,7 +144,7 @@ export function saveRegistryConfig(state: MockState, token: string | null, organ
     if (previous && !unchanged) return bad()
     const source = readSchema && describeConstructorRead(readSchema, field.constructorRead)
     // Existing unavailable links may be kept, moved, archived or deleted; cannot add an invalid link.
-    if ((!source || source.type !== field.type || !current.constructorEnabled) && !unchanged) return bad()
+    if ((!source || source.type !== field.type) && !unchanged) return bad()
     if (!source) continue
     const key = constructorReadKey(field.constructorRead)
     if (paths.has(key)) return bad()
