@@ -2264,6 +2264,7 @@
             "delete-field": "Delete unused field “{{name}}”? The directory or constructor source is not deleted.",
             "archive": "Archive",
             "restore": "Restore",
+            "open-group": "Open group",
             "hidden-column": "column hidden",
             "show-column": "Show in table",
             "editor-lead": "Name, group, type and source are stored in the shared sample registry structure.",
@@ -3236,6 +3237,11 @@
             "no-value": "No linked value"
         },
         "settings": {
+            "shared-save-hint": "New and changed fields will appear in the card and attribute catalog after saving.",
+            "discard-title": "Close without saving?",
+            "discard-lead": "Unsaved changes to the shared registry and attribute catalog schema will be lost. Changes already saved in individual directories will remain.",
+            "continue-editing": "Continue editing",
+            "discard": "Close without saving",
             "title": "Sample registry settings",
             "lead": "Field names, groups, order and required flags are shared by the card and registration.",
             "load-error": "Settings could not be loaded",

@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '../../../../shared/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../../../shared/ui/dialog'
 import { Input } from '../../../../shared/ui/input'
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../../../../shared/ui/alert-dialog'
+import { useUnsavedSource } from '../../../../shared/session/unsaved-work'
 import { SampleFieldSourceForm } from './SampleFieldSourceForm'
 import { RegistryColumnSettings } from './RegistryColumnSettings'
 import { useGetSampleRegistryConfigQuery, useSaveSampleRegistryConfigMutation } from '../../../../entities/sample/model/sampleApi'
@@ -39,6 +41,10 @@ function SampleRegistrySettingsEditor({ organizationId, open, onOpenChange, init
   const { t } = useTranslation()
   const [save, saving] = useSaveSampleRegistryConfigMutation()
   const [config, setConfig] = useState<SampleRegistryConfig>(initialConfig)
+  const [baseline] = useState(initialConfig)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const dirty = JSON.stringify(config) !== JSON.stringify(baseline)
+  useUnsavedSource('sample-registry-settings', dirty)
   const [section, setSection] = useState<SettingsSection>(initialSection)
   const [editing, setEditing] = useState<SampleRegistryField | undefined>()
   const [fieldFormOpen, setFieldFormOpen] = useState(false)
@@ -67,7 +73,13 @@ function SampleRegistrySettingsEditor({ organizationId, open, onOpenChange, init
     try { await save({organizationId, config: payload}).unwrap(); onOpenChange(false) } catch { toast.error(t('samples.settings.save-error')) }
   }
   const draftOpen = fieldFormOpen || customDraftOpen
-  return <Dialog open={open} onOpenChange={onOpenChange}>
+  const requestClose = (next: boolean) => {
+    if (next) return
+    if (saving.isLoading) return
+    if (dirty || draftOpen || addingSection) setConfirmDiscard(true)
+    else onOpenChange(false)
+  }
+  return <><Dialog open={open} onOpenChange={requestClose}>
     <DialogContent className="flex h-[min(90dvh,52rem)] w-[calc(100%-1rem)] max-w-7xl flex-col gap-0 overflow-hidden p-0">
       <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-10">
         <DialogTitle className="flex items-center gap-2"><Settings2 className="h-5 w-5" />{t('samples.settings.title')}</DialogTitle>
@@ -98,7 +110,23 @@ function SampleRegistrySettingsEditor({ organizationId, open, onOpenChange, init
           </> : <RegistryColumnSettings organizationId={organizationId} config={config} onChange={update} />}
         </div>
       </div>
-      <div className="flex justify-end gap-2 border-t border-border p-4"><Button variant="outline" onClick={() => onOpenChange(false)}>{t('samples.settings.cancel')}</Button><Button disabled={saving.isLoading || draftOpen} onClick={() => void persist()}>{t('samples.settings.save')}</Button></div>
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border p-4">
+        {dirty ? <p role="status" className="mr-auto text-sm text-muted-foreground">{t('samples.settings.shared-save-hint')}</p> : null}
+        <Button variant="outline" disabled={saving.isLoading} onClick={() => requestClose(false)}>{t('samples.settings.cancel')}</Button>
+        <Button disabled={saving.isLoading || draftOpen} onClick={() => void persist()}>{t('samples.settings.save')}</Button>
+      </div>
     </DialogContent>
   </Dialog>
+  <AlertDialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
+    <AlertDialogContent className="z-[70]">
+      <AlertDialogHeader>
+        <AlertDialogTitle>{t('samples.settings.discard-title')}</AlertDialogTitle>
+        <AlertDialogDescription>{t('samples.settings.discard-lead')}</AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel>{t('samples.settings.continue-editing')}</AlertDialogCancel>
+        <Button type="button" variant="destructive" onClick={() => { setConfirmDiscard(false); onOpenChange(false) }}>{t('samples.settings.discard')}</Button>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog></>
 }

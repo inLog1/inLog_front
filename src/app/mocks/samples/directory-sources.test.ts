@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { loginWithPassword } from '../auth/flow'
 import { createSeed } from '../db/seed'
 import { PUBLIC_FIXTURE_PASSWORD } from '../db/constants'
-import { createDirectoryDefinition, createDirectoryRecord, readDirectory, updateDirectoryDefinition, updateDirectoryRecord } from '../personnel/directories'
+import { createDirectoryDefinition, createDirectoryRecord, listDirectories, readDirectory, updateDirectoryDefinition, updateDirectoryRecord } from '../personnel/directories'
 import { applyRegistryStructure, readRegistryConfig, registryConfig, saveRegistryConfig } from './registry-settings'
 import { registerSample, readSample } from './service'
+import { allCatalogRows, filterAllCatalogRows } from '../../../features/reference/model/attribute-catalog'
 import { projectSampleRegistrySchema } from '../../../entities/sample/model/section-schema'
 import type { SampleRegistryField, SampleRegistryConfig } from '../../../entities/sample/model/registry-config'
 import type { DirectoryDefinition } from '../../../entities/personnel/model/types'
-import type { DirectoryDetailResponse, DirectoryRecord } from '../../../entities/personnel/model/personnelApi'
+import type { DirectoryDetailResponse, DirectoryListResponse, DirectoryRecord } from '../../../entities/personnel/model/personnelApi'
 import type { Sample } from '../../../entities/sample/model/types'
 
 const baseField = { section: 'receipt', visible: true, filterable: true, sortable: true }
@@ -21,6 +22,47 @@ const writes = (definition: DirectoryDefinition) => definition.fields.map(({ id,
 const body = (definition: DirectoryDefinition, title = definition.title) => ({ organizationId: 101, expectedRevision: definition.revision, title, description: definition.description, archived: definition.archived, fields: writes(definition) })
 
 describe('shared directory sources in registry settings', () => {
+  it('shows saved shared fields in the aggregate and group catalogs, then reflects writes in either direction', () => {
+    const { state, token } = fixture()
+    const current = registryConfig(state, 101)
+    const field: SampleRegistryField = { ...baseField, id: 'custom-catalog-sync', label: 'Проверка двусторонней связи', source: 'card', type: 'text', visible: false }
+    const saved = saveRegistryConfig(state, token, 101, { ...current, fields: [...current.fields, field] })
+    expect(saved.status).toBe(200)
+
+    // The same two endpoints used by the actual aggregate catalog.
+    const catalog = (next: typeof state) => {
+      const read = readRegistryConfig(next, token, 101)
+      const list = listDirectories(next, token, 101)
+      expect(read.status).toBe(200)
+      expect(list.status).toBe(200)
+      return allCatalogRows((list.body as DirectoryListResponse).directories, read.body as SampleRegistryConfig, 'Реестр проб')
+    }
+    const rows = catalog(saved.state)
+    expect(rows.filter(row => row.kind === 'sample' && row.attribute.id === field.id)).toHaveLength(1)
+    expect(filterAllCatalogRows(rows, field.label)).toEqual([expect.objectContaining({
+      kind: 'sample', attribute: expect.objectContaining({ id: field.id, label: field.label, groupId: 'receipt', visible: false }),
+      sectionLabel: 'Реестр проб',
+    })])
+    expect(filterAllCatalogRows(rows, 'Реестр проб').some(row => row.kind === 'sample' && row.attribute.id === field.id)).toBe(true)
+    expect(rows.some(row => row.kind === 'directory')).toBe(true)
+
+    const fromCatalog = { ...baseField, id: 'custom-catalog-reverse', label: 'Добавлено из каталога', source: 'card', type: 'text' } as const
+    const added = applyRegistryStructure(saved.state, token, 101, {
+      expectedRevision: registryConfig(saved.state, 101).revision,
+      operation: { type: 'add-field', field: fromCatalog },
+    })
+    expect(added.status).toBe(200)
+    const registry = readRegistryConfig(added.state, token, 101).body as SampleRegistryConfig
+    expect(registry.fields.find(item => item.id === fromCatalog.id)).toMatchObject({ label: fromCatalog.label, section: 'receipt' })
+    const renamed = saveRegistryConfig(added.state, token, 101, { ...registry, fields: registry.fields.map(item => item.id === fromCatalog.id ? { ...item, label: 'Изменено в реестре' } : item) })
+    expect(renamed.status).toBe(200)
+    expect(filterAllCatalogRows(catalog(renamed.state), 'Изменено в реестре')).toEqual([expect.objectContaining({
+      kind: 'sample', attribute: expect.objectContaining({ id: fromCatalog.id }),
+    })])
+    expect(renamed.state.directoryDefinitions).toBe(state.directoryDefinitions)
+    expect(registryConfig(renamed.state, 102).fields.some(item => item.id === field.id || item.id === fromCatalog.id)).toBe(false)
+  })
+
   it('creates a registry attribute in the same catalog and reads catalog edits back by the same ID', () => {
     const { state, token } = fixture()
     const config = registryConfig(state, 101)
@@ -50,6 +92,12 @@ describe('shared directory sources in registry settings', () => {
     const updated = added.body as DirectoryDefinition
     const attribute = updated.fields.find(field => field.bundleId === bundleId)!
     expect(attribute.id.startsWith('df-')).toBe(true)
+    const listed = listDirectories(added.state, token, 101)
+    expect(listed.status).toBe(200)
+    const rows = allCatalogRows((listed.body as DirectoryListResponse).directories, registryConfig(added.state, 101), 'Реестр проб')
+    expect(filterAllCatalogRows(rows, attribute.label)).toContainEqual(expect.objectContaining({
+      kind: 'directory', directoryId: definition.id, field: expect.objectContaining({ id: attribute.id, label: attribute.label }),
+    }))
     const a = createDirectoryRecord(added.state, token, definition.id, { organizationId: 101, values: { [definition.fields[0].id]: 'Пакет', [attribute.id]: 'Пластик' } })
     expect(a.status).toBe(201)
     const b = createDirectoryRecord(a.state, token, definition.id, { organizationId: 101, values: { [definition.fields[0].id]: 'Коробка' } })

@@ -12,6 +12,7 @@ import { Button } from '../../../shared/ui/button'
 import { PageState } from '../../../shared/ui/page'
 import { TabButton } from '../../../shared/ui/tab-button'
 import type { DirectoryPermissions } from '../../../entities/personnel/model/types'
+import { SAMPLE_ATTRIBUTE_CATALOG_ID } from '../../../entities/sample/model/section-schema'
 import { canAddAttribute, isCatalogAllView } from '../model/attribute-catalog'
 import { sortDirectories } from '../model/directory-list'
 import { AttributeCatalogTab } from './AttributeCatalogTab'
@@ -23,7 +24,7 @@ import { CreateDirectoryDialog, StructureDialog } from './directory-dialogs'
 export function ReferenceSection({ organizationId, canConfigureSamples = false }: { organizationId: number; canConfigureSamples?: boolean }) {
   const { t } = useTranslation()
   const [search, setSearch] = useSearchParams()
-  const list = useGetDirectoriesQuery({ organizationId })
+  const list = useGetDirectoriesQuery({ organizationId }, { refetchOnMountOrArgChange: true })
   const [initialize, initializeState] = useInitializePersonnelWorkspaceMutation()
   const [structureDirectoryId, setStructureDirectoryId] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
@@ -34,7 +35,7 @@ export function ReferenceSection({ organizationId, canConfigureSamples = false }
       ? 'constructor'
       : 'directories'
   const openDirectoryId = search.get('directory')
-  const directories = list.data?.directories ?? []
+  const directories = list.currentData?.directories ?? []
   const structureDirectory = structureDirectoryId
     ? directories.find((item) => item.id === structureDirectoryId) ?? null
     : null
@@ -71,7 +72,7 @@ export function ReferenceSection({ organizationId, canConfigureSamples = false }
     }, { replace: true })
   }
 
-  const permissions: DirectoryPermissions = list.data?.permissions ?? {
+  const permissions: DirectoryPermissions = list.currentData?.permissions ?? {
     read: false,
     create: false,
     update: false,
@@ -92,7 +93,7 @@ export function ReferenceSection({ organizationId, canConfigureSamples = false }
   const catalogDirectory = catalogAllView
     ? null
     : catalogDirectories.find((item) => item.id === catalogId) ?? catalogDirectories[0] ?? null
-  const catalogCanAdd = catalogAllView
+  const catalogCanAdd = catalogId === SAMPLE_ATTRIBUTE_CATALOG_ID ? false : catalogAllView
     ? catalogDirectories.some((item) => canAddAttribute(item, item.permissions ?? permissions))
     : catalogDirectory != null
       && canAddAttribute(catalogDirectory, catalogDirectory.permissions ?? permissions)
@@ -102,12 +103,12 @@ export function ReferenceSection({ organizationId, canConfigureSamples = false }
   }, [])
 
   useEffect(() => {
-    if (openDirectoryId == null || !list.data || list.isFetching) return
+    if (openDirectoryId == null || !list.currentData || list.isFetching) return
     if (directories.some((item) => item.id === openDirectoryId)) return
     closeDirectory()
-  }, [directories, list.data, list.isFetching, openDirectoryId])
+  }, [directories, list.currentData, list.isFetching, openDirectoryId])
 
-  if (list.isLoading) return <PageState kind="loading" description={t('directories.loading')} />
+  if (!list.currentData && list.isFetching) return <PageState kind="loading" description={t('directories.loading')} />
   if (list.isError) {
     return (
       <PageState
@@ -117,13 +118,13 @@ export function ReferenceSection({ organizationId, canConfigureSamples = false }
       />
     )
   }
-  if (list.data && !list.data.initialized) {
+  if (list.currentData && !list.currentData.initialized) {
     return (
       <section className="space-y-4">
         <PageState
           kind="empty"
           description={t('directories.missing')}
-          action={list.data.canInitialize ? (
+          action={list.currentData.canInitialize ? (
             <Button type="button" disabled={initializeState.isLoading} onClick={() => void initialize({ organizationId })}>
               {t('directories.prepare')}
             </Button>

@@ -95,7 +95,7 @@ export function SampleAttributeCatalog({
   }
 
   const group = schema.groups.find((item) => item.id === groupId) ?? null
-  const directories = (directoriesQuery.data?.directories ?? []).filter((item) => !item.archived && directoryBelongsToSection(item, 'samples'))
+  const directories = (directoriesQuery.currentData?.directories ?? []).filter((item) => !item.archived && directoryBelongsToSection(item, 'samples'))
 
   return (
     <div className="space-y-3">
