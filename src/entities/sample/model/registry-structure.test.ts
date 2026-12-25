@@ -70,4 +70,17 @@ describe('sample registry structure operations', () => {
     expect(validateSampleRegistryWrite(current, { ...current, registrationSteps: current.registrationSteps?.filter((step) => step.id !== 'sample-documents') }, { samples: [] })).toBe('group-not-empty')
     expect(applySampleStructureOperation(current, { type: 'delete-group', groupId: 'documents' })).toEqual({ error: 'system-protected' })
   })
+
+  it('accepts fields in a custom subsection and keeps catalog group delete on registration steps', () => {
+    const current = defaultSampleRegistryConfig()
+    const next = {
+      ...current,
+      customSections: [{ id: 'csec-lab', label: 'Испытания', subsections: [{ id: 'csub-strength', label: 'Прочность' }] }],
+      fields: [...current.fields, { id: 'custom-strength', label: 'Предел', type: 'text' as const, section: 'csub-strength', source: 'card' as const, visible: true, filterable: true, sortable: true }],
+    }
+    expect(validateSampleRegistryWrite(current, next, { samples: [] })).toBeNull()
+    expect(validateSampleRegistryWrite(current, { ...next, customSections: [] }, { samples: [] })).toBe('unknown-group')
+    expect(applySampleStructureOperation(next, { type: 'delete-group', groupId: 'csub-strength' })).toEqual({ error: 'system-protected' })
+    expect(applySampleStructureOperation(next, { type: 'add-field', field: { id: 'custom-note', label: 'Заметка', type: 'text', section: 'csub-strength', source: 'card', visible: true, filterable: true, sortable: true } })).toMatchObject({ config: { fields: expect.arrayContaining([expect.objectContaining({ id: 'custom-note', section: 'csub-strength' })]) } })
+  })
 })

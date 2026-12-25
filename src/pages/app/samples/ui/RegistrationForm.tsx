@@ -9,7 +9,7 @@ import { useCreateSampleMutation, type RegisterSampleInput } from '../../../../e
 import { Button } from '../../../../shared/ui/button'
 import { Card } from '../../../../shared/ui/card'
 import { sampleFailureCode } from '../model/display'
-import { initialSchemaValues, sampleSchemaGroups, schemaCustomValues, schemaRequiredSystemFields, validateSampleSchema, type SampleSchemaValues } from '../model/sample-schema'
+import { initialSchemaValues, sampleCustomSchemaSections, sampleSchemaGroups, schemaCustomValues, schemaRequiredSystemFields, validateSampleSchema, type SampleSchemaValues } from '../model/sample-schema'
 import { useSampleFieldDocuments } from '../model/useSampleFieldDocuments'
 import { useSampleSchema } from '../model/useSampleSchema'
 import { remapOriginValues, type OriginDraftRecord } from '../model/origin-record'
@@ -111,7 +111,7 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
     </div>
     <aside className="min-w-0 space-y-3 lg:sticky lg:top-4">
       <SamplePhotoPanel value={values.photo ?? ''} editable={!locked} onChange={value => edit('photo', value)} />
-      <Card className="p-3 shadow-sm"><nav className="space-y-1" aria-label="Этапы регистрации">{sampleSchemaGroups(config).map((group, index) => <Button key={group.id} type="button" variant="ghost" size="sm" className="h-auto w-full justify-start whitespace-normal px-2 py-1.5 text-left text-xs" onClick={() => document.getElementById(group.stepId)?.scrollIntoView({ behavior: 'smooth' })}>{index + 1}. {group.label}</Button>)}</nav></Card>
+      <Card className="p-3 shadow-sm"><nav className="space-y-1" aria-label="Этапы регистрации">{sampleSchemaGroups(config).map((group, index) => <Button key={group.id} type="button" variant="ghost" size="sm" className="h-auto w-full justify-start whitespace-normal px-2 py-1.5 text-left text-xs" onClick={() => document.getElementById(group.stepId)?.scrollIntoView({ behavior: 'smooth' })}>{index + 1}. {group.label}</Button>)}{sampleCustomSchemaSections(config).map(section => <Button key={section.id} type="button" variant="ghost" size="sm" className="h-auto w-full justify-start whitespace-normal px-2 py-1.5 text-left text-xs" onClick={() => document.getElementById(section.id)?.scrollIntoView({ behavior: 'smooth' })}>{section.label}</Button>)}</nav></Card>
       <Card className="overflow-hidden shadow-sm"><SampleHistory events={draftHistory} loading={false} failed={false} compact draft /></Card>
     </aside>
     <SampleRegistrySettings organizationId={organizationId} open={settingsOpen} onOpenChange={setSettingsOpen} />

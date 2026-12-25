@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { closestCenter, DndContext, type DragEndEvent } from '@dnd-kit/core'
 import { arrayMove, SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
-import { Pin, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { Button } from '../../../../shared/ui/button'
 import { Checkbox } from '../../../../shared/ui/checkbox'
 import { Input } from '../../../../shared/ui/input'
@@ -21,7 +21,7 @@ import { removeRegistryField } from '../model/registry-settings-order'
 import type { SampleRegistryConfig, SampleRegistryField } from '../model/registry-config'
 import { SampleFieldSourceForm } from './SampleFieldSourceForm'
 import { RegistrySettingsDeleteButton, SortableSettingsRow } from './RegistrySettingsTable'
-import { settingsCheckboxCellClass, settingsCheckboxHeadClass, settingsDeleteCellClass, settingsDeleteHeadClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
+import { settingsCheckboxCellClass, settingsCheckboxHeadClass, settingsDeleteCellClass, settingsDeleteHeadClass, settingsDragHeadClass, settingsRegistryFieldHeadClass, settingsRegistryTableClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
 
 export function RegistryColumnSettings({ organizationId, config, onChange }: { organizationId: number; config: SampleRegistryConfig; onChange: (config: SampleRegistryConfig) => void }) {
   const columns = orderedRegistryFields(config.fields.filter(field => !field.archived), config.columnOrder)
@@ -40,21 +40,20 @@ export function RegistryColumnSettings({ organizationId, config, onChange }: { o
   }
   return <div className="space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h3 className="text-sm font-semibold">Колонки реестра</h3><p className="mt-1 text-sm text-muted-foreground">Перетаскивайте колонки за ручку. Закреплённые колонки располагаются слева. Скрытие колонки не удаляет поле. Новое поле получает тот же идентификатор в карточке, регистрации и каталоге.</p></div>
+      <div><h3 className="text-sm font-semibold">Колонки реестра</h3><p className="mt-1 text-sm text-muted-foreground">Перетаскивайте колонки за ручку. Скрытие колонки не удаляет поле. Новое поле получает тот же идентификатор в карточке, регистрации и каталоге.</p></div>
       <Button type="button" size="sm" variant="outline" aria-expanded={adding} onClick={() => setAdding(value => !value)}><Plus className="mr-1.5 h-4 w-4" />Добавить поле</Button>
     </div>
     {adding ? <SampleFieldSourceForm config={config} organizationId={organizationId} allowVisibility onCancel={() => setAdding(false)} onSave={field => { onChange({ ...config, fields: [...config.fields, field], columnOrder: [...(config.columnOrder ?? config.fields.map(item => item.id)), field.id] }); setAdding(false) }} /> : null}
     <div className="overflow-x-auto rounded-lg border border-border">
-      <Table className="w-full [&_th]:px-1.5 [&_td]:px-1.5">
+      <Table className={settingsRegistryTableClass}>
         <TableHeader>
           <TableRow>
-            <TableHead className="w-10"><span className="sr-only">Перетаскивание</span></TableHead>
-            <TableHead>Поле</TableHead>
-            <TableHead className={`w-14 ${settingsCheckboxHeadClass}`}>Видно</TableHead>
-            <TableHead className="w-20">Ширина</TableHead>
-            <TableHead className="w-16">Закрепить</TableHead>
-            <TableHead className={`w-16 ${settingsCheckboxHeadClass}`}>Фильтр</TableHead>
-            <TableHead className={`w-20 ${settingsCheckboxHeadClass}`}>Сортировка</TableHead>
+            <TableHead className={settingsDragHeadClass}><span className="sr-only">Перетаскивание</span></TableHead>
+            <TableHead className={settingsRegistryFieldHeadClass}>Поле</TableHead>
+            <TableHead className={settingsCheckboxHeadClass}>Видно</TableHead>
+            <TableHead>Ширина</TableHead>
+            <TableHead className={settingsCheckboxHeadClass}>Фильтр</TableHead>
+            <TableHead className={settingsCheckboxHeadClass}>Сортировка</TableHead>
             <TableHead className={settingsDeleteHeadClass}><span className="sr-only">Удалить</span></TableHead>
           </TableRow>
         </TableHeader>
@@ -62,10 +61,9 @@ export function RegistryColumnSettings({ organizationId, config, onChange }: { o
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={dragEnd}>
             <SortableContext items={columns.map(field => field.id)} strategy={verticalListSortingStrategy}>
               {columns.map(field => <SortableSettingsRow key={field.id} id={field.id} dragLabel={`Перетащить колонку ${field.label}`}>
-                <TableCell className={`min-w-32 ${field.visible ? '' : 'text-muted-foreground'}`} title={field.sourceLabel}>{sampleCatalogLabel(field)}</TableCell>
+                <TableCell className={`break-words ${field.visible ? '' : 'text-muted-foreground'}`} title={field.sourceLabel}>{sampleCatalogLabel(field)}</TableCell>
                 <TableCell className={settingsCheckboxCellClass}><div className="flex justify-center"><Checkbox aria-label={`Показывать колонку ${field.label}`} checked={field.visible} onCheckedChange={checked => update(field.id, { visible: checked === true })} /></div></TableCell>
                 <TableCell><ColumnWidth key={`${field.id}-${field.width}`} field={field} onChange={patch => update(field.id, patch)} /></TableCell>
-                <TableCell><Button type="button" variant={field.pinned ? 'secondary' : 'ghost'} size="icon" className="h-8 w-8" aria-label={`Закрепить колонку ${field.label}`} aria-pressed={Boolean(field.pinned)} onClick={() => update(field.id, { pinned: !field.pinned })}><Pin className="h-4 w-4" /></Button></TableCell>
                 <TableCell className={settingsCheckboxCellClass}><div className="flex justify-center"><Checkbox aria-label={`Фильтр по полю ${field.label}`} checked={field.filterable} onCheckedChange={checked => update(field.id, { filterable: checked === true })} /></div></TableCell>
                 <TableCell className={settingsCheckboxCellClass}><div className="flex justify-center"><Checkbox aria-label={`Сортировка по полю ${field.label}`} checked={field.sortable} onCheckedChange={checked => update(field.id, { sortable: checked === true })} /></div></TableCell>
                 <TableCell className={settingsDeleteCellClass}>

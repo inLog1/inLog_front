@@ -2,7 +2,7 @@ import { directoryBelongsToSection } from '../../../entities/personnel/model/dir
 import { synchronizeSampleCatalog } from '../../../entities/sample/model/catalog-sync'
 import type { MockState } from '../db/types'
 import { enter, done, problem } from '../personnel/gate'
-import { compatibleSampleRegistryConfig, defaultSampleRegistryConfig, registrationSteps, type SampleRegistryConfig } from '../../../entities/sample/model/registry-config'
+import { compatibleSampleRegistryConfig, customSampleSections, defaultSampleRegistryConfig, registrationSteps, type SampleRegistryConfig } from '../../../entities/sample/model/registry-config'
 import { applySampleStructureOperation, sampleFieldHasStoredData, validateSampleRegistryWrite, type SampleStructureIssue } from '../../../entities/sample/model/registry-structure'
 import type { SampleStructureOperation } from '../../../entities/sample/model/section-schema'
 import { STEEL_PIPE_TEMPLATE_ID } from '../../../entities/admin/model/constructor-steel-template'
@@ -44,6 +44,7 @@ export function registryConfig(state: MockState, organizationId: number): Sample
     ...compatible,
     fields: stored && Array.isArray(stored.fields) ? stored.fields : compatible.fields,
     registrationSteps: stored && Array.isArray(stored.registrationSteps) && stored.registrationSteps.length ? registrationSteps(stored) : compatible.registrationSteps,
+    customSections: stored ? customSampleSections(stored) : compatible.customSections,
     revision: stored?.revision ?? 0,
     constructorEnabled: steelWorkspace(state, organizationId),
   }, state.directoryDefinitions.filter(dir => dir.organizationId === organizationId))
@@ -81,6 +82,18 @@ export function saveRegistryConfig(state: MockState, token: string | null, organ
   if (!Array.isArray(config.fields) || config.fields.length > 200 || !Array.isArray(config.stages)) return bad()
   if (config.registrationSteps !== undefined && (!Array.isArray(config.registrationSteps) || config.registrationSteps.length > 60 || config.registrationSteps.some(step => !step || typeof step.id !== 'string' || !/^sample-[a-z0-9_-]+$/.test(step.id) || typeof step.label !== 'string' || !step.label.trim()))) return bad()
   if (config.columnOrder !== undefined && (!Array.isArray(config.columnOrder) || config.columnOrder.some(id => typeof id !== 'string'))) return bad()
+  if (config.customSections !== undefined) {
+    if (!Array.isArray(config.customSections) || config.customSections.length > 40) return bad()
+    const subsectionIds = new Set<string>()
+    if (config.customSections.some(section => {
+      if (!section || typeof section.id !== 'string' || !/^csec-[a-z0-9-]+$/.test(section.id) || typeof section.label !== 'string' || !section.label.trim() || !Array.isArray(section.subsections) || section.subsections.length > 60) return true
+      return section.subsections.some(subsection => {
+        if (!subsection || typeof subsection.id !== 'string' || !/^csub-[a-z0-9-]+$/.test(subsection.id) || typeof subsection.label !== 'string' || !subsection.label.trim() || subsectionIds.has(subsection.id)) return true
+        subsectionIds.add(subsection.id)
+        return false
+      })
+    }) || new Set(config.customSections.map(section => section.id)).size !== config.customSections.length) return bad()
+  }
   const defaults = defaultSampleRegistryConfig().fields
   if (config.fields.some(field => !field || typeof field.id !== 'string' || !/^[\w:-]{1,200}$/.test(field.id) || typeof field.label !== 'string' || !field.label.trim() || typeof field.section !== 'string' || !['text','date','number','select','document','constructor','checkbox','phone','email'].includes(field.type) || !['card','attribute','directory','constructor'].includes(field.source))) return bad()
   if (new Set(config.fields.map(field => field.id)).size !== config.fields.length || config.fields.some(field => {
@@ -104,7 +117,7 @@ export function saveRegistryConfig(state: MockState, token: string | null, organ
   }
   const issue = validateSampleRegistryWrite(current, config, usageOf(state, organizationId))
   if (issue) return structureProblem(state, issue)
-  const next = {...config, revision: (current.revision ?? 0) + 1, constructorEnabled: current.constructorEnabled}
+  const next = {...config, customSections: config.customSections !== undefined ? customSampleSections(config) : customSampleSections(current), revision: (current.revision ?? 0) + 1, constructorEnabled: current.constructorEnabled}
   return done({...state, sampleRegistrySettings: {...state.sampleRegistrySettings, [organizationId]: next}}, 200, next)
 }
 

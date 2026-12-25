@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { closestCenter, DndContext, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { GripVertical } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { Button } from '../../../../shared/ui/button'
 import { Checkbox } from '../../../../shared/ui/checkbox'
 import { Input } from '../../../../shared/ui/input'
@@ -15,16 +16,18 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '../../../../shared/ui/alert-dialog'
-import { sampleSchemaGroups, AUTO_FIELDS } from '../model/sample-schema'
+import { sampleCustomSchemaSections, sampleSchemaGroups, AUTO_FIELDS } from '../model/sample-schema'
 import { addRegistryGroup, removeRegistryField, removeRegistryGroup, renameRegistryGroup, reorderGroupFields, reorderRegistryGroups } from '../model/registry-settings-order'
 import { registrationSteps, type RegistrationStep, type SampleRegistryConfig, type SampleRegistryField } from '../model/registry-config'
 import { SampleSelect } from './SampleSelect'
 import { RegistryGroupDeleteDialog } from './RegistryGroupDeleteDialog'
 import { RegistrySettingsDeleteButton, SortableSettingsGroup, SortableSettingsRow } from './RegistrySettingsTable'
-import { settingsCheckboxCellClass, settingsCheckboxHeadClass, settingsDeleteCellClass, settingsDeleteHeadClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
+import { settingsCardFieldHeadClass, settingsCardTableClass, settingsCheckboxCellClass, settingsCheckboxHeadClass, settingsDeleteCellClass, settingsDeleteHeadClass, settingsDragHeadClass, settingsRequiredHeadClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
 
 export function SampleSchemaSettings({ config, onChange, onEditSource }: { config: SampleRegistryConfig; onChange: (next: SampleRegistryConfig) => void; onEditSource: (field: SampleRegistryField) => void }) {
+  const { t } = useTranslation()
   const groups = sampleSchemaGroups(config, true)
+  const customSections = sampleCustomSchemaSections(config, true)
   const steps = registrationSteps(config)
   const [search, setSearch] = useState('')
   const [newGroup, setNewGroup] = useState('')
@@ -34,6 +37,7 @@ export function SampleSchemaSettings({ config, onChange, onEditSource }: { confi
   const sensors = useRegistrySettingsSensors()
   const searching = Boolean(search.trim())
   const matches = (field: SampleRegistryField) => `${field.label} ${field.sourceLabel ?? ''}`.toLocaleLowerCase('ru').includes(search.trim().toLocaleLowerCase('ru'))
+  const customFieldsMatch = customSections.some(section => section.subsections.some(subsection => subsection.fields.some(matches)))
   const update = (id: string, patch: Partial<SampleRegistryField>) => onChange({ ...config, fields: config.fields.map(field => field.id === id ? { ...field, ...patch } : field) })
   function dragFields(section: string, { active, over }: DragEndEvent) {
     if (!over || active.id === over.id) return
@@ -51,8 +55,8 @@ export function SampleSchemaSettings({ config, onChange, onEditSource }: { confi
     setPendingGroupDelete(null)
   }
   return <div className="space-y-5">
-    <div className="flex flex-wrap items-center gap-3"><Input aria-label="Поиск полей карточки" placeholder="Найти поле по названию или источнику" className="h-9 sm:max-w-sm" value={search} onChange={event => setSearch(event.target.value)} /><p className="text-xs text-muted-foreground">Группы карточки совпадают с этапами регистрации. Порядок групп и полей меняется перетаскиванием.</p></div>
-    {searching && !groups.some(group => group.fields.some(matches)) && <p role="status" className="py-4 text-sm text-muted-foreground">Поля не найдены. Измените запрос.</p>}
+    <div className="flex flex-wrap items-center gap-3"><Input aria-label="Поиск полей карточки" placeholder="Найти поле по названию или источнику" className="h-9 sm:max-w-sm" value={search} onChange={event => setSearch(event.target.value)} /><p className="text-xs text-muted-foreground">Группы карточки совпадают с этапами регистрации. Порядок групп и полей меняется перетаскиванием. Пользовательские разделы показаны внизу.</p></div>
+    {searching && !groups.some(group => group.fields.some(matches)) && !customFieldsMatch && <p role="status" className="py-4 text-sm text-muted-foreground">Поля не найдены. Измените запрос.</p>}
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={dragGroups}>
       <SortableContext items={groups.map(group => group.stepId)} strategy={verticalListSortingStrategy}>
         {groups.map(group => {
@@ -79,13 +83,13 @@ export function SampleSchemaSettings({ config, onChange, onEditSource }: { confi
                 />
               </div>
               {visibleFields.length ? <div className="overflow-x-auto rounded-lg border border-border">
-                <Table className="w-full table-fixed [&_th]:px-1.5 [&_td]:px-1.5">
+                <Table className={settingsCardTableClass}>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="w-10"><span className="sr-only">Перетаскивание</span></TableHead>
-                      <TableHead>Поле</TableHead>
-                      <TableHead className="w-44">Группа</TableHead>
-                      <TableHead className={`w-28 ${settingsCheckboxHeadClass}`}>Обязательно</TableHead>
+                      <TableHead className={settingsDragHeadClass}><span className="sr-only">Перетаскивание</span></TableHead>
+                      <TableHead className={settingsCardFieldHeadClass}>Поле</TableHead>
+                      <TableHead>Группа</TableHead>
+                      <TableHead className={`${settingsRequiredHeadClass} ${settingsCheckboxHeadClass}`}>Обязательно</TableHead>
                       <TableHead className={settingsDeleteHeadClass}><span className="sr-only">Удалить</span></TableHead>
                     </TableRow>
                   </TableHeader>
@@ -96,10 +100,6 @@ export function SampleSchemaSettings({ config, onChange, onEditSource }: { confi
                           <TableCell>
                             <div className="space-y-1">
                               <Input className="h-9" aria-label={`Название поля ${field.label}`} value={field.label} onChange={event => update(field.id, { label: event.target.value, customLabel: true })} onBlur={() => { if (!field.label.trim()) update(field.id, { label: field.sourceName || field.id }) }} />
-                              <p className="break-words text-xs text-muted-foreground">{field.sourceLabel || (field.system ? 'Системное поле' : field.attributeId || field.directoryId || field.constructorFieldId ? 'Внешний источник' : 'Поле карточки')}{field.archived ? ' · архив' : ''}{field.visible ? '' : ' · колонка скрыта'}</p>
-                              {!field.system && !field.constructorFieldId ? <Button type="button" size="sm" variant="link" className="h-auto p-0" onClick={() => onEditSource(field)}>Настроить источник и тип</Button> : null}
-                              {!field.system ? field.archived ? <Button type="button" size="sm" variant="outline" onClick={() => update(field.id, { archived: false })}>Восстановить</Button> : <Button type="button" size="sm" variant="outline" onClick={() => update(field.id, { archived: true, visible: false })}>Архивировать</Button> : null}
-                              {field.id === 'code' ? <p className="text-xs text-muted-foreground">Формируется автоматически; значение нельзя менять вручную.</p> : field.id === 'photo' ? <p className="text-xs text-muted-foreground">Фото можно добавить при регистрации или позже. Сохранение без фото разрешено.</p> : ['location', 'receivedAt'].includes(field.id) ? <p className="text-xs text-muted-foreground">Обязательность применяется после поступления; при запланированном отборе поле можно оставить пустым.</p> : field.id === 'inspectionNote' ? <p className="text-xs text-muted-foreground">При ограничениях и несоответствии замечание обязательно независимо от этой настройки.</p> : null}
                             </div>
                           </TableCell>
                           <TableCell>
@@ -125,6 +125,54 @@ export function SampleSchemaSettings({ config, onChange, onEditSource }: { confi
       </SortableContext>
     </DndContext>
     <div className="flex gap-2"><Input aria-label="Название новой группы карточки" placeholder="Название новой группы" value={newGroup} onChange={event => setNewGroup(event.target.value)} /><Button type="button" variant="outline" disabled={!newGroup.trim()} onClick={() => { onChange(addRegistryGroup(config, newGroup)); setNewGroup('') }}>Добавить группу</Button></div>
+    {customSections.map(section => {
+      const subsections = section.subsections.map(subsection => ({ ...subsection, fields: subsection.fields.filter(matches) })).filter(subsection => !searching || subsection.fields.length)
+      if (searching && !subsections.length) return null
+      return <section key={section.id} className="space-y-3" aria-label={section.label}>
+        <div className="space-y-1">
+          <h3 className="text-sm font-semibold">{section.label}</h3>
+          <p className="text-sm text-muted-foreground">{t('samples.settings.card-custom-lead')}</p>
+        </div>
+        {subsections.map(subsection => <div key={subsection.id} className="space-y-2" aria-label={t('samples.settings.subsection-fields', { name: subsection.label })}>
+          <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted/60 px-2 py-1.5">
+            <h4 className="min-w-40 flex-1 text-sm font-medium">{subsection.label}</h4>
+            <span className="text-sm text-muted-foreground">{subsection.fields.length}</span>
+          </div>
+          {subsection.fields.length ? <div className="overflow-x-auto rounded-lg border border-border">
+            <Table className={settingsCardTableClass}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className={settingsDragHeadClass}><span className="sr-only">{t('samples.settings.drag')}</span></TableHead>
+                  <TableHead className={settingsCardFieldHeadClass}>{t('samples.settings.field')}</TableHead>
+                  <TableHead>{t('samples.settings.subsection')}</TableHead>
+                  <TableHead className={settingsDeleteHeadClass}><span className="sr-only">{t('samples.settings.delete')}</span></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={event => dragFields(subsection.id, event)}>
+                  <SortableContext items={subsection.fields.map(field => field.id)} strategy={verticalListSortingStrategy}>
+                    {subsection.fields.map(field => <SortableSettingsRow key={field.id} id={field.id} dragLabel={t('samples.settings.drag-field', { name: field.label })} disabled={searching}>
+                      <TableCell>
+                        <div className="space-y-1">
+                          <Input className="h-9" aria-label={t('samples.settings.field-name', { name: field.label })} value={field.label} onChange={event => update(field.id, { label: event.target.value, customLabel: true })} onBlur={() => { if (!field.label.trim()) update(field.id, { label: field.sourceName || field.id }) }} />
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <SampleSelect aria-label={t('samples.settings.field-subsection', { name: field.label })} value={field.section} options={section.subsections.map(item => ({ value: item.id, label: item.label }))} onChange={nextSection => update(field.id, { section: nextSection })} />
+                      </TableCell>
+                      <TableCell className={settingsDeleteCellClass}>
+                        <RegistrySettingsDeleteButton label={t('samples.settings.field-delete-label', { name: field.label })} onClick={() => setPendingDelete(field)} />
+                      </TableCell>
+                    </SortableSettingsRow>)}
+                  </SortableContext>
+                </DndContext>
+              </TableBody>
+            </Table>
+          </div> : <p className="px-3 text-sm text-muted-foreground">{t('samples.settings.subsection-empty')}</p>}
+        </div>)}
+        {!section.subsections.length ? <p className="text-sm text-muted-foreground">{t('samples.settings.section-empty')}</p> : null}
+      </section>
+    })}
     <AlertDialog open={pendingDelete != null} onOpenChange={open => { if (!open) setPendingDelete(null) }}>
       <AlertDialogContent className="z-[70]">
         <AlertDialogHeader>
