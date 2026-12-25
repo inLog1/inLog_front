@@ -13,7 +13,7 @@ import type { DirectoryDefinition } from '../../../entities/personnel/model/type
 import type { DirectoryRecord } from '../../../entities/personnel/model/personnelApi'
 import { useUnsavedSource } from '../../../shared/session/unsaved-work'
 import { Button } from '../../../shared/ui/button'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../../shared/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../shared/ui/dialog'
 import { Input } from '../../../shared/ui/input'
 import { Label } from '../../../shared/ui/label'
 import type { DirectoryCatalogSection } from '../../../entities/personnel/model/types'
@@ -155,6 +155,7 @@ export function RecordDialog({
   directory,
   records,
   record,
+  description,
   onClose,
 }: {
   open: boolean
@@ -162,6 +163,7 @@ export function RecordDialog({
   directory: DirectoryDefinition
   records: DirectoryRecord[]
   record: DirectoryRecord | null
+  description?: string
   onClose: () => void
 }) {
   const { t } = useTranslation()
@@ -169,6 +171,7 @@ export function RecordDialog({
   const [error, setError] = useState('')
   const [createRecord, createState] = useCreateDirectoryRecordMutation()
   const [updateRecord, updateState] = useUpdateDirectoryRecordMutation()
+  const pending = createState.isLoading || updateState.isLoading
   const dirty = JSON.stringify(draft) !== JSON.stringify(record ? {
     name: record.name ?? '',
     code: record.code ?? '',
@@ -194,6 +197,7 @@ export function RecordDialog({
   }, [departmentList.data?.records, record?.id, records, registry])
 
   const save = async () => {
+    if (pending) return
     setError('')
     const extensionValues = Object.fromEntries(extensionFields.map((field) => [field.id, draft.values[field.id] ?? '']))
     const body = registry === 'departments'
@@ -220,10 +224,11 @@ export function RecordDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
-      <DialogContent>
+    <Dialog open={open} onOpenChange={(next) => { if (!next && !pending) onClose() }}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{record ? t('directories.edit-record') : t('directories.new-record')}</DialogTitle>
+          {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         <div className="grid gap-3">
           {registry ? (
@@ -282,8 +287,8 @@ export function RecordDialog({
           {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
         </div>
         <DialogFooter className="gap-2 sm:gap-0">
-          <Button type="button" variant="outline" onClick={onClose}>{t('directories.cancel')}</Button>
-          <Button type="button" disabled={createState.isLoading || updateState.isLoading} onClick={() => void save()}>{t('directories.save')}</Button>
+          <Button type="button" variant="outline" disabled={pending} onClick={onClose}>{t('directories.cancel')}</Button>
+          <Button type="button" disabled={pending} onClick={() => void save()}>{t('directories.save')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

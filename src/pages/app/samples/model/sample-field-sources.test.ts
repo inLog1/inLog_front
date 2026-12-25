@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { defaultSampleRegistryConfig } from './registry-config'
-import { addOrShowRegistryColumn, existingSampleFieldGroups } from './sample-field-sources'
+import { defaultSampleRegistryConfig, registrationSteps } from './registry-config'
+import { addOrShowRegistryColumn, directoryFieldDisplayName, existingSampleFieldGroups } from './sample-field-sources'
 
 describe('existing catalog fields in registry settings', () => {
   it('lists actual active fields in their groups and marks only hidden table fields available', () => {
@@ -16,6 +16,18 @@ describe('existing catalog fields in registry settings', () => {
     ]))
     expect(fields.some(field => field.id === archived.id)).toBe(false)
     expect(existingSampleFieldGroups(config, false).flatMap(group => group.fields).every(field => !field.available)).toBe(true)
+  })
+  it('keeps an empty group available for creating its first shared attribute', () => {
+    const base = defaultSampleRegistryConfig()
+    const group = registrationSteps(base)[0]
+    const id = group.id.slice('sample-'.length)
+    const config = { ...base, fields: base.fields.filter(field => field.section !== id) }
+    expect(existingSampleFieldGroups(config, false).find(item => item.id === id)).toEqual({ id, label: group.label, fields: [] })
+  })
+  it('inherits the source name and allows a separate local name', () => {
+    expect(directoryFieldDisplayName('Упаковка')).toEqual({ label: 'Упаковка', customLabel: false })
+    expect(directoryFieldDisplayName('Упаковка', '  Тип упаковки  ')).toEqual({ label: 'Тип упаковки', customLabel: true })
+    expect(directoryFieldDisplayName('Упаковка', ' ')).toEqual({ label: '', customLabel: true })
   })
   it('restores a hidden column without cloning, moving or changing its metadata', () => {
     const base = defaultSampleRegistryConfig()
