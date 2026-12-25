@@ -2,7 +2,7 @@ import { useSelector } from 'react-redux'
 import { selectSession } from '../../../../entities/session'
 import { useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronLeft, ChevronRight, Download, Filter, Pin, Plus, Search, Settings2, X } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Download, Filter, Plus, Search, Settings2, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import {
@@ -19,7 +19,7 @@ import { useWorkspaceHref } from '../../../../features/org-project-selector/mode
 import { useHasOrganizationGrant, useWorkspaceSection } from '../../../../features/org-project-selector/model/useWorkspaceSection'
 import { routes } from '../../../../shared/lib/routes'
 import { Button } from '../../../../shared/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuRadioGroup, DropdownMenuRadioItem } from '../../../../shared/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../../../shared/ui/dropdown-menu'
 import { Card } from '../../../../shared/ui/card'
 import { Input } from '../../../../shared/ui/input'
 import { Label } from '../../../../shared/ui/label'
@@ -44,10 +44,9 @@ import { SampleRegistrySettings } from './SampleRegistrySettings'
 import { registryComparator, registryExportRows, registryCsv, registryXlsx, downloadRegistryFile } from '../model/registry-export'
 import { RegistryFieldFilterInput } from './RegistryFieldFilter'
 import { fieldFilterActive, matchesRegistryFieldFilter, type RegistryFieldFilter, type RegistryFieldFilters } from '../model/registry-field-filters'
-import { orderedRegistryFields, pinFirstRegistryColumns } from '../model/registry-columns'
+import { orderedRegistryFields } from '../model/registry-columns'
 import { useSampleDirectoryLabels } from '../model/useSampleDirectoryLabels'
 import { useSampleSchema } from '../model/useSampleSchema'
-import { useSaveSampleRegistryConfigMutation } from '../../../../entities/sample/model/sampleApi'
 import { readRegistryPreferences, writeRegistryPreferences } from '../model/registry-preferences'
 
 export function SamplesPage() {
@@ -89,7 +88,6 @@ function SamplesDesk({ organizationId }: { organizationId: number }) {
   }, [organizationId, userId, filters, customFilters, sort, page, pageSize])
   const config = useSampleSchema(organizationId)
   const canConfigure = useHasOrganizationGrant('constructor.schema', 'update', organizationId)
-  const [saveConfig] = useSaveSampleRegistryConfigMutation()
   const registryFields = useMemo(() => orderedRegistryFields(config.fields.filter(field => !field.archived), config.columnOrder), [config])
   const data = query.currentData
   const directoryRevision = useSampleDirectoryLabels(organizationId, registryFields)
@@ -218,12 +216,6 @@ function SamplesDesk({ organizationId }: { organizationId: number }) {
     <WorkPage>
       <h1 className="sr-only">{t('samples.page-title')}</h1>
       <div className="flex flex-wrap justify-end gap-2">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button type="button" variant="outline" disabled={!canConfigure} title="Оставить первые колонки на месте при горизонтальной прокрутке"><Pin aria-hidden />Закрепить колонки<ChevronDown aria-hidden className="h-4 w-4" /></Button></DropdownMenuTrigger>
-          <DropdownMenuContent align="end"><DropdownMenuRadioGroup value={String(registryFields.filter(field => field.visible && field.pinned).length)} onValueChange={value => void saveConfig({organizationId, config: pinFirstRegistryColumns(config, Number(value))}).unwrap().catch(() => toast.error('Не удалось сохранить настройки'))}>
-            {[0, 1, 2, 3, 4].map(count => <DropdownMenuRadioItem key={count} value={String(count)} disabled={count > registryFields.filter(field => field.visible).length}>{count === 0 ? 'Не закреплять' : count === 1 ? 'Первую колонку' : `Первые ${count} колонки`}</DropdownMenuRadioItem>)}
-          </DropdownMenuRadioGroup></DropdownMenuContent>
-        </DropdownMenu>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button type="button" variant="outline" disabled={exporting || !registryFields.some(field => field.visible)} title="Все строки таблицы со всех страниц с текущими фильтрами и сортировкой">

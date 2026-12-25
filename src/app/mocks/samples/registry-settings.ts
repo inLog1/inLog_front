@@ -2,7 +2,7 @@ import { directoryBelongsToSection } from '../../../entities/personnel/model/dir
 import { synchronizeSampleCatalog } from '../../../entities/sample/model/catalog-sync'
 import type { MockState } from '../db/types'
 import { enter, done, problem } from '../personnel/gate'
-import { compatibleSampleRegistryConfig, defaultSampleRegistryConfig, type SampleRegistryConfig } from '../../../entities/sample/model/registry-config'
+import { compatibleSampleRegistryConfig, defaultSampleRegistryConfig, registrationSteps, type SampleRegistryConfig } from '../../../entities/sample/model/registry-config'
 import { applySampleStructureOperation, sampleFieldHasStoredData, validateSampleRegistryWrite, type SampleStructureIssue } from '../../../entities/sample/model/registry-structure'
 import type { SampleStructureOperation } from '../../../entities/sample/model/section-schema'
 import { STEEL_PIPE_TEMPLATE_ID } from '../../../entities/admin/model/constructor-steel-template'
@@ -39,8 +39,11 @@ export function ensureSampleRegistrySchemas(state: MockState): MockState {
 
 export function registryConfig(state: MockState, organizationId: number): SampleRegistryConfig {
   const stored = storedRegistryConfig(state, organizationId)
+  const compatible = compatibleSampleRegistryConfig(stored)
   return synchronizeSampleCatalog({
-    ...compatibleSampleRegistryConfig(stored),
+    ...compatible,
+    fields: stored && Array.isArray(stored.fields) ? stored.fields : compatible.fields,
+    registrationSteps: stored && Array.isArray(stored.registrationSteps) && stored.registrationSteps.length ? registrationSteps(stored) : compatible.registrationSteps,
     revision: stored?.revision ?? 0,
     constructorEnabled: steelWorkspace(state, organizationId),
   }, state.directoryDefinitions.filter(dir => dir.organizationId === organizationId))
@@ -80,7 +83,10 @@ export function saveRegistryConfig(state: MockState, token: string | null, organ
   if (config.columnOrder !== undefined && (!Array.isArray(config.columnOrder) || config.columnOrder.some(id => typeof id !== 'string'))) return bad()
   const defaults = defaultSampleRegistryConfig().fields
   if (config.fields.some(field => !field || typeof field.id !== 'string' || !/^[\w:-]{1,200}$/.test(field.id) || typeof field.label !== 'string' || !field.label.trim() || typeof field.section !== 'string' || !['text','date','number','select','document','constructor','checkbox','phone','email'].includes(field.type) || !['card','attribute','directory','constructor'].includes(field.source))) return bad()
-  if (new Set(config.fields.map(field => field.id)).size !== config.fields.length || defaults.some(field => !config.fields.some(item => item.id === field.id && item.system && (item.type === field.type || item.source === 'constructor' && item.constructorFieldId != null && item.id !== 'photo')))) return bad()
+  if (new Set(config.fields.map(field => field.id)).size !== config.fields.length || config.fields.some(field => {
+    const definition = defaults.find(item => item.id === field.id)
+    return Boolean(definition) && (!field.system || !(field.type === definition!.type || definition!.source === 'constructor' && field.constructorFieldId != null && field.id !== 'photo'))
+  })) return bad()
   if (config.fields.some(field => field.system && !defaults.some(item => item.id === field.id)) || config.fields.some(field => field.id === 'photo' && field.source !== 'card')) return bad()
   if (config.fields.some(field => field.constructorFieldId != null && !state.constructorFields.some(source => source.id === field.constructorFieldId && source.organizationId === organizationId && source.nodeId === field.constructorNodeId))) return bad()
   if (!current.constructorEnabled && (config.constructorRegistration || config.fields.some(field => field.constructorFieldId))) return bad()

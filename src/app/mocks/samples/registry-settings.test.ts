@@ -75,6 +75,26 @@ describe('organization sample registry', () => {
     expect(archived.status).toBe(200)
     expect((readSample(archived.state, token, 101, (registered.body as { sample: { id: string } }).sample.id).body as { sample: { customValues?: Record<string, string> } }).sample.customValues?.['custom-batch']).toBe('A-1')
   })
+  it('keeps a deleted unused system field removed after save and read', () => {
+    const {state,token}=fixture()
+    const config = registryConfig(state,101)
+    const saved = saveRegistryConfig(state, token, 101, { ...config, fields: config.fields.filter(field => field.id !== 'material') })
+    expect(saved.status).toBe(200)
+    expect(registryConfig(saved.state, 101).fields.some(field => field.id === 'material')).toBe(false)
+    expect((readRegistryConfig(saved.state, token, 101).body as { fields: { id: string }[] }).fields.some(field => field.id === 'material')).toBe(false)
+  })
+  it('keeps a deleted default registration group removed after save and read', () => {
+    const {state,token}=fixture()
+    const config = registryConfig(state,101)
+    const saved = saveRegistryConfig(state, token, 101, {
+      ...config,
+      fields: config.fields.map(field => field.section === 'documents' ? { ...field, section: 'receipt' } : field),
+      registrationSteps: config.registrationSteps?.filter(step => step.id !== 'sample-documents'),
+    })
+    expect(saved.status).toBe(200)
+    expect(registryConfig(saved.state, 101).registrationSteps?.some(step => step.id === 'sample-documents')).toBe(false)
+    expect((readRegistryConfig(saved.state, token, 101).body as { registrationSteps: { id: string }[] }).registrationSteps.some(step => step.id === 'sample-documents')).toBe(false)
+  })
   it('migrates starter schema once and does not restore a deleted user field', () => {
     const {state}=fixture()
     const legacy = { ...state, schemaVersion: 26, sampleRegistrySettings: { 101: { ...registryConfig(state, 101), fields: registryConfig(state, 101).fields.filter(field => field.id !== 'photo'), revision: 3 } } }
