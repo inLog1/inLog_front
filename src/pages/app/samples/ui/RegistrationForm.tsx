@@ -33,7 +33,7 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
   const [createSample] = useCreateSampleMutation()
   const documents = useSampleFieldDocuments(organizationId, config.fields)
   const effectiveValues = documents.values(values)
-  const automaticEntryFields = new Set(config.constructorRegistration ? ['sampleType', ...config.fields.filter(field => field.sourceLabel?.endsWith('→ Вид пробы')).map(field => field.id)] : [])
+  const automaticEntryFields = new Set(config.constructorRegistration ? ['sampleType', ...config.fields.filter(field => !field.constructorRead && field.sourceLabel?.endsWith('→ Вид пробы')).map(field => field.id)] : [])
   const dirty = originDrafts.length > 0 || documents.changed || Object.entries(values).some(([key, value]) => !automaticEntryFields.has(key) && value !== (initialSchemaValues()[key] ?? ''))
   useEffect(() => { setErrors({}); if (config.constructorRegistration) setValues(current => ({ ...current, sampleType: 'Другое' })) }, [config])
   useEffect(() => onDirty(dirty), [dirty, onDirty])

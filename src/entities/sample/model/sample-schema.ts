@@ -24,14 +24,14 @@ export function sampleCustomSchemaSections(config: SampleRegistryConfig, include
 }
 
 export function schemaFieldRequired(field: SampleRegistryField, values: SampleSchemaValues): boolean {
-  if (!isActiveSampleField(field) || AUTO_FIELDS.includes(field.id) || field.sourceState === 'archived' || field.sourceState === 'missing') return false
+  if (field.constructorRead || !isActiveSampleField(field) || AUTO_FIELDS.includes(field.id) || field.sourceState === 'archived' || field.sourceState === 'missing') return false
   if (field.id === 'inspectionNote' && ['С ограничениями', 'Не соответствует'].includes(values.inspection)) return true
   if (values.stage === 'Запланирован отбор' && ['receivedAt', 'location'].includes(field.id)) return false
   return field.requiredOverride ?? Boolean(field.required)
 }
 
 export function schemaFieldReadonly(field: SampleRegistryField, values: SampleSchemaValues, inherited = false): boolean {
-  return field.id === 'code' || Boolean(field.constructorFieldId) || Boolean((values['constructor-root-node'] || inherited) && ORIGIN_FIELDS.includes(field.id))
+  return field.id === 'code' || Boolean(field.constructorFieldId || field.constructorRead) || Boolean((values['constructor-root-node'] || inherited) && ORIGIN_FIELDS.includes(field.id))
 }
 
 export function initialSchemaValues(sample?: Sample, custom: SampleSchemaValues = {}): SampleSchemaValues {
@@ -42,7 +42,7 @@ export function initialSchemaValues(sample?: Sample, custom: SampleSchemaValues 
 export function validateSampleSchema(config: SampleRegistryConfig, values: SampleSchemaValues): Record<string, string> {
   const errors: Record<string, string> = {}
   for (const field of config.fields) {
-    if (!isActiveSampleField(field) || field.sourceState === 'archived' || field.sourceState === 'missing' || AUTO_FIELDS.includes(field.id)) continue
+    if (field.constructorRead || !isActiveSampleField(field) || field.sourceState === 'archived' || field.sourceState === 'missing' || AUTO_FIELDS.includes(field.id)) continue
     const value = (values[field.id] ?? '').trim()
     if (schemaFieldRequired(field, values) && !value) { errors[field.id] = `Заполните поле «${field.label}»`; continue }
     if (!value || field.constructorFieldId) continue
@@ -70,7 +70,7 @@ export function schemaRequiredSystemFields(config: SampleRegistryConfig, values:
 }
 
 export function schemaCustomValues(config: SampleRegistryConfig, values: SampleSchemaValues): SampleSchemaValues {
-  const ids = new Set(config.fields.filter(field => !field.system && isActiveSampleField(field)).map(field => field.id))
+  const ids = new Set(config.fields.filter(field => !field.system && !field.constructorRead && isActiveSampleField(field)).map(field => field.id))
   return Object.fromEntries(Object.entries(values).filter(([key]) => ids.has(key) || key.startsWith('constructor-')))
 }
 

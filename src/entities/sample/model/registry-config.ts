@@ -4,6 +4,13 @@ export type SampleRegistrySection = string
 export type SampleRegistryFieldType = 'text' | 'date' | 'number' | 'select' | 'document' | 'constructor' | 'checkbox' | 'phone' | 'email'
 export type SampleRegistryFieldSource = 'card' | 'attribute' | 'directory' | 'constructor'
 
+/** Read-only projection, separate from the legacy registration/creation binding. */
+export type ConstructorReadBinding = {
+  rootNodeId: number
+  steps: { fieldId: number; targetNodeId: number; targetTabId: number | null }[]
+  fieldId: number
+}
+
 export type SampleRegistryField = {
   id: string
   label: string
@@ -11,6 +18,7 @@ export type SampleRegistryField = {
   section: SampleRegistrySection
   source: SampleRegistryFieldSource
   sourceLabel?: string
+  constructorRead?: ConstructorReadBinding
   constructorFieldId?: number
   constructorNodeId?: number
   constructorTabId?: number

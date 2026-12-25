@@ -24,7 +24,7 @@ import { RegistryGroupDeleteDialog } from './RegistryGroupDeleteDialog'
 import { RegistrySettingsDeleteButton, SortableSettingsGroup, SortableSettingsRow } from './RegistrySettingsTable'
 import { settingsCardFieldHeadClass, settingsCardTableClass, settingsCheckboxCellClass, settingsCheckboxHeadClass, settingsDeleteCellClass, settingsDeleteHeadClass, settingsDragHeadClass, settingsRequiredHeadClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
 
-export function SampleSchemaSettings({ config, onChange, onEditSource }: { config: SampleRegistryConfig; onChange: (next: SampleRegistryConfig) => void; onEditSource: (field: SampleRegistryField) => void }) {
+export function SampleSchemaSettings({ config, onChange }: { config: SampleRegistryConfig; onChange: (next: SampleRegistryConfig) => void; onEditSource: (field: SampleRegistryField) => void }) {
   const { t } = useTranslation()
   const groups = sampleSchemaGroups(config, true)
   const customSections = sampleCustomSchemaSections(config, true)
@@ -100,6 +100,7 @@ export function SampleSchemaSettings({ config, onChange, onEditSource }: { confi
                           <TableCell>
                             <div className="space-y-1">
                               <Input className="h-9" aria-label={`Название поля ${field.label}`} value={field.label} onChange={event => update(field.id, { label: event.target.value, customLabel: true })} onBlur={() => { if (!field.label.trim()) update(field.id, { label: field.sourceName || field.id }) }} />
+                              {field.constructorRead && <p className="break-words text-xs text-muted-foreground">{field.sourceLabel}</p>}
                             </div>
                           </TableCell>
                           <TableCell>
@@ -107,7 +108,7 @@ export function SampleSchemaSettings({ config, onChange, onEditSource }: { confi
                           </TableCell>
                           <TableCell className={settingsCheckboxCellClass}>
                             <div className="flex justify-center">
-                              <Checkbox aria-label={`Обязательное поле ${field.label}`} disabled={AUTO_FIELDS.includes(field.id)} checked={!AUTO_FIELDS.includes(field.id) && (field.requiredOverride ?? Boolean(field.required))} onCheckedChange={checked => update(field.id, { requiredOverride: checked === true })} />
+                              <Checkbox aria-label={`Обязательное поле ${field.label}`} disabled={AUTO_FIELDS.includes(field.id) || Boolean(field.constructorRead)} checked={!field.constructorRead && !AUTO_FIELDS.includes(field.id) && (field.requiredOverride ?? Boolean(field.required))} onCheckedChange={checked => update(field.id, { requiredOverride: checked === true })} />
                             </div>
                           </TableCell>
                           <TableCell className={settingsDeleteCellClass}>

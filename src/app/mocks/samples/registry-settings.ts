@@ -1,4 +1,8 @@
+import { constructorReadKey, describeConstructorRead, type ConstructorReadSchema } from '../../../entities/sample'
+import { listFields, listNodes } from '../constructor/service'
+import { readDirectory } from '../personnel/directories'
 import { directoryBelongsToSection } from '../../../entities/personnel/model/directory-sections'
+import { sampleFieldType } from '../../../entities/sample/model/catalog-fields'
 import { synchronizeSampleCatalog } from '../../../entities/sample/model/catalog-sync'
 import type { MockState } from '../db/types'
 import { enter, done, problem } from '../personnel/gate'
@@ -50,9 +54,26 @@ export function registryConfig(state: MockState, organizationId: number): Sample
   }, state.directoryDefinitions.filter(dir => dir.organizationId === organizationId))
 }
 
+function constructorReadSchema(state: MockState, token: string | null, organizationId: number): ConstructorReadSchema | undefined {
+  const nodes = listNodes(state, token, organizationId)
+  const fields = listFields(state, token, organizationId, {})
+  return nodes.status === 200 && fields.status === 200
+    ? { nodes: nodes.body as ConstructorReadSchema['nodes'], fields: fields.body as ConstructorReadSchema['fields'] }
+    : undefined
+}
+
 export function readRegistryConfig(state: MockState, token: string | null, organizationId: number) {
   const gate = enter(state, token, organizationId, 'samples', 'read')
-  return gate.ok ? done(state, 200, registryConfig(state, organizationId)) : gate.result
+  if (!gate.ok) return gate.result
+  const config = registryConfig(state, organizationId)
+  if (!config.fields.some(field => field.constructorRead)) return done(state, 200, config)
+  const schema = constructorReadSchema(state, token, organizationId)
+  return done(state, 200, { ...config, fields: config.fields.map(field => {
+    if (!field.constructorRead) return field
+    const source = schema && describeConstructorRead(schema, field.constructorRead)
+    if (!source || source.type !== field.type) return { ...field, sourceState: 'missing' as const }
+    return { ...field, label: field.customLabel ? field.label : source.label, sourceName: source.label, sourceLabel: source.sourceLabel, sourceState: 'active' as const }
+  }) })
 }
 
 function usageOf(state: MockState, organizationId: number) {
@@ -76,7 +97,7 @@ export function saveRegistryConfig(state: MockState, token: string | null, organ
   const gate = enter(state, token, organizationId, 'constructor.schema', 'update')
   if (!gate.ok) return gate.result
   const config = raw as SampleRegistryConfig
-  const current = registryConfig(state, organizationId)
+  const current = read.body as SampleRegistryConfig
   const bad = () => problem(state, 400, 'invalid_sample_registry')
   if (!config || config.revision !== current.revision) return problem(state, 409, 'revision_conflict')
   if (!Array.isArray(config.fields) || config.fields.length > 200 || !Array.isArray(config.stages)) return bad()
@@ -105,19 +126,58 @@ export function saveRegistryConfig(state: MockState, token: string | null, organ
   if (!current.constructorEnabled && (config.constructorRegistration || config.fields.some(field => field.constructorFieldId))) return bad()
   if (config.constructorRegistration && (!Array.isArray(config.constructorRegistration.nodeIds) || config.constructorRegistration.nodeIds.some(id => !state.constructorNodes.some(node => node.id === id && node.organizationId === organizationId)))) return bad()
   const previousFields = new Map(current.fields.map((field) => [field.id, field]))
+  const readSchema = config.fields.some(field => field.constructorRead !== undefined) ? constructorReadSchema(state, token, organizationId) : undefined
+  const paths = new Set<string>()
+  for (const field of config.fields) {
+    const previous = previousFields.get(field.id)
+    if (previous?.constructorRead && !field.constructorRead) return bad()
+    if (field.constructorRead === undefined) continue
+    if (!field.constructorRead || field.system || field.source !== 'constructor' || !field.id.startsWith('custom-') ||
+      field.constructorFieldId != null || field.constructorNodeId != null || field.constructorTabId != null ||
+      field.constructorAutomatic || field.directoryId || field.attributeId || field.attributeDirectoryId || field.filterDirectoryId ||
+      field.required || field.requiredOverride) return bad()
+    const unchanged = previous?.constructorRead && JSON.stringify(previous.constructorRead) === JSON.stringify(field.constructorRead)
+    if (previous && !unchanged) return bad()
+    const source = readSchema && describeConstructorRead(readSchema, field.constructorRead)
+    // Existing unavailable links may be kept, moved, archived or deleted; cannot add an invalid link.
+    if ((!source || source.type !== field.type || !current.constructorEnabled) && !unchanged) return bad()
+    if (!source) continue
+    const key = constructorReadKey(field.constructorRead)
+    if (paths.has(key)) return bad()
+    paths.add(key)
+  }
   for (const field of config.fields) {
     const directoryId = field.attributeDirectoryId ?? field.directoryId
-    if (!directoryId) continue
+    if (!directoryId) {
+      if (!field.system && !previousFields.has(field.id) && (field.source === 'attribute' || field.source === 'directory')) return bad()
+      continue
+    }
     const definition = state.directoryDefinitions.find(dir => dir.id === directoryId && dir.organizationId === organizationId && !dir.archived && (!field.attributeId || dir.fields.some(attr => attr.id === field.attributeId && !attr.archived)))
     if (!definition) return bad()
     const previous = previousFields.get(field.id)
     const previousDirectoryId = previous?.attributeDirectoryId ?? previous?.directoryId
     const bindingChanged = previousDirectoryId !== directoryId || previous?.attributeId !== field.attributeId
     if (bindingChanged && !directoryBelongsToSection(definition, 'samples')) return bad()
+    if (bindingChanged && !field.constructorFieldId) {
+      if (field.source === 'directory' && (field.attributeId || field.attributeDirectoryId || field.type !== 'select')) return bad()
+      if (field.source === 'attribute') {
+        const attribute = definition.fields.find(attr => attr.id === field.attributeId && !attr.archived)
+        if (!attribute || field.attributeDirectoryId !== definition.id || field.directoryId || field.type !== sampleFieldType(attribute.type)) return bad()
+        if (config.fields.some(other => other.id !== field.id && other.attributeId === field.attributeId)) return bad()
+      }
+      const access = readDirectory(state, token, organizationId, directoryId)
+      if (access.status !== 200 || !(access.body as { permissions?: { read?: boolean } }).permissions?.read) return bad()
+    }
   }
   const issue = validateSampleRegistryWrite(current, config, usageOf(state, organizationId))
   if (issue) return structureProblem(state, issue)
-  const next = {...config, customSections: config.customSections !== undefined ? customSampleSections(config) : customSampleSections(current), revision: (current.revision ?? 0) + 1, constructorEnabled: current.constructorEnabled}
+  const fields = config.fields.map(field => {
+    if (!field.constructorRead) return field
+    const source = readSchema && describeConstructorRead(readSchema, field.constructorRead)
+    if (!source || source.type !== field.type) return { ...field, sourceState: 'missing' as const }
+    return { ...field, label: field.customLabel ? field.label : source.label, sourceName: source.label, sourceLabel: source.sourceLabel, sourceState: 'active' as const }
+  })
+  const next = {...config, fields, customSections: config.customSections !== undefined ? customSampleSections(config) : customSampleSections(current), revision: (current.revision ?? 0) + 1, constructorEnabled: current.constructorEnabled}
   return done({...state, sampleRegistrySettings: {...state.sampleRegistrySettings, [organizationId]: next}}, 200, next)
 }
 
