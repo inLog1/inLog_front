@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useDispatch } from 'react-redux'
 import type { AppDispatch } from '../../../../app/store/store'
-import { buildConstructorFillOrigin, constructorFillEditRegistryField, constructorFillEnabled, constructorFillFields, constructorFillMissing, constructorFillRegistryValues, constructorFillSlots, emptyConstructorFillState, useCreateSampleMutation, type ConstructorFillState, type RegisterSampleInput } from '../../../../entities/sample'
+import { buildConstructorFillOrigin, constructorFillConflictsWithRegistration, constructorFillEditRegistryField, constructorFillEnabled, constructorFillFields, constructorFillMissing, constructorFillRegistryValues, constructorFillSlots, constructorFillWritable, emptyConstructorFillState, useCreateSampleMutation, type ConstructorFillState, type RegisterSampleInput } from '../../../../entities/sample'
 import type { ConstructorSyncRecord } from '../../../../entities/sample/model/constructor-sync'
 import { useHasOrganizationGrant } from '../../../../features/org-project-selector/model/useWorkspaceSection'
 import { Button } from '../../../../shared/ui/button'
@@ -25,6 +25,7 @@ import { SampleSchemaFields } from './SampleSchemaFields'
 export function RegistrationForm({ organizationId, suspended, onDirty, onBack, onCancel, onFinish }: { organizationId: number; suspended: boolean; onDirty: (dirty: boolean) => void; onBack: () => void; onCancel: () => void; onFinish: () => void }) {
   const { t } = useTranslation()
   const config = useSampleSchema(organizationId)
+  const fillConflict = constructorFillConflictsWithRegistration(config)
   const fillEnabled = constructorFillFields(config).length > 0 && !config.constructorRegistration
   const entryNodes = useGetAdminPanelNodesQuery({ organizationId }, { skip: !config.constructorRegistration && !fillEnabled })
   const entryFields = useGetAdminPanelGroupsQuery({ organizationId }, { skip: !config.constructorRegistration && !fillEnabled })
@@ -79,8 +80,8 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
   const locked = busy || suspended
   function edit(id: string, value: string) {
     const field = config.fields.find(item => item.id === id)
-    if (field && constructorFillEnabled(field)) {
-      if (!canCreateFill) return
+    if (field && constructorFillEnabled(field) && fillEnabled) {
+      if (!canCreateFill || !constructorFillWritable(fillSlots, fillState, field)) return
       setFillState(current => constructorFillEditRegistryField(fillSlots, current, field, value, fillRecords))
       setErrors({})
     } else {
@@ -110,11 +111,17 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
   function revealField(fieldId: string) {
     const tab = tabForField(fieldId)
     if (tab) setActiveTab(tab)
-    window.setTimeout(() => {
+    const focus = (attempt = 0) => {
       const target = document.querySelector<HTMLElement>(`[data-field="${CSS.escape(fieldId)}"]`)
-      target?.scrollIntoView({ block: 'nearest' })
-      document.getElementById('sample-schema-' + fieldId)?.focus()
-    }, 0)
+      const input = document.getElementById('sample-schema-' + fieldId)
+      if (target && input) {
+        target.scrollIntoView({ block: 'nearest' })
+        input.focus()
+        return
+      }
+      if (attempt < 12) window.setTimeout(() => focus(attempt + 1), 30)
+    }
+    window.setTimeout(() => focus(), 0)
   }
   async function save(mode: 'finish' | 'continue') {
     if (saving.current || suspended || documents.loading || documents.error) return
@@ -123,17 +130,28 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
     const issues = validateSampleSchema(current, effectiveValues)
     setErrors(issues)
     if (Object.keys(issues).length) { revealField(Object.keys(issues)[0]); return }
+    if (fillConflict) { toast.error(t('samples.constructor-fill.conflict')); return }
     if (fillEnabled) {
       const missing = constructorFillMissing(fillSchema, fillSlots, fillState)
       if (missing) {
-        toast.error('Заполните связанные записи конструктора БД.')
+        toast.error(t('samples.constructor-fill.incomplete'))
         const slot = fillSlots.find(item => item.key === missing)
         const choice = fillState[missing]
         const fieldId = choice?.mode === 'create' ? slot?.attributes.find(item => !(choice.values[String(item.fieldId)] ?? '').trim())?.registryFieldId : undefined
         if (fieldId) revealField(fieldId)
         else {
           setActiveTab(originTab)
-          window.setTimeout(() => document.getElementById('constructor-fill-' + missing)?.scrollIntoView({ block: 'nearest' }), 0)
+          const focusSlot = (attempt = 0) => {
+            const target = document.getElementById('constructor-fill-' + missing)
+            const control = target?.querySelector<HTMLElement>('button, [role="combobox"], input')
+            if (target && control) {
+              target.scrollIntoView({ block: 'nearest' })
+              control.focus()
+              return
+            }
+            if (attempt < 12) window.setTimeout(() => focusSlot(attempt + 1), 30)
+          }
+          window.setTimeout(() => focusSlot(), 0)
         }
         return
       }
@@ -173,8 +191,15 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
         setValues({ ...next, externalCode: '', container: '', quantity: '', conditions: '', photo: '' })
         if (fillSlots.length) {
           const empty = emptyConstructorFillState(fillSlots)
-          fillBaseline.current = JSON.stringify(empty)
-          setFillState(empty)
+          const remapped = result.constructorRecordIds ?? {}
+          const kept = Object.fromEntries(fillSlots.map(slot => {
+            if (slot.depth === 0) return [slot.key, empty[slot.key]]
+            const previous = fillState[slot.key]
+            const persisted = previous?.recordId != null ? (previous.recordId < 0 ? remapped[String(previous.recordId)] : previous.recordId) : undefined
+            return [slot.key, persisted ? { mode: 'existing' as const, recordId: persisted, values: {} } : empty[slot.key]]
+          }))
+          fillBaseline.current = JSON.stringify(kept)
+          setFillState(kept)
         }
         if (tabs[0]) setActiveTab(tabs[0].id)
       }
@@ -211,13 +236,14 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
       </TabsList>
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
         {registeredCount ? <p role="status" className="mb-4 text-sm">{t('samples.registration.saved-count', { total: registeredCount })}</p> : null}
-        {showOriginTools && fillEnabled ? <div className="mb-4"><ConstructorFillOrigin organizationId={organizationId} config={config} disabled={locked} state={fillState} onChange={setFillState} /></div> : null}
+        {fillConflict ? <p role="alert" className="mb-4 text-sm text-destructive">{t('samples.constructor-fill.conflict')}</p> : null}
+        {showOriginTools && fillEnabled ? <div className="mb-4"><ConstructorFillOrigin organizationId={organizationId} config={config} disabled={locked} state={fillState} activeTab={visibleTab} onChange={setFillState} onRevealField={revealField} /></div> : null}
         {showOriginTools && config.constructorEnabled && !config.constructorRegistration && !fillEnabled ? <Card className="mb-4 p-4"><details><summary className="cursor-pointer text-sm font-medium">Выбрать связанные данные из конструктора БД</summary><div className="mt-4"><ConstructorSampleOrigin key={registeredCount} organizationId={organizationId} disabled={locked} drafts={originDrafts} onDrafts={setOriginDrafts} onApply={(custom, origin) => {
           setValues(previous => ({ ...Object.fromEntries(Object.entries(previous).filter(([key]) => !key.startsWith('custom-constructor-') && !key.startsWith('constructor-'))), ...custom, 'constructor-draft-signature': JSON.stringify(originDrafts), ...origin, sampleType: 'Другое' })); setErrors({}); toast.success('Связанные данные подключены')
         }} /></div></details></Card> : null}
         {tabs.map(tab => (
           <TabsContent key={tab.id} value={tab.id} className="mt-0">
-            <SampleSchemaFields config={config} values={{ ...values, ...fillValues }} errors={errors} documents={documents} organizationId={organizationId} editable={!locked} fillEditable={!locked && canCreateFill} registration omitPhoto tabs activeTab={tab.id} onChange={edit} />
+            <SampleSchemaFields config={config} values={{ ...values, ...fillValues }} errors={errors} documents={documents} organizationId={organizationId} editable={!locked} fillEditable={!locked && canCreateFill} fillSlots={fillSlots} fillState={fillState} registration omitPhoto tabs activeTab={tab.id} onChange={edit} />
           </TabsContent>
         ))}
         <Card className="mt-5 overflow-hidden shadow-sm"><SampleHistory events={draftHistory} loading={false} failed={false} compact draft /></Card>
@@ -227,8 +253,8 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
       <Button type="button" variant="ghost" disabled={busy} onClick={onBack}>{t('samples.registration.back-choice')}</Button>
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>{registeredCount ? t('samples.registration.finish') : t('samples.registration.cancel')}</Button>
-        <Button type="button" variant="outline" disabled={locked} onClick={() => void save('continue')}>{t('samples.registration.submit-another')}</Button>
-        <Button type="submit" disabled={locked}>{busy ? t('samples.registration.saving') : t('samples.registration.submit')}</Button>
+        <Button type="button" variant="outline" disabled={locked || fillConflict} onClick={() => void save('continue')}>{t('samples.registration.submit-another')}</Button>
+        <Button type="submit" disabled={locked || fillConflict}>{busy ? t('samples.registration.saving') : t('samples.registration.submit')}</Button>
       </div>
     </div>
   </form>

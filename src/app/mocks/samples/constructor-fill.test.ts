@@ -223,7 +223,8 @@ describe('constructor fill registration', () => {
     expect((holeReport.body as Array<{ data: { objects: Array<{ data: Record<string, { value: string; display?: string }> }> } }>)[0].data.objects[0].data.HoleName.value).toBe('H-125')
 
     const plain = registerSample(created.state, setup.token, sampleInput)
-    expect(plain.status).toBe(201)
+    expect(plain.status).toBe(400)
+    expect(plain.state).toBe(created.state)
 
     const steelLogin = login()
     const steel = applyConstructorTemplate(steelLogin.state, steelLogin.token, 102, STEEL_PIPE_TEMPLATE_ID)
@@ -286,5 +287,81 @@ describe('constructor fill registration', () => {
     expect(stored.startsWith('@directory:')).toBe(true)
     const entry = created.state.directoryEntries.find(item => item.id === stored.slice('@directory:'.length))
     expect(entry && Object.values(entry.values).includes('ВТЗ')).toBe(true)
+  })
+
+  it('rejects registration without constructorOrigin when fill is configured', () => {
+    const setup = setupChain()
+    const saved = saveFill(setup)
+    const before = saved.state.constructorRecords.length
+    const rejected = registerSample(saved.state, setup.token, sampleInput)
+    expect(rejected.status).toBe(400)
+    expect(rejected.state).toBe(saved.state)
+    expect(rejected.state.constructorRecords).toHaveLength(before)
+    expect((rejected.state.samples ?? []).some(sample => sample.organizationId === setup.org && sample.field === 'A' && sample.well === 'H')).toBe(false)
+  })
+
+  it('rejects a related entity used as the sample root and an origin without the fill flag', () => {
+    const setup = setupChain()
+    const saved = saveFill(setup)
+    expect((saved.body as SampleRegistryConfig).constructorRootNodeId).toBe(setup.sampleId)
+    const meltRoot = saveRegistryConfig(setup.state, setup.token, setup.org, {
+      ...registryConfig(setup.state, setup.org),
+      constructorRootNodeId: setup.holeId,
+      fields: [...registryConfig(setup.state, setup.org).fields, setup.bindings[2]],
+    })
+    expect(meltRoot.status).toBe(400)
+    const full = fillStateFor(setup, saved.state, {
+      [setup.areaId]: { mode: 'create', values: { [setup.areaName]: 'North' } },
+      [setup.padId]: { mode: 'create', values: { [setup.padName]: 'Pad-5' } },
+      [setup.holeId]: { mode: 'create', values: { [setup.holeName]: 'H-125' } },
+    })
+    const wrongRoot = registerSample(saved.state, setup.token, { ...sampleInput, constructorOrigin: { ...full.origin, nodeId: setup.holeId } })
+    expect(wrongRoot.status).toBe(400)
+    expect(wrongRoot.state).toBe(saved.state)
+    const unflagged = registerSample(saved.state, setup.token, { ...sampleInput, constructorOrigin: { ...full.origin, fill: undefined } })
+    expect(unflagged.status).toBe(400)
+    expect(unflagged.state).toBe(saved.state)
+  })
+
+  it('blocks mixed constructorRegistration and fill without writing records', () => {
+    const setup = setupChain()
+    const saved = saveFill(setup)
+    const mixed = saveRegistryConfig(saved.state, setup.token, setup.org, { ...(saved.body as SampleRegistryConfig), constructorRegistration: { nodeIds: [setup.sampleId] } })
+    expect(mixed.status).toBe(400)
+    const forced = { ...saved.state, sampleRegistrySettings: { ...saved.state.sampleRegistrySettings, [setup.org]: { ...(saved.body as SampleRegistryConfig), constructorRegistration: { nodeIds: [setup.sampleId] } } } }
+    const full = fillStateFor(setup, saved.state, {
+      [setup.areaId]: { mode: 'create', values: { [setup.areaName]: 'North' } },
+      [setup.padId]: { mode: 'create', values: { [setup.padName]: 'Pad-5' } },
+      [setup.holeId]: { mode: 'create', values: { [setup.holeName]: 'H-125' } },
+    })
+    const rejected = registerSample(forced, setup.token, { ...sampleInput, constructorOrigin: full.origin })
+    expect(rejected.status).toBe(400)
+    expect(rejected.state).toBe(forced)
+  })
+
+  it('builds a report from the registered sample chain and keeps organization isolation', () => {
+    const setup = setupChain()
+    const saved = saveFill(setup)
+    const full = fillStateFor(setup, saved.state, {
+      [setup.areaId]: { mode: 'create', values: { [setup.areaName]: 'North' } },
+      [setup.padId]: { mode: 'create', values: { [setup.padName]: 'Pad-5' } },
+      [setup.holeId]: { mode: 'create', values: { [setup.holeName]: 'H-125' } },
+    })
+    const created = registerSample(saved.state, setup.token, { ...sampleInput, constructorOrigin: full.origin })
+    expect(created.status, JSON.stringify(created.body)).toBe(201)
+    const sample = (created.body as { sample: Sample }).sample
+    expect(sample.constructorBinding?.nodeId).toBe(setup.sampleId)
+    const report = combinedConstructorData(created.state, setup.token, setup.org, [{ group: setup.sampleId, fields: [setup.sampleHole] }])
+    expect(report.status).toBe(200)
+    const objects = (report.body as Array<{ data: { objects: Array<{ id: number; data: Record<string, { display?: string; value: string }> }> } }>)[0].data.objects
+    const row = objects.find(item => item.id === sample.constructorBinding?.recordId)
+    expect(row?.data.SampleHole?.display).toBe('H-125')
+    const hole = created.state.constructorRecords.find(record => record.nodeId === setup.holeId)!
+    const pad = created.state.constructorRecords.find(record => record.nodeId === setup.padId)!
+    const area = created.state.constructorRecords.find(record => record.nodeId === setup.areaId)!
+    expect(hole.values.find(value => value.fieldId === setup.holePad)?.value).toBe('@record:' + pad.id)
+    expect(pad.values.find(value => value.fieldId === setup.padArea)?.value).toBe('@record:' + area.id)
+    const foreign = combinedConstructorData(created.state, setup.token, 101, [{ group: setup.sampleId, fields: [setup.sampleHole] }])
+    expect(foreign.status).not.toBe(200)
   })
 })
