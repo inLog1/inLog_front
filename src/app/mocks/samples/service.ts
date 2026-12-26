@@ -2,6 +2,7 @@ import { sampleProjection } from './projection'
 import { validateSampleSchema } from '../../../entities/sample/model/sample-schema'
 import { registryConfig } from './registry-settings'
 import { registerConstructorSample } from './constructor-bridge'
+import { constructorFillRequired, validateConstructorFillOrigin } from './constructor-fill'
 import { effectiveGrants, grantAllows } from '../../../entities/access/model/grants'
 import {
   ATTACHMENT_TYPES,
@@ -415,6 +416,11 @@ export function registerSample(state: MockState, token: string | null, input: Re
     if (!validSamplePhoto(input.photo)) return problem(state, 400, 'invalid_sample', { field: 'photo' })
     item.photo = input.photo
     if (input.photo) item.events.push({ at, actor, text: 'Добавлено фото пробы' })
+  }
+  const fillError = validateConstructorFillOrigin(state, token, input.organizationId, input.constructorOrigin)
+  if (fillError) return fillError
+  if (constructorFillRequired(state, input.organizationId) && !input.constructorOrigin) {
+    return problem(state, 400, 'invalid_parent', { field: 'field', detail: 'Заполните связанные записи конструктора БД.' })
   }
   let registrationState = state
   if (input.constructorOrigin) {

@@ -27,6 +27,7 @@ function setup() {
   const field = (id: string, fieldId: number, type: SampleRegistryField['type']): SampleRegistryField => ({
     id, label: 'Source label', section: 'origin', type, source: 'constructor', visible: true, sortable: true, filterable: true,
     constructorRead: { rootNodeId: root.id, steps: [{ fieldId: reference.id, targetNodeId: product.id, targetTabId: null }], fieldId },
+    constructorFill: false,
   })
   const bindings = [field('custom-name', name.id, 'text'), field('custom-number', number.id, 'number')]
   return { token, state, root, product, name, bindings }

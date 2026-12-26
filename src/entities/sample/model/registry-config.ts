@@ -62,6 +62,8 @@ export type SampleRegistryConfig = {
   revision?: number
   constructorEnabled?: boolean
   constructorRegistration?: { nodeIds: number[]; selection?: { nodeIds: number[]; tabIds: number[]; fieldIds: number[] } }
+  /** Explicit constructor entity that represents a sample. Stored by stable node ID. */
+  constructorRootNodeId?: number
   fields: SampleRegistryField[]
   stages: string[]
   registrationSteps?: RegistrationStep[]
@@ -173,8 +175,25 @@ export function compatibleSampleRegistryConfig(stored?: SampleRegistryConfig): S
     stages: Array.isArray(stored.stages) && stored.stages.length ? stored.stages : defaults.stages,
     registrationSteps: registrationSteps({ ...defaults, ...stored, fields: storedFields }),
     customSections: customSampleSections({ ...defaults, ...stored, fields: storedFields }),
+    constructorRootNodeId: positiveRootId(stored.constructorRootNodeId),
     revision: stored.revision ?? 0,
   }
+}
+
+const positiveRootId = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined
+
+export function sampleConstructorReadRoots(config: SampleRegistryConfig): number[] {
+  return [...new Set(config.fields.flatMap(field => field.constructorRead && !field.archived ? [field.constructorRead.rootNodeId] : []))]
+}
+
+/** Explicit sample root, or the single shared root of existing constructor bindings. */
+export function sampleConstructorRootNodeId(config: SampleRegistryConfig): number | undefined {
+  return positiveRootId(config.constructorRootNodeId) ?? (sampleConstructorReadRoots(config).length === 1 ? sampleConstructorReadRoots(config)[0] : undefined)
+}
+
+export function constructorFillConflictsWithRegistration(config: SampleRegistryConfig): boolean {
+  return Boolean(config.constructorRegistration && config.fields.some(field => field.constructorRead && field.constructorFill !== false && !field.archived))
 }
 
 export function sampleFieldValue(sample: Record<string, unknown>, field: SampleRegistryField): string {

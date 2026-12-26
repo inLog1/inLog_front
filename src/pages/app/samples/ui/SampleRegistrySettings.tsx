@@ -11,6 +11,7 @@ import { RegistryColumnSettings } from './RegistryColumnSettings'
 import { useGetSampleRegistryConfigQuery, useSaveSampleRegistryConfigMutation } from '../../../../entities/sample/model/sampleApi'
 import { toast } from 'sonner'
 import { ConstructorEntrySettings } from './ConstructorEntrySettings'
+import { ConstructorRootSettings } from './ConstructorRootSettings'
 import { SampleSchemaSettings } from './SampleSchemaSettings'
 import { RegistrationStepsSettings } from './RegistrationStepsSettings'
 import { CustomRegistrySectionSettings } from './CustomRegistrySectionSettings'
@@ -105,7 +106,8 @@ function SampleRegistrySettingsEditor({ organizationId, open, onOpenChange, init
           {visibleCustomSectionId ? <CustomRegistrySectionSettings organizationId={organizationId} config={config} sectionId={visibleCustomSectionId} onChange={update} onDraftOpenChange={setCustomDraftOpen} onRemoved={() => setSection('fields')} /> : visibleSection === 'registration' ? <RegistrationStepsSettings config={config} onChange={update} /> : visibleSection === 'fields' ? <>
             <div className="mb-4 flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-sm font-semibold">{t('samples.settings.card')}</h3><p className="mt-1 text-sm text-muted-foreground">{t('samples.settings.card-lead')}</p></div><Button type="button" size="sm" variant="outline" aria-expanded={fieldFormOpen} onClick={() => { setEditing(undefined); setFieldFormOpen(value => !value) }}><Plus className="mr-1.5 h-4 w-4" />{t('samples.settings.add-field')}</Button></div>
             {config.constructorEnabled && <ConstructorEntrySettings organizationId={organizationId} config={config} onChange={update} />}
-            {fieldFormOpen && <div ref={fieldForm}><SampleFieldSourceForm config={config} key={editing?.id ?? 'new'} organizationId={organizationId} existing={editing} onCancel={() => { setEditing(undefined); setFieldFormOpen(false) }} onSave={field => { const current = config; update({ ...current, fields: editing ? current.fields.map(item => item.id === field.id ? field : item) : [...current.fields, field] }); setEditing(undefined); setFieldFormOpen(false) }} /></div>}
+            <ConstructorRootSettings organizationId={organizationId} config={config} onChange={update} />
+            {fieldFormOpen && <div ref={fieldForm}><SampleFieldSourceForm config={config} key={editing?.id ?? 'new'} organizationId={organizationId} existing={editing} onCancel={() => { setEditing(undefined); setFieldFormOpen(false) }} onSave={field => { const current = config; update({ ...current, constructorRootNodeId: field.constructorRead?.rootNodeId ?? current.constructorRootNodeId, fields: editing ? current.fields.map(item => item.id === field.id ? field : item) : [...current.fields, field] }); setEditing(undefined); setFieldFormOpen(false) }} /></div>}
             <SampleSchemaSettings config={config} onChange={update} onEditSource={field => { setEditing(field); setFieldFormOpen(true) }} />
           </> : <RegistryColumnSettings organizationId={organizationId} config={config} onChange={update} />}
         </div>

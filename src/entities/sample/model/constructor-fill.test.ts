@@ -125,9 +125,17 @@ describe('constructor fill slots', () => {
     const records = { 2: [{ id: 20, label: 'H', tabId: null, values: { '11': 'H-1' } }] }
     const existing = assignConstructorFillRecord(slots, emptyConstructorFillState(slots), holeSlot.key, 20, records)
     expect(constructorFillRegistryValues(slots, existing, records)['custom-hole']).toBe('H-1')
-    const edited = constructorFillEditRegistryField(slots, existing, holeField, 'H-125', records)
+    const ignored = constructorFillEditRegistryField(slots, existing, holeField, 'H-125', records)
+    expect(ignored[holeSlot.key]).toMatchObject({ mode: 'existing', recordId: 20 })
+    expect(constructorFillRegistryValues(slots, ignored, records)['custom-hole']).toBe('H-1')
+    const created = constructorFillReplaceChoice(slots, existing, holeSlot.key, { mode: 'create', recordId: -3, values: {} }, records)
+    const edited = constructorFillEditRegistryField(slots, created, holeField, 'H-125', records)
     expect(edited[holeSlot.key]).toMatchObject({ mode: 'create', values: { '11': 'H-125' } })
     expect(constructorFillRegistryValues(slots, edited, records)['custom-hole']).toBe('H-125')
     expect(records[2][0].values['11']).toBe('H-1')
+  })
+
+  it('does not build fill slots when the old registration mode is also enabled', () => {
+    expect(constructorFillSlots(schema, { ...config(), constructorRegistration: { nodeIds: [1] } })).toEqual([])
   })
 })
