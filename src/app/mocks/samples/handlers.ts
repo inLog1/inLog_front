@@ -93,6 +93,11 @@ function readRegisterSample(body: Record<string, unknown>): RegisterSampleInput 
     const origin = bodyRecord(body.constructorOrigin), values = bodyRecord(origin?.values)
     if (!origin || !Number.isSafeInteger(origin.nodeId) || !Number.isSafeInteger(origin.recordId) || !values || Object.values(values).some(v => typeof v !== 'string')) return null
     if (origin.draftRecords !== undefined && (!Array.isArray(origin.draftRecords) || origin.draftRecords.length > 50 || origin.draftRecords.some(draft => !draft || !Number.isSafeInteger(draft.id) || !Number.isSafeInteger(draft.nodeId) || !bodyRecord(draft.values) || Object.values(draft.values).some(v => typeof v !== 'string')))) return null
+    if (origin.fill !== undefined && typeof origin.fill !== 'boolean') return null
+    if (origin.fillSelection !== undefined) {
+      const selection = bodyRecord(origin.fillSelection)
+      if (!selection || Object.values(selection).some(value => !Number.isSafeInteger(value))) return null
+    }
   }
   const customValues = bodyRecord(body.customValues)
   if (body.customValues !== undefined && (!customValues || Object.values(customValues).some(v => typeof v !== 'string'))) return null

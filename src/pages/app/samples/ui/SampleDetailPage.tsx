@@ -5,7 +5,6 @@ import { Link, useParams } from 'react-router-dom'
 import {
   displaySampleStage,
   sampleTypeOf,
-  useGetSampleDocumentsQuery,
   useGetSampleHistoryQuery,
   useGetSampleQuery,
   useGetSamplesQuery,
@@ -22,7 +21,6 @@ import { sampleQueryStatus } from '../model/display'
 import { sampleTypeMessageKey } from '../model/labels'
 import { registrationParentHref } from '../model/registration'
 import { SampleStatusBadge } from './SampleBadges'
-import { SampleDocuments } from './SampleDocuments'
 import { SampleHistory } from './SampleHistory'
 import { SamplesBoundary } from './SamplesBoundary'
 import { SampleRegistrySettings } from './SampleRegistrySettings'
@@ -56,7 +54,6 @@ function SampleDesk({ organizationId, sampleId }: { organizationId: number; samp
   const sample = sampleQuery.currentData?.sample
   const readable = Boolean(sample && !sample.deletedAt)
   const historyQuery = useGetSampleHistoryQuery({ organizationId, sampleId }, { skip: !sampleQuery.isSuccess })
-  const documentsQuery = useGetSampleDocumentsQuery({ organizationId, sampleId }, { skip: !readable })
   const canConfigure = useHasOrganizationGrant('constructor.schema', 'update', organizationId)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const listQuery = useGetSamplesQuery({ organizationId }, { skip: !readable })
@@ -159,17 +156,6 @@ function SampleDesk({ organizationId, sampleId }: { organizationId: number; samp
                 </div>
               </div>
             </section>
-          </Card>
-          <Card className="min-w-0 overflow-hidden shadow-sm">
-            <SampleDocuments
-              organizationId={organizationId}
-              sampleId={sample.id}
-              documents={documentsQuery.currentData?.documents ?? []}
-              loading={!documentsQuery.currentData && !documentsQuery.isError}
-              failed={documentsQuery.isError && !documentsQuery.currentData}
-              samples={samples}
-              hrefFor={hrefFor}
-            />
           </Card>
         </div>
         <div className="order-2 min-w-0 space-y-3 lg:sticky lg:top-4">

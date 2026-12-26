@@ -1,6 +1,13 @@
+import { directoryRef, parseDirectoryRef } from '../../../entities/admin/model/constructor-refs'
 import type { RegisterSampleInput, Sample } from '../../../entities/sample'
-import type { MockState } from '../db/types'
+import type { MockConstructorField, MockState } from '../db/types'
 import { createRecord } from '../constructor/service'
+
+function storedDraftValue(state: MockState, organizationId: number, field: MockConstructorField, raw: string) {
+  if (!field.directoryId || !raw || parseDirectoryRef(raw)) return raw
+  const matches = state.directoryEntries.filter(entry => entry.directoryId === field.directoryId && entry.organizationId === organizationId && !entry.archived && Object.values(entry.values).includes(raw))
+  return matches.length === 1 ? directoryRef(matches[0].id) : raw
+}
 
 /** Build a candidate state only. The caller commits it with the sample and files. */
 export function materializeOrigin(state: MockState, token: string | null, organizationId: number, origin: NonNullable<RegisterSampleInput['constructorOrigin']>, sample?: Sample) {
@@ -37,7 +44,7 @@ export function materializeOrigin(state: MockState, token: string | null, organi
     const node = candidate.constructorNodes.find(node => node.id === draft.nodeId && node.organizationId === organizationId)
     if (!node || node.templateKey === 'steel-node-7' && !draft.tabId && (!origin.fromSchema || draft.id !== origin.recordId)) return { error: fail() }
     const data = Object.fromEntries(ownFields(draft.nodeId, draft.tabId).filter(field => field.nameEn.toLowerCase() !== 'identifier' && (draft.values[String(field.id)] ?? '') !== '').map(field => {
-      const raw = draft.values[String(field.id)] ?? ''
+      const raw = storedDraftValue(candidate, organizationId, field, draft.values[String(field.id)] ?? '')
       const id = ref(raw)
       return [field.nameEn, { type: field.type, value: id == null ? raw : '@record:' + ids[String(id)] }]
     }))

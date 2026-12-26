@@ -16,6 +16,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '../../../../shared/ui/alert-dialog'
+import { constructorFillEnabled } from '../../../../entities/sample'
 import { sampleCustomSchemaSections, sampleSchemaGroups, AUTO_FIELDS } from '../model/sample-schema'
 import { addRegistryGroup, removeRegistryField, removeRegistryGroup, renameRegistryGroup, reorderGroupFields, reorderRegistryGroups } from '../model/registry-settings-order'
 import { registrationSteps, type RegistrationStep, type SampleRegistryConfig, type SampleRegistryField } from '../model/registry-config'
@@ -24,7 +25,7 @@ import { RegistryGroupDeleteDialog } from './RegistryGroupDeleteDialog'
 import { RegistrySettingsDeleteButton, SortableSettingsGroup, SortableSettingsRow } from './RegistrySettingsTable'
 import { settingsCardFieldHeadClass, settingsCardTableClass, settingsCheckboxCellClass, settingsCheckboxHeadClass, settingsDeleteCellClass, settingsDeleteHeadClass, settingsDragHeadClass, settingsRequiredHeadClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
 
-export function SampleSchemaSettings({ config, onChange }: { config: SampleRegistryConfig; onChange: (next: SampleRegistryConfig) => void; onEditSource: (field: SampleRegistryField) => void }) {
+export function SampleSchemaSettings({ config, onChange, onEditSource }: { config: SampleRegistryConfig; onChange: (next: SampleRegistryConfig) => void; onEditSource: (field: SampleRegistryField) => void }) {
   const { t } = useTranslation()
   const groups = sampleSchemaGroups(config, true)
   const customSections = sampleCustomSchemaSections(config, true)
@@ -100,7 +101,8 @@ export function SampleSchemaSettings({ config, onChange }: { config: SampleRegis
                           <TableCell>
                             <div className="space-y-1">
                               <Input className="h-9" aria-label={t('samples.settings.field-name', { name: field.label })} value={field.label} onChange={event => update(field.id, { label: event.target.value, customLabel: true })} onBlur={() => { if (!field.label.trim()) update(field.id, { label: field.sourceName || field.id }) }} />
-                              {field.constructorRead && <p className="break-words text-xs text-muted-foreground">{field.sourceLabel}</p>}
+                              {field.constructorRead && <p className="break-words text-xs text-muted-foreground">{field.sourceLabel}{constructorFillEnabled(field) ? ' · ' + t('samples.field-source.constructor-mode-fill') : ' · ' + t('samples.field-source.read-only')}</p>}
+                              {field.constructorRead && <Button type="button" variant="link" className="h-auto px-0 text-xs" onClick={() => onEditSource(field)}>{t('samples.settings.edit-source')}</Button>}
                             </div>
                           </TableCell>
                           <TableCell>
@@ -156,6 +158,7 @@ export function SampleSchemaSettings({ config, onChange }: { config: SampleRegis
                       <TableCell>
                         <div className="space-y-1">
                           <Input className="h-9" aria-label={t('samples.settings.field-name', { name: field.label })} value={field.label} onChange={event => update(field.id, { label: event.target.value, customLabel: true })} onBlur={() => { if (!field.label.trim()) update(field.id, { label: field.sourceName || field.id }) }} />
+                          {field.constructorRead && <p className="break-words text-xs text-muted-foreground">{field.sourceLabel}{constructorFillEnabled(field) ? ' · ' + t('samples.field-source.constructor-mode-fill') : ' · ' + t('samples.field-source.read-only')}</p>}
                         </div>
                       </TableCell>
                       <TableCell>

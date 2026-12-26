@@ -144,3 +144,22 @@ export {
 export { constructorReadRoot, constructorReadKey, constructorReadBranch, describeConstructorRead, resolveConstructorReadValues } from './model/constructor-read'
 export type { ConstructorReadSchema } from './model/constructor-read'
 export type { ConstructorReadBinding } from './model/registry-config'
+export {
+  constructorFillEnabled,
+  constructorFillFields,
+  constructorFillSlotForField,
+  constructorFillRegistryValues,
+  constructorFillEditRegistryField,
+  constructorFillSlots,
+  constructorFillSlotLabel,
+  constructorFillCompatibleRecords,
+  constructorFillSuggestMatches,
+  constructorFillMissing,
+  constructorPathKey,
+  constructorFillDraftIds,
+  buildConstructorFillOrigin,
+  emptyConstructorFillState,
+  assignConstructorFillRecord,
+  constructorFillReplaceChoice,
+} from './model/constructor-fill'
+export type { ConstructorFillSlot, ConstructorFillChoice, ConstructorFillState } from './model/constructor-fill'

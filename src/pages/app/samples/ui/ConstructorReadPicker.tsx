@@ -42,7 +42,7 @@ export function ConstructorReadPicker({ schema, config, value, onChange, lockRoo
         <p className="mb-1 text-xs text-muted-foreground">{t('samples.field-source.selected-path')}</p>
         <p className="break-words">{picked.sourceLabel}</p>
       </div>}
-      <p className="text-xs text-muted-foreground">{t('samples.field-source.read-only')} · {t('samples.field-source.root-values-help')}</p>
+      <p className="text-xs text-muted-foreground">{t('samples.field-source.root-values-help')}</p>
     </>}
   </div>
 }
