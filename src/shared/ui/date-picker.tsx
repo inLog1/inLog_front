@@ -69,19 +69,23 @@ export function DatePicker({
     setDate(value)
   }, [value])
 
-  // Внутренний обработчик изменения
+  const commit = (next: Date | undefined) => {
+    setDate(next)
+    onChange?.(next)
+  }
+
   const handleSelect = (newDate: Date | undefined) => {
-    setDate(newDate)
+    commit(newDate)
+    if (newDate) setIsOpen(false)
   }
 
   const handleApply = () => {
-    onChange?.(date)
+    commit(date)
     setIsOpen(false)
   }
 
   const handleClear = () => {
-    setDate(undefined)
-    onChange?.(undefined)
+    commit(undefined)
     setIsOpen(false)
   }
 
@@ -93,7 +97,7 @@ export function DatePicker({
         </Label>
       )}
 
-      <Popover open={isOpen} onOpenChange={setIsOpen} >
+      <Popover open={isOpen} onOpenChange={setIsOpen}>
         <PopoverTrigger asChild>
           <Button
             id={id}

@@ -3,7 +3,7 @@ import { selectSession } from '../../../../entities/session'
 import { useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronLeft, ChevronRight, Download, Filter, Plus, Search, Settings2, X } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import {
   ALL_SAMPLE_INSPECTIONS,
@@ -41,6 +41,7 @@ import { SAMPLE_INSPECTION_MESSAGE_KEY, SAMPLE_STAGE_MESSAGE_KEY, sampleTypeMess
 import { SamplesBoundary } from './SamplesBoundary'
 import { SampleTable, type RegistrySort } from './SampleTable'
 import { SampleRegistrySettings } from './SampleRegistrySettings'
+import { SampleRegisterDialogs, type RegisterStep } from './SampleRegisterDialogs'
 import { registryComparator, registryExportRows, registryCsv, registryXlsx, downloadRegistryFile } from '../model/registry-export'
 import { RegistryFieldFilterInput } from './RegistryFieldFilter'
 import { fieldFilterActive, matchesRegistryFieldFilter, type RegistryFieldFilter, type RegistryFieldFilters } from '../model/registry-field-filters'
@@ -59,13 +60,55 @@ export function SamplesPage() {
 
 function SamplesScreen() {
   const section = useWorkspaceSection('organization', { resource: 'samples', action: 'read' })
+  const [search, setSearch] = useSearchParams()
+  const [registerStep, setRegisterStep] = useState<RegisterStep>('closed')
+  const [lockedOrg, setLockedOrg] = useState<number | null>(null)
+  const [urlConsumed, setUrlConsumed] = useState(false)
+  const registerParam = search.get('register')
+  const urlStep: RegisterStep | null = registerParam === 'manual' ? 'manual' : registerParam === 'choose' || registerParam === '1' ? 'choose' : null
+  const step = registerStep !== 'closed' ? registerStep : (!urlConsumed && urlStep ? urlStep : 'closed')
   if (section.kind !== 'ready') {
     return <WorkspaceStatus status={section.status} reason={section.reason} onRetry={section.refetch} />
   }
-  return <SamplesDesk key={section.organizationId} organizationId={section.organizationId} />
+  const organizationId = section.organizationId
+  const formOrg = lockedOrg ?? organizationId
+  function changeRegisterStep(next: RegisterStep) {
+    setRegisterStep(next)
+    if (next === 'closed') {
+      setLockedOrg(null)
+      setUrlConsumed(true)
+      if (search.get('register') || search.get('parent')) {
+        setSearch((prev) => {
+          const params = new URLSearchParams(prev)
+          params.delete('register')
+          params.delete('parent')
+          return params
+        }, { replace: true })
+      }
+      return
+    }
+    setLockedOrg((current) => current ?? organizationId)
+  }
+  return (
+    <>
+      <SamplesDesk
+        key={organizationId}
+        organizationId={organizationId}
+        onRegister={() => changeRegisterStep('choose')}
+      />
+      {step !== 'closed' ? (
+        <SampleRegisterDialogs
+          organizationId={formOrg}
+          urlOrganizationId={organizationId}
+          step={step}
+          onStepChange={changeRegisterStep}
+        />
+      ) : null}
+    </>
+  )
 }
 
-function SamplesDesk({ organizationId }: { organizationId: number }) {
+function SamplesDesk({ organizationId, onRegister }: { organizationId: number; onRegister: () => void }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const href = useWorkspaceHref()
@@ -234,7 +277,7 @@ function SamplesDesk({ organizationId }: { organizationId: number }) {
           Настроить реестр
         </Button>
         {canCreate ? (
-          <Button type="button" onClick={() => navigate(href(routes.samples.register(), 'organization'))}>
+          <Button type="button" onClick={onRegister}>
             <Plus aria-hidden />
             {t('samples.register')}
           </Button>

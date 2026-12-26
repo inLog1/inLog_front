@@ -2,11 +2,11 @@ import { Eraser, Trash2 } from 'lucide-react'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AdminPanelNode } from '../../../../entities/admin/model/types'
-import { useGetAdminPanelNodesQuery } from '../../../../entities/admin/model/adminSlice'
+import { useGetAdminPanelGroupsQuery, useGetAdminPanelNodesQuery } from '../../../../entities/admin/model/adminSlice'
 import type { SampleFieldDocumentsController } from '../model/useSampleFieldDocuments'
 import { SampleDocumentField } from './SampleDocumentField'
 import { useGetDirectoryQuery } from '../../../../entities/personnel/model/personnelApi'
-import { SAMPLE_INSPECTIONS, SAMPLE_STAGES, SAMPLE_TYPES } from '../../../../entities/sample'
+import { constructorFillEnabled, SAMPLE_INSPECTIONS, SAMPLE_STAGES, SAMPLE_TYPES } from '../../../../entities/sample'
 import { Button } from '../../../../shared/ui/button'
 import { Card } from '../../../../shared/ui/card'
 import { Input } from '../../../../shared/ui/input'
@@ -18,18 +18,19 @@ import { sampleCustomSchemaSections, sampleSchemaGroups, schemaFieldReadonly, sc
 import { SampleDateField } from './SampleDateField'
 import { SampleSelect } from './SampleSelect'
 
-export function SampleSchemaFields({ config, values, organizationId, editable, registration = false, compact = registration, omitPhoto = false, inherited = false, errors = {}, documents, sampleId, onChange }: { config: SampleRegistryConfig; values: SampleSchemaValues; organizationId: number; editable: boolean; registration?: boolean; compact?: boolean; omitPhoto?: boolean; inherited?: boolean; errors?: Record<string, string>; documents?: SampleFieldDocumentsController; sampleId?: string; onChange: (id: string, value: string) => void }) {
+export function SampleSchemaFields({ config, values, organizationId, editable, fillEditable = editable, registration = false, compact = registration, omitPhoto = false, inherited = false, errors = {}, documents, sampleId, tabs = false, activeTab, onChange }: { config: SampleRegistryConfig; values: SampleSchemaValues; organizationId: number; editable: boolean; fillEditable?: boolean; registration?: boolean; compact?: boolean; omitPhoto?: boolean; inherited?: boolean; errors?: Record<string, string>; documents?: SampleFieldDocumentsController; sampleId?: string; tabs?: boolean; activeTab?: string; onChange: (id: string, value: string) => void }) {
   const entry = registration && !!config.constructorRegistration
   const nodes = useGetAdminPanelNodesQuery({ organizationId }, { skip: !entry })
-  const render = (field: SampleRegistryField) => <SchemaField key={field.id} field={field} values={values} organizationId={organizationId} editable={editable} registration={registration} compact={compact} newConstructorEntry={entry} inherited={inherited} error={errors[field.id]} documents={documents} sampleId={sampleId} onChange={value => onChange(field.id, value)} />
-  const groups = sampleSchemaGroups(config)
-  return <div className="space-y-4">{groups.map((group, index) => <Card key={group.id} className={compact ? 'min-w-0 overflow-hidden p-3 shadow-sm sm:p-4' : 'min-w-0 overflow-hidden p-4 shadow-sm sm:p-5'} id={group.stepId}>
-    <h2 className={compact ? 'mb-2 text-base font-semibold' : 'mb-4 text-base font-semibold'}>{registration ? `${index + 1}. ` : ''}{group.label}</h2>
+  const render = (field: SampleRegistryField) => <SchemaField key={field.id} field={field} values={values} organizationId={organizationId} editable={registration && constructorFillEnabled(field) ? fillEditable : editable} registration={registration} compact={compact} newConstructorEntry={entry} inherited={inherited} error={errors[field.id]} documents={documents} sampleId={sampleId} onChange={value => onChange(field.id, value)} />
+  const groups = sampleSchemaGroups(config).filter(group => !tabs || !activeTab || group.stepId === activeTab)
+  const sections = sampleCustomSchemaSections(config).filter(section => !tabs || !activeTab || section.id === activeTab)
+  return <div className="space-y-4">{groups.map((group, index) => <Card key={group.id} className={tabs ? 'min-w-0 overflow-hidden p-3 shadow-none sm:p-4' : compact ? 'min-w-0 overflow-hidden p-3 shadow-sm sm:p-4' : 'min-w-0 overflow-hidden p-4 shadow-sm sm:p-5'} id={group.stepId}>
+    {tabs ? null : <h2 className={compact ? 'mb-2 text-base font-semibold' : 'mb-4 text-base font-semibold'}>{registration ? `${index + 1}. ` : ''}{group.label}</h2>}
     {entry && group.id === 'origin' ? <ConstructorOriginFields fields={group.fields} nodes={nodes.data ?? []} values={values} errors={errors} editable={editable} render={render} onChange={onChange} /> : compact ? <CompactSchemaGroup fields={group.fields.filter(field => !omitPhoto || field.id !== 'photo')} values={values} errors={errors} render={render} /> : <div className="grid items-start gap-4 sm:grid-cols-2">{group.fields.filter(field => !omitPhoto || field.id !== 'photo').map(render)}</div>}
     {!group.fields.length ? <p className="text-sm text-muted-foreground">В этой группе пока нет полей.</p> : null}
   </Card>)}
-  {sampleCustomSchemaSections(config).map(section => <Card key={section.id} className={compact ? 'min-w-0 overflow-hidden p-3 shadow-sm sm:p-4' : 'min-w-0 overflow-hidden p-4 shadow-sm sm:p-5'} id={section.id}>
-    <h2 className={compact ? 'mb-2 text-base font-semibold' : 'mb-4 text-base font-semibold'}>{section.label}</h2>
+  {sections.map(section => <Card key={section.id} className={tabs ? 'min-w-0 overflow-hidden p-3 shadow-none sm:p-4' : compact ? 'min-w-0 overflow-hidden p-3 shadow-sm sm:p-4' : 'min-w-0 overflow-hidden p-4 shadow-sm sm:p-5'} id={section.id}>
+    {tabs ? null : <h2 className={compact ? 'mb-2 text-base font-semibold' : 'mb-4 text-base font-semibold'}>{section.label}</h2>}
     <div className="space-y-4">{section.subsections.map(subsection => <div key={subsection.id} className="space-y-2">
       <h3 className={compact ? 'text-sm font-medium' : 'text-sm font-semibold'}>{subsection.label}</h3>
       {compact ? <CompactSchemaGroup fields={subsection.fields} values={values} errors={errors} render={render} /> : <div className="grid items-start gap-4 sm:grid-cols-2">{subsection.fields.map(render)}</div>}
@@ -87,7 +88,11 @@ function CompactSchemaGroup({ fields, values, errors, render }: { fields: Sample
 
 function SchemaField({ field, values, organizationId, editable, registration, compact = false, newConstructorEntry = false, inherited, error, documents, sampleId, onChange }: { field: SampleRegistryField; values: SampleSchemaValues; organizationId: number; editable: boolean; registration: boolean; compact?: boolean; newConstructorEntry?: boolean; inherited: boolean; error?: string; documents?: SampleFieldDocumentsController; sampleId?: string; onChange: (value: string) => void }) {
   const { t } = useTranslation()
-  const directory = useGetDirectoryQuery({ organizationId, directoryId: field.directoryId ?? '' }, { skip: !field.directoryId || Boolean(field.constructorFieldId) && !newConstructorEntry, pollingInterval: 3000, refetchOnMountOrArgChange: true })
+  const fillEntry = registration && constructorFillEnabled(field)
+  const constructorGroups = useGetAdminPanelGroupsQuery({ organizationId }, { skip: !fillEntry })
+  const sourceField = fillEntry ? constructorGroups.data?.find(item => item.id === field.constructorRead?.fieldId) : undefined
+  const directoryId = field.directoryId || sourceField?.directory_id || sourceField?.demo_directory_id || ''
+  const directory = useGetDirectoryQuery({ organizationId, directoryId }, { skip: !directoryId || Boolean(field.constructorFieldId) && !newConstructorEntry, pollingInterval: 3000, refetchOnMountOrArgChange: true })
   useEffect(() => {
     if (newConstructorEntry && !field.constructorRead && field.sourceLabel?.endsWith('→ Вид пробы') && !values[field.id]) {
       const primary = directory.data?.records.find(row => row.label === 'Первичная')
@@ -96,31 +101,31 @@ function SchemaField({ field, values, organizationId, editable, registration, co
   }, [newConstructorEntry, field.constructorRead, field.id, field.sourceLabel, directory.data, values[field.id]])
   const id = `sample-schema-${field.id}`
   const value = values[field.id] ?? ''
-  const readonly = newConstructorEntry && field.constructorFieldId && !field.constructorAutomatic && field.id !== 'code' ? false : schemaFieldReadonly(field, values, inherited)
+  const readonly = fillEntry ? false : newConstructorEntry && field.constructorFieldId && !field.constructorAutomatic && field.id !== 'code' ? false : schemaFieldReadonly(field, values, inherited)
   const inactive = field.sourceState === 'archived' || field.sourceState === 'missing'
   const disabled = !editable || inactive
-  const required = schemaFieldRequired(field, values)
+  const required = fillEntry || schemaFieldRequired(field, values)
   const props = { id, value, disabled, readOnly: readonly, required, 'aria-invalid': Boolean(error) || undefined, 'aria-describedby': error ? `${id}-error` : undefined, onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(event.target.value) }
-  const choices = field.id === 'sampleType' ? [...SAMPLE_TYPES] : field.id === 'stage' ? registration ? ['Поступила', 'Запланирован отбор'] : [...SAMPLE_STAGES] : field.id === 'inspection' ? [...SAMPLE_INSPECTIONS] : field.type === 'checkbox' ? ['true', 'false'] : field.filterOptions ?? []
+  const choices = field.id === 'sampleType' ? [...SAMPLE_TYPES] : field.id === 'stage' ? registration ? ['Поступила', 'Запланирован отбор'] : [...SAMPLE_STAGES] : field.id === 'inspection' ? [...SAMPLE_INSPECTIONS] : field.type === 'checkbox' ? ['true', 'false'] : field.filterOptions?.length ? field.filterOptions : sourceField?.dropdown_choices ?? []
   if (field.id === 'stage' && value && !choices.includes(value)) choices.unshift(value)
   const selectClass = compact ? 'h-8' : undefined
   const directoryOptions = [
     ...(value && !directory.data?.records.some(row => `@directory:${row.id}` === value) ? [{ value, label: 'Ранее выбранное значение недоступно' }] : []),
     ...(directory.data?.records ?? []).filter(row => !newConstructorEntry || !field.sourceLabel?.endsWith('→ Вид пробы') || row.label === 'Первичная').filter(row => !newConstructorEntry || !field.sourceLabel?.endsWith('→ Тип пробы') || ['Патрубок', 'Фрагмент / темплет', 'Планки'].includes(row.label)).filter(row => !row.archived || `@directory:${row.id}` === value).map(row => ({ value: `@directory:${row.id}`, label: `${row.label}${row.archived ? ' (архив)' : ''}`, disabled: row.archived })),
   ]
-  return <div className={compact ? 'min-w-0 space-y-1' : 'min-w-0 space-y-1.5'} data-schema-field={field.id}>
-    <Label htmlFor={id} className={compact ? 'text-xs font-medium leading-snug' : undefined}>{newConstructorEntry ? sampleCatalogLabel(field).replace(/^[^·]+ · /, '') : sampleCatalogLabel(field)}{required ? <span className="ml-1 text-destructive" aria-hidden="true">*</span> : null}</Label>
+  return <div className={compact ? 'min-w-0 space-y-1' : 'min-w-0 space-y-1.5'} data-schema-field={field.id} data-field={field.id}>
+    <Label htmlFor={id} className={compact ? 'text-xs font-medium leading-snug' : undefined}>{newConstructorEntry ? sampleCatalogLabel(field).replace(/^[^·]+ · /, '') : sampleCatalogLabel(field)}{required ? <><span className="ml-1 text-destructive" aria-hidden="true">*</span><span className="sr-only">{t('samples.required')}</span></> : null}</Label>
     {field.id === 'photo' ? <div className="flex flex-wrap items-center gap-3">
       {value ? <img src={value} alt="Фото пробы" className="h-20 w-20 rounded-lg border border-border object-cover" /> : <span className="flex h-20 w-20 items-center justify-center rounded-lg border border-border bg-muted/30 text-xs text-muted-foreground">Нет фото</span>}
       {editable ? <div className="space-y-1"><Input id={id} type="file" accept="image/*" disabled={disabled} className="max-w-60" onChange={event => { const file = event.target.files?.[0]; if (!file || !file.type.startsWith('image/')) return; const reader = new FileReader(); reader.onload = () => { if (typeof reader.result === 'string') onChange(reader.result) }; reader.readAsDataURL(file) }} />{value ? <Button type="button" variant="ghost" size="sm" onClick={() => onChange('')}>Удалить фото</Button> : null}</div> : null}
     </div> : readonly ? <Input {...props} value={field.constructorRead ? value || t('samples.field-source.no-value') : registration && (field.id === 'code' || field.constructorAutomatic) ? 'Формируется автоматически' : value} />
-      : field.directoryId ? <><SampleSelect id={id} value={value} disabled={disabled || directory.isLoading || directory.isError || Boolean(directory.data?.directory.archived)} className={selectClass} emptyLabel="Выберите значение" options={directoryOptions} aria-invalid={Boolean(error) || undefined} aria-describedby={error ? `${id}-error` : undefined} onChange={onChange} />{directory.isError ? <p className="text-xs text-destructive">Справочник временно недоступен.</p> : null}</>
+      : directoryId ? <><SampleSelect id={id} value={value} disabled={disabled || directory.isLoading || directory.isError || Boolean(directory.data?.directory.archived)} className={selectClass} emptyLabel="Выберите значение" options={directoryOptions} aria-invalid={Boolean(error) || undefined} aria-describedby={error ? `${id}-error` : undefined} onChange={onChange} />{directory.isError ? <p className="text-xs text-destructive">Справочник временно недоступен.</p> : null}</>
         : field.type === 'select' || field.type === 'checkbox' ? <SampleSelect id={id} value={value} disabled={disabled} className={selectClass} emptyLabel={!['stage', 'inspection'].includes(field.id) ? 'Выберите значение' : undefined} options={choices.map(choice => ({ value: choice, label: field.type === 'checkbox' ? choice === 'true' ? 'Да' : 'Нет' : choice }))} aria-invalid={Boolean(error) || undefined} aria-describedby={error ? `${id}-error` : undefined} onChange={onChange} />
           : field.type === 'document' && documents ? <SampleDocumentField field={field} controller={documents} compact={compact} organizationId={organizationId} sampleId={sampleId} disabled={disabled} legacyValue={value} />
             : field.type === 'text' && ['conditions', 'inspectionNote', 'document'].includes(field.id) ? <Textarea {...props} rows={2} maxLength={field.constraints?.maxLength ?? undefined} />
               : field.type === 'date' ? <SampleDateField id={id} value={value} disabled={disabled} compact={compact} aria-invalid={Boolean(error) || undefined} aria-describedby={error ? `${id}-error` : undefined} onChange={onChange} />
                 : <Input {...props} className={compact ? 'h-8 bg-card' : 'bg-card'} type={field.type === 'number' ? 'number' : field.type === 'email' ? 'email' : field.type === 'phone' ? 'tel' : 'text'} min={field.constraints?.min ?? undefined} max={field.constraints?.max ?? undefined} step={field.type === 'number' ? field.constraints?.integer ? 1 : field.constraints?.step ?? 'any' : undefined} maxLength={field.constraints?.maxLength ?? undefined} />}
-    {readonly && field.id !== 'code' ? <p className="text-xs text-muted-foreground">{field.constructorRead ? t('samples.field-source.read-only') : field.constructorFieldId || values['constructor-root-node'] ? 'Обновляется из конструктора БД' : 'Унаследовано от исходной пробы'}</p> : null}
+    {readonly && field.id !== 'code' ? <p className="text-xs text-muted-foreground">{field.constructorRead ? t('samples.field-source.read-only') : field.constructorFieldId || values['constructor-root-node'] ? 'Обновляется из конструктора БД' : 'Унаследовано от исходной пробы'}</p> : fillEntry ? <p className="text-xs text-muted-foreground">{t('samples.field-source.constructor-mode-fill')}</p> : null}
     {error ? <p id={`${id}-error`} role="alert" className="text-xs text-destructive">{error}</p> : null}
   </div>
 }

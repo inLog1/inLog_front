@@ -3158,6 +3158,22 @@
         "search": "ID, well, container or place",
         "dash": "—",
         "required": "Required field",
+        "constructor-fill": {
+            "title": "Sample origin",
+            "lead": "Select existing linked records or create new ones. The order follows DB constructor relations.",
+            "loading": "Loading linked records…",
+            "load-error": "Linked DB constructor records could not be loaded.",
+            "invalid-path": "Saved relation paths are unavailable. Check the registry settings.",
+            "existing": "Select an existing record",
+            "create": "Create a new record",
+            "choose-record": "Linked record",
+            "need-parent": "Select the parent record first",
+            "no-create": "Creating constructor records is not allowed. Existing records can be selected if you can read them.",
+            "match-found": "An existing record with the same values was found. Select it or continue creating a new one.",
+            "incomplete": "Fill the linked records before registration.",
+            "root-auto": "The sample root record will be created during registration.",
+            "fields-in-card": "Fill the fields of this record in the sample registration groups."
+        },
         "field-source": {
             "catalog-all-added": "All fields in this group are already added.",
             "catalog-group-empty": "This group has no fields yet.",
@@ -3234,7 +3250,12 @@
             "no-path-fields": "No available fields on this path.",
             "constructor-disabled": "DB constructor is unavailable for this registry.",
             "read-only": "Read-only from DB constructor",
-            "no-value": "No linked value"
+            "no-value": "No linked value",
+            "constructor-mode": "Field mode",
+            "constructor-mode-display": "Display only",
+            "constructor-mode-fill": "Fill during sample registration",
+            "constructor-mode-display-help": "The value is read from the linked record. Registration does not create or change constructor data.",
+            "constructor-mode-fill-help": "Registration can select an existing linked record or create a new one. Constructor structure is not changed."
         },
         "settings": {
             "shared-save-hint": "New and changed fields will appear in the card and attribute catalog after saving.",
@@ -3339,6 +3360,7 @@
         "back": "Back to the registry",
         "card-title": "Sample {{code}}",
         "card-lead": "Origin, receipt and the current state of the sample.",
+        "card-nav-label": "Sample card sections",
         "not-found-title": "Sample not found",
         "not-found": "This organization has no sample with that identifier.",
         "deleted-title": "Sample {{code}} was deleted",

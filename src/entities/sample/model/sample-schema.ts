@@ -23,6 +23,24 @@ export function sampleCustomSchemaSections(config: SampleRegistryConfig, include
   }))
 }
 
+export function sampleSchemaCardTabs(config: SampleRegistryConfig) {
+  return [
+    ...sampleSchemaGroups(config).map(group => ({ id: group.stepId, label: group.label })),
+    ...sampleCustomSchemaSections(config).map(section => ({ id: section.id, label: section.label })),
+  ]
+}
+
+export function sampleSchemaTabForField(config: SampleRegistryConfig, fieldId: string) {
+  const tabs = sampleSchemaCardTabs(config)
+  const originTab = sampleSchemaGroups(config).find(group => group.id === 'origin')?.stepId ?? tabs[0]?.id ?? ''
+  const field = config.fields.find(item => item.id === fieldId)
+  if (!field) return originTab
+  const group = sampleSchemaGroups(config).find(item => item.fields.some(entry => entry.id === field.id) || item.id === field.section)
+  if (group) return group.stepId
+  const section = sampleCustomSchemaSections(config).find(item => item.subsections.some(subsection => subsection.id === field.section || subsection.fields.some(entry => entry.id === field.id)))
+  return section?.id ?? originTab
+}
+
 export function schemaFieldRequired(field: SampleRegistryField, values: SampleSchemaValues): boolean {
   if (field.constructorRead || !isActiveSampleField(field) || AUTO_FIELDS.includes(field.id) || field.sourceState === 'archived' || field.sourceState === 'missing') return false
   if (field.id === 'inspectionNote' && ['С ограничениями', 'Не соответствует'].includes(values.inspection)) return true

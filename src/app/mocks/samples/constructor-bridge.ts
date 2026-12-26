@@ -1,4 +1,5 @@
 import { materializeOrigin } from './origin-drafts'
+import { validateConstructorFillOrigin } from './constructor-fill'
 import { createRecord } from '../constructor/service'
 import type { MockState } from '../db/types'
 import type { RegisterSampleInput, Sample } from '../../../entities/sample'
@@ -6,12 +7,30 @@ import type { FlowResult } from '../auth/flow'
 
 export function registerConstructorSample(state: MockState, token: string | null, sample: Sample, origin: RegisterSampleInput['constructorOrigin']): FlowResult {
   if (!origin) return { state, status: 200, body: { sample } }
+  const fillError = validateConstructorFillOrigin(state, token, sample.organizationId, origin)
+  if (fillError) return fillError
   const initialOrigin = origin
   const draftSample = origin.fromSchema && origin.draftRecords?.some(draft => draft.id === initialOrigin.recordId && draft.nodeId === initialOrigin.nodeId && !draft.tabId)
   const staged = materializeOrigin(state, token, sample.organizationId, origin, sample)
   if (staged.error) return staged.error
   state = staged.state!
   origin = staged.origin!
+  if (initialOrigin.fill) {
+    const source = state.constructorRecords.find(record => record.organizationId === sample.organizationId && record.id === origin.recordId && record.nodeId === origin.nodeId)
+    if (!source || !origin.values || typeof origin.values !== 'object') return { state, status: 400, body: { code: 'invalid_parent', field: 'field' } }
+    const numericId = Number(sample.code.match(/(\d+)$/)?.[1])
+    const bound = { ...sample, constructorBinding: { nodeId: source.nodeId, recordId: source.id, numericId } }
+    const steel = state.constructorNodes.find(node => node.id === source.nodeId && node.organizationId === sample.organizationId && node.templateKey === 'steel-node-7')
+    if (steel) {
+      const identifier = state.constructorFields.find(field => field.nodeId === steel.id && field.tabId == null && field.nameEn === 'Identifier')
+      if (!identifier || !Number.isSafeInteger(numericId)) return { state, status: 400, body: { code: 'invalid_sample' } }
+      if (state.constructorRecords.some(record => record.id !== source.id && record.nodeId === steel.id && record.organizationId === sample.organizationId && record.values.some(value => value.fieldId === identifier.id && Number(value.value) === numericId))) {
+        return { state, status: 409, body: { code: 'duplicate_sample' } }
+      }
+      return { status: 200, state: { ...state, constructorRecords: state.constructorRecords.map(record => record.id === source.id ? { ...record, values: record.values.map(value => value.fieldId === identifier.id ? { ...value, value: String(numericId) } : value) } : record), samples: state.samples?.map(item => item.id === sample.id ? bound : item) }, body: { sample: bound, constructorRecordIds: staged.ids } }
+    }
+    return { status: 200, state: { ...state, samples: state.samples?.map(item => item.id === sample.id ? bound : item) }, body: { sample: bound, constructorRecordIds: staged.ids } }
+  }
   const node = state.constructorNodes.find(node => node.organizationId === sample.organizationId && node.templateKey === 'steel-node-7')
   const source = state.constructorRecords.find(record => record.organizationId === sample.organizationId && record.id === origin.recordId && record.nodeId === origin.nodeId)
   if (!node || !source || !origin.values || typeof origin.values !== 'object') return { state, status: 400, body: { code: 'invalid_parent', field: 'field' } }

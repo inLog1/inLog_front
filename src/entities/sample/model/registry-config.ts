@@ -19,6 +19,8 @@ export type SampleRegistryField = {
   source: SampleRegistryFieldSource
   sourceLabel?: string
   constructorRead?: ConstructorReadBinding
+  /** Fill during registration unless explicitly false. Absent keeps fill for existing projections. */
+  constructorFill?: boolean
   constructorFieldId?: number
   constructorNodeId?: number
   constructorTabId?: number

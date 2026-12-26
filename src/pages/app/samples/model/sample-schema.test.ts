@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { makeSample } from '../../../../entities/sample/model/fixture'
 import { defaultSampleRegistryConfig, type SampleRegistryField } from './registry-config'
-import { initialSchemaValues, sampleSchemaGroups, schemaCustomValues, schemaFieldReadonly, schemaFieldRequired, schemaRequiredSystemFields, schemaSystemValues, validateSampleSchema } from './sample-schema'
+import { initialSchemaValues, sampleSchemaCardTabs, sampleSchemaGroups, sampleSchemaTabForField, schemaCustomValues, schemaFieldReadonly, schemaFieldRequired, schemaRequiredSystemFields, schemaSystemValues, validateSampleSchema } from './sample-schema'
 
 describe('shared sample card and registration schema', () => {
   it('uses field names, groups and order independently of registry columns', () => {
@@ -41,6 +41,15 @@ describe('shared sample card and registration schema', () => {
     expect(schemaFieldRequired(config.fields.find(field => field.id === 'inspectionNote')!, { ...values, inspection: 'Не соответствует' })).toBe(true)
   })
 
+  it('accepts ISO collection and receipt dates and rejects an empty required receipt date', () => {
+    const config = defaultSampleRegistryConfig()
+    const filled = { ...initialSchemaValues(), sampleType: 'Керн', field: 'Цех', well: 'Труба', location: 'Склад', collectedAt: '2026-12-16', receivedAt: '2026-12-17' }
+    expect(validateSampleSchema(config, filled)).toEqual({})
+    expect(validateSampleSchema(config, { ...filled, receivedAt: '' }).receivedAt).toBe('Заполните поле «Дата поступления»')
+    expect(validateSampleSchema(config, { ...filled, collectedAt: '16.12.2026' }).collectedAt).toBe('Укажите корректную дату')
+    expect(validateSampleSchema(config, { ...filled, receivedAt: '17.12.2026' }).receivedAt).toBe('Укажите корректную дату')
+  })
+
   it('does not detach source values or leak internal fields into API edits', () => {
     const config = defaultSampleRegistryConfig()
     const linked: SampleRegistryField = { ...config.fields[1], id: 'custom-constructor-10', system: false, constructorFieldId: 10 }
@@ -53,6 +62,31 @@ describe('shared sample card and registration schema', () => {
     expect(patch).not.toHaveProperty('photo')
     expect(patch.supplier).toBe('Подрядчик')
     expect(schemaCustomValues(config, values)).toEqual({ 'constructor-root-node': '2', 'constructor-value-10': '@directory:steel', 'custom-constructor-10': 'Сталь' })
+  })
+
+  it('lists card tabs in the same order as groups and custom sections', () => {
+    const config = defaultSampleRegistryConfig()
+    config.customSections = [{ id: 'csec-lab', label: 'Лаборатория', subsections: [{ id: 'csub-notes', label: 'Заметки' }] }]
+    config.fields.push({ id: 'custom-note', label: 'Заметка', type: 'text', section: 'csub-notes', source: 'card', visible: true, filterable: true, sortable: true })
+    expect(sampleSchemaCardTabs(config).map(tab => tab.id)).toEqual([...sampleSchemaGroups(config).map(group => group.stepId), 'csec-lab'])
+    expect(sampleSchemaTabForField(config, 'supplier')).toBe(sampleSchemaGroups(config).find(group => group.fields.some(field => field.id === 'supplier'))?.stepId)
+    expect(sampleSchemaTabForField(config, 'custom-note')).toBe('csec-lab')
+  })
+
+  it('keeps constructor fields in the same card and registration groups', () => {
+    const config = defaultSampleRegistryConfig()
+    config.fields.push({
+      id: 'custom-melt-date', label: 'Дата плавки', type: 'date', section: 'receipt', source: 'constructor',
+      constructorRead: { rootNodeId: 7, steps: [{ fieldId: 91, targetNodeId: 3, targetTabId: null }], fieldId: 37 },
+      visible: true, filterable: true, sortable: true,
+    })
+    config.fields.push({
+      id: 'custom-melt-plant', label: 'Предприятие плавки', type: 'select', section: 'receipt', source: 'constructor',
+      constructorRead: { rootNodeId: 7, steps: [{ fieldId: 91, targetNodeId: 3, targetTabId: null }], fieldId: 94 },
+      constructorFill: true, visible: true, filterable: true, sortable: true,
+    })
+    const receipt = sampleSchemaGroups(config).find(group => group.id === 'receipt')
+    expect(receipt?.fields.map(field => field.label)).toEqual(expect.arrayContaining(['Дата плавки', 'Предприятие плавки']))
   })
 
   it('hides archived user fields from the active card and registration groups', () => {

@@ -140,6 +140,8 @@ export function saveRegistryConfig(state: MockState, token: string | null, organ
       field.constructorFieldId != null || field.constructorNodeId != null || field.constructorTabId != null ||
       field.constructorAutomatic || field.directoryId || field.attributeId || field.attributeDirectoryId || field.filterDirectoryId ||
       field.required || field.requiredOverride) return bad()
+    if (field.constructorFill !== undefined && typeof field.constructorFill !== 'boolean') return bad()
+    if (field.constructorFill && !field.constructorRead) return bad()
     const unchanged = previous?.constructorRead && JSON.stringify(previous.constructorRead) === JSON.stringify(field.constructorRead)
     if (previous && !unchanged) return bad()
     const source = readSchema && describeConstructorRead(readSchema, field.constructorRead)

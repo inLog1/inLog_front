@@ -14,6 +14,7 @@ import { sampleSchemaGroups } from '../model/sample-schema'
 import { Input } from '../../../../shared/ui/input'
 import { Button } from '../../../../shared/ui/button'
 import { Checkbox } from '../../../../shared/ui/checkbox'
+import { RadioGroup, RadioGroupItem } from '../../../../shared/ui/radio-group'
 import { ConstructorReadPicker } from './ConstructorReadPicker'
 import { SampleSelect } from './SampleSelect'
 
@@ -41,6 +42,7 @@ export function SampleFieldSourceForm({ organizationId, config, existing, onSave
   const [attributeId, setAttributeId] = useState(existing?.attributeId ?? LIST)
   const [directoryId, setDirectoryId] = useState(existing?.attributeDirectoryId ?? existing?.directoryId ?? '')
   const [constructorRead, setConstructorRead] = useState(existing?.constructorRead)
+  const [constructorFill, setConstructorFill] = useState(existing?.constructorRead ? existing.constructorFill !== false : true)
   const [visible, setVisible] = useState(existing?.visible ?? true)
   const [required, setRequired] = useState(existing?.requiredOverride ?? Boolean(existing?.required))
   const [error, setError] = useState('')
@@ -92,11 +94,11 @@ export function SampleFieldSourceForm({ organizationId, config, existing, onSave
       if (!constructorRead || !picked) { setError(tr('constructor-required')); return }
       if (config.fields.some(field => field.id !== existing?.id && field.constructorRead && constructorReadKey(field.constructorRead) === constructorReadKey(constructorRead))) { setError(tr('already-added')); return }
       title = existing?.customLabel ? existing.label : picked.label
-      binding = { source: 'constructor', constructorRead, type: picked.type, filterType: picked.type === 'select' ? 'text' : picked.type, sourceName: picked.label, sourceLabel: picked.sourceLabel, sourceState: 'active', customLabel: Boolean(existing?.customLabel) }
+      binding = { source: 'constructor', constructorRead, constructorFill, type: picked.type, filterType: picked.type === 'select' ? 'text' : picked.type, filterOptions: picked.field.dropdown_choices?.length ? picked.field.dropdown_choices : undefined, sourceName: picked.label, sourceLabel: picked.sourceLabel, sourceState: 'active', customLabel: Boolean(existing?.customLabel) }
     }
     const mandatory = !hideRequired && source !== 'constructor' && required
     onSave({ ...existing, id: existing?.id ?? `custom-${crypto.randomUUID()}`, label: title, section: fixedSection ?? (creatingCatalogField ? activeCatalogGroup?.id ?? group : group), type: existing?.type ?? 'text', source: 'card', visible: allowVisibility ? visible : existing?.visible ?? true, filterable: existing?.filterable ?? true, sortable: existing?.sortable ?? true,
-      attributeId: undefined, attributeDirectoryId: undefined, directoryId: undefined, constructorRead: undefined,
+      attributeId: undefined, attributeDirectoryId: undefined, directoryId: undefined, constructorRead: undefined, constructorFill: undefined,
       sourceName: undefined, sourceLabel: undefined, sourceState: undefined, customLabel: undefined, constraints: undefined, archived: existing?.archived ?? false, ...binding, required: mandatory, requiredOverride: mandatory })
   }
 
@@ -181,6 +183,14 @@ export function SampleFieldSourceForm({ organizationId, config, existing, onSave
       {createOpen && <CreateDirectoryDialog organizationId={organizationId} open={createOpen} fixedSection="samples" onOpenChange={setCreateOpen} onCreated={id => { setDirectoryMode('values'); setDirectoryId(id); setAttributeId(LIST); setDirectoryName(undefined); setError(''); void query.refetch() }} />}
     </div> : !loading && !failed ? <div className="rounded-md border border-border p-3">
       <ConstructorReadPicker schema={schema} config={{ ...config, fields: config.fields.filter(field => field.id !== existing?.id) }} value={constructorRead} lockRoot={Boolean(existing?.constructorRead)} onChange={chooseConstructor} />
+      {constructorRead && <div className="mt-3 space-y-2">
+        <p className="text-sm font-medium">{tr('constructor-mode')}</p>
+        <RadioGroup value={constructorFill ? 'fill' : 'display'} onValueChange={value => setConstructorFill(value === 'fill')}>
+          <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="display" id="constructor-mode-display" />{tr('constructor-mode-display')}</label>
+          <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="fill" id="constructor-mode-fill" />{tr('constructor-mode-fill')}</label>
+        </RadioGroup>
+        <p className="text-xs text-muted-foreground">{tr(constructorFill ? 'constructor-mode-fill-help' : 'constructor-mode-display-help')}</p>
+      </div>}
     </div> : null}
 
     {loading ? <p role="status" className="text-sm text-muted-foreground">{tr('loading')}</p> : null}

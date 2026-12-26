@@ -1,0 +1,133 @@
+import { describe, expect, it } from 'vitest'
+import type { AdminPanelGroup, AdminPanelNode } from '../../admin/model/types'
+import { assignConstructorFillRecord, buildConstructorFillOrigin, constructorFillCompatibleRecords, constructorFillDraftIds, constructorFillEditRegistryField, constructorFillEnabled, constructorFillMissing, constructorFillRegistryValues, constructorFillReplaceChoice, constructorFillSlots, constructorPathKey, emptyConstructorFillState, type ConstructorFillState } from './constructor-fill'
+import type { SampleRegistryConfig, SampleRegistryField } from './registry-config'
+import { defaultSampleRegistryConfig } from './registry-config'
+
+const nodes = [
+  { id: 1, name_ru: 'Specimen', name_en: 'Specimen' },
+  { id: 2, name_ru: 'Hole', name_en: 'Hole' },
+  { id: 3, name_ru: 'Pad', name_en: 'Pad' },
+  { id: 4, name_ru: 'Area', name_en: 'Area' },
+].map(node => ({ parent: 0, related_groups: [], organization: 102, ...node })) as AdminPanelNode[]
+const f = (id: number, group: number, name_ru: string, extra: Partial<AdminPanelGroup> = {}): AdminPanelGroup => ({ id, group, name_ru, name_en: name_ru, structure_element: 0, type: 'string', ...extra })
+const fields = [
+  f(10, 1, 'Hole link', { type: 'integer', relation_target_id: 2 }),
+  f(11, 2, 'Hole name'),
+  f(12, 2, 'Pad link', { type: 'integer', relation_target_id: 3 }),
+  f(13, 3, 'Pad name'),
+  f(14, 3, 'Area link', { type: 'integer', relation_target_id: 4 }),
+  f(15, 4, 'Area name'),
+  f(16, 1, 'Alt hole', { type: 'integer', relation_target_id: 2 }),
+]
+const schema = { nodes, fields }
+const fill = (id: string, fieldId: number, steps: SampleRegistryField['constructorRead'] extends infer T ? T extends { steps: infer S } ? S : never : never): SampleRegistryField => ({
+  id, label: id, type: 'text', source: 'constructor', section: 'origin', visible: true, filterable: true, sortable: true,
+  constructorRead: { rootNodeId: 1, steps, fieldId }, constructorFill: true,
+})
+const hole = { fieldId: 10, targetNodeId: 2, targetTabId: null }
+const pad = { fieldId: 12, targetNodeId: 3, targetTabId: null }
+const area = { fieldId: 14, targetNodeId: 4, targetTabId: null }
+const config = (): SampleRegistryConfig => ({
+  ...defaultSampleRegistryConfig(),
+  fields: [
+    fill('custom-area', 15, [hole, pad, area]),
+    fill('custom-pad', 13, [hole, pad]),
+    fill('custom-hole', 11, [hole]),
+  ],
+})
+
+describe('constructor fill slots', () => {
+  it('fills constructor projections during registration unless display-only is explicit', () => {
+    const field = fill('custom-hole', 11, [hole])
+    expect(constructorFillEnabled(field)).toBe(true)
+    expect(constructorFillEnabled({ ...field, constructorFill: undefined })).toBe(true)
+    expect(constructorFillEnabled({ ...field, constructorFill: false })).toBe(false)
+    expect(constructorFillSlots(schema, { ...config(), fields: [{ ...field, constructorFill: undefined }] }).some(slot => slot.attributes.some(item => item.registryFieldId === field.id))).toBe(true)
+  })
+
+  it('builds one slot per path prefix, independent of field order, and keeps a second relation as a different path', () => {
+    const slots = constructorFillSlots(schema, config())
+    expect(slots.map(slot => slot.nodeId)).toEqual([4, 3, 2, 1])
+    expect(constructorFillSlots(schema, { ...config(), fields: [...config().fields].reverse() }).map(slot => slot.key)).toEqual(slots.map(slot => slot.key))
+    const shared = slots.find(slot => slot.nodeId === 2)!
+    expect(shared.attributes.map(item => item.fieldId)).toEqual([11])
+    const other = constructorFillSlots(schema, { ...config(), fields: [...config().fields, fill('custom-alt', 11, [{ fieldId: 16, targetNodeId: 2, targetTabId: null }])] })
+    expect(other.filter(slot => slot.nodeId === 2)).toHaveLength(2)
+  })
+
+  it('filters children by the selected parent record and resets incompatible descendants', () => {
+    const slots = constructorFillSlots(schema, config())
+    const areaSlot = slots.find(slot => slot.nodeId === 4)!
+    const padSlot = slots.find(slot => slot.nodeId === 3)!
+    const holeSlot = slots.find(slot => slot.nodeId === 2)!
+    let state = emptyConstructorFillState(slots)
+    state = { ...state, [areaSlot.key]: { mode: 'existing', recordId: 40, values: {} } }
+    const pads = [
+      { id: 30, label: 'Pad A', tabId: null, values: { '14': '@record:40' } },
+      { id: 31, label: 'Pad B', tabId: null, values: { '14': '@record:41' } },
+    ]
+    expect(constructorFillCompatibleRecords(padSlot, pads, state).map(row => row.id)).toEqual([30])
+    state = assignConstructorFillRecord(slots, { ...state, [padSlot.key]: { mode: 'existing', recordId: 30, values: {} }, [holeSlot.key]: { mode: 'existing', recordId: 20, values: {} } }, areaSlot.key, 41, { 4: [{ id: 40, label: 'A', tabId: null, values: {} }, { id: 41, label: 'B', tabId: null, values: {} }], 3: pads, 2: [{ id: 20, label: 'H', tabId: null, values: { '12': '@record:30' } }] })
+    expect(state[padSlot.key]?.recordId).toBeUndefined()
+    expect(state[holeSlot.key]?.recordId).toBeUndefined()
+    const createdParent = constructorFillReplaceChoice(slots, { ...emptyConstructorFillState(slots), [areaSlot.key]: { mode: 'existing', recordId: 40, values: {} }, [padSlot.key]: { mode: 'existing', recordId: 30, values: {} }, [holeSlot.key]: { mode: 'existing', recordId: 20, values: {} } }, areaSlot.key, { mode: 'create', recordId: -4, values: { '15': 'South' } }, { 4: [{ id: 40, label: 'A', tabId: null, values: {} }, { id: 41, label: 'B', tabId: null, values: {} }], 3: pads, 2: [{ id: 20, label: 'H', tabId: null, values: { '12': '@record:30' } }] })
+    expect(createdParent[padSlot.key]?.recordId).toBeUndefined()
+    expect(createdParent[holeSlot.key]?.recordId).toBeUndefined()
+  })
+
+  it('keeps a new root draft id after parent records are chosen', () => {
+    const slots = constructorFillSlots(schema, config())
+    const areaSlot = slots.find(slot => slot.nodeId === 4)!
+    const padSlot = slots.find(slot => slot.nodeId === 3)!
+    const holeSlot = slots.find(slot => slot.nodeId === 2)!
+    const root = slots.find(slot => slot.nodeId === 1)!
+    const drafts = constructorFillDraftIds(slots)
+    const records = {
+      4: [{ id: 40, label: 'A', tabId: null, values: {} }],
+      3: [{ id: 30, label: 'P', tabId: null, values: { '14': '@record:40' } }],
+      2: [{ id: 20, label: 'H', tabId: null, values: { '12': '@record:30' } }],
+    }
+    let state = emptyConstructorFillState(slots)
+    state = constructorFillReplaceChoice(slots, state, root.key, { mode: 'create', recordId: drafts[root.key], values: { '99': 'S-1' } }, records)
+    state = assignConstructorFillRecord(slots, state, areaSlot.key, 40, records)
+    state = assignConstructorFillRecord(slots, state, padSlot.key, 30, records)
+    state = constructorFillReplaceChoice(slots, state, holeSlot.key, { mode: 'create', recordId: drafts[holeSlot.key], values: { '11': 'H-125' } }, records)
+    expect(state[root.key]?.recordId).toBe(drafts[root.key])
+    expect(constructorFillMissing(schema, slots, state)).toBeUndefined()
+  })
+
+  it('reuses existing IDs and creates only missing drafts for a partial chain', () => {
+    const slots = constructorFillSlots(schema, config())
+    const areaSlot = slots.find(slot => slot.nodeId === 4)!
+    const padSlot = slots.find(slot => slot.nodeId === 3)!
+    const holeSlot = slots.find(slot => slot.nodeId === 2)!
+    const root = slots.find(slot => slot.nodeId === 1)!
+    const state: ConstructorFillState = {
+      ...emptyConstructorFillState(slots),
+      [areaSlot.key]: { mode: 'existing', recordId: 40, values: {} },
+      [padSlot.key]: { mode: 'existing', recordId: 30, values: {} },
+      [holeSlot.key]: { mode: 'create', recordId: -3, values: { '11': 'H-125' } },
+      [root.key]: { mode: 'create', recordId: -1, values: {} },
+    }
+    const origin = buildConstructorFillOrigin(schema, config(), state)
+    expect(origin.fill).toBe(true)
+    expect(origin.draftRecords.map(draft => draft.nodeId).sort()).toEqual([1, 2])
+    expect(origin.draftRecords.find(draft => draft.nodeId === 2)?.values['12']).toBe('@record:30')
+    expect(origin.draftRecords.find(draft => draft.nodeId === 1)?.values['10']).toBe('@record:-3')
+    expect(constructorPathKey(1, [hole, pad])).toBe(padSlot.key)
+  })
+
+  it('maps fill attributes onto registry fields and writes manual edits into a new draft', () => {
+    const slots = constructorFillSlots(schema, config())
+    const holeSlot = slots.find(slot => slot.nodeId === 2)!
+    const holeField = config().fields.find(field => field.id === 'custom-hole')!
+    const records = { 2: [{ id: 20, label: 'H', tabId: null, values: { '11': 'H-1' } }] }
+    const existing = assignConstructorFillRecord(slots, emptyConstructorFillState(slots), holeSlot.key, 20, records)
+    expect(constructorFillRegistryValues(slots, existing, records)['custom-hole']).toBe('H-1')
+    const edited = constructorFillEditRegistryField(slots, existing, holeField, 'H-125', records)
+    expect(edited[holeSlot.key]).toMatchObject({ mode: 'create', values: { '11': 'H-125' } })
+    expect(constructorFillRegistryValues(slots, edited, records)['custom-hole']).toBe('H-125')
+    expect(records[2][0].values['11']).toBe('H-1')
+  })
+})

@@ -46,7 +46,7 @@ export type ConstructorDraftRecord = { id: number; nodeId: number; tabId?: numbe
 export type RegisterSampleInput = {
   customValues?: Record<string, string>
   photo?: string
-  constructorOrigin?: { nodeId: number; recordId: number; values: Record<string, string>; draftRecords?: ConstructorDraftRecord[]; fromSchema?: boolean }
+  constructorOrigin?: { nodeId: number; recordId: number; values: Record<string, string>; draftRecords?: ConstructorDraftRecord[]; fromSchema?: boolean; fill?: boolean; fillSelection?: Record<string, number> }
   documentFields?: SampleFieldDocumentsInput[]
   /** Demo form schema; omitted for legacy registration and imports. */
   requiredFields?: string[]
