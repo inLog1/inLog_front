@@ -150,6 +150,8 @@ export {
   constructorFillFields,
   constructorFillRootNodeId,
   constructorFillWritable,
+  constructorFillUnselected,
+  constructorFillNeedsSetup,
   constructorFillSlotForField,
   constructorFillRegistryValues,
   constructorFillEditRegistryField,

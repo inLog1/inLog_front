@@ -90,7 +90,19 @@ export function constructorFillWritable(slots: ConstructorFillSlot[], state: Con
   const slot = constructorFillSlotForField(slots, field)
   if (!slot) return false
   if (slot.depth === 0) return true
-  return (state[slot.key]?.mode ?? 'existing') === 'create'
+  return (state[slot.key]?.mode ?? 'create') === 'create'
+}
+
+/** Missing selected record is not an existing read-only row. */
+export function constructorFillUnselected(slots: ConstructorFillSlot[], state: ConstructorFillState, field: SampleRegistryField): boolean {
+  const slot = constructorFillSlotForField(slots, field)
+  if (!slot || slot.depth === 0) return false
+  const choice = state[slot.key]
+  return choice?.mode !== 'create' && choice?.recordId == null
+}
+
+export function constructorFillNeedsSetup(config: SampleRegistryConfig): boolean {
+  return constructorFillFields(config).length > 0 && !config.constructorRegistration && !constructorFillRootNodeId(config)
 }
 
 /** Manual registration writes fill attributes into the draft of a new related record. Existing records stay unchanged. */
@@ -104,9 +116,7 @@ export function constructorFillEditRegistryField(
   const slot = constructorFillSlotForField(slots, field)
   if (!slot || !field.constructorRead) return state
   const drafts = constructorFillDraftIds(slots)
-  const current = state[slot.key] ?? (slot.depth === 0
-    ? { mode: 'create' as const, recordId: drafts[slot.key], values: {} }
-    : { mode: 'existing' as const, values: {} })
+  const current = state[slot.key] ?? { mode: 'create' as const, recordId: drafts[slot.key], values: {} }
   if (current.mode !== 'create' && slot.depth > 0) return state
   return constructorFillReplaceChoice(slots, state, slot.key, {
     mode: 'create',
@@ -315,9 +325,10 @@ export function constructorFillDraftIds(slots: ConstructorFillSlot[]): Record<st
   return Object.fromEntries(ordered.map((slot, index) => [slot.key, -index - 1]))
 }
 
-export function emptyConstructorFillState(slots: ConstructorFillSlot[]): ConstructorFillState {
+export function emptyConstructorFillState(slots: ConstructorFillSlot[], options?: { canCreate?: boolean }): ConstructorFillState {
   const drafts = constructorFillDraftIds(slots)
-  return Object.fromEntries(slots.map(slot => [slot.key, slot.depth === 0
+  const canCreate = options?.canCreate !== false
+  return Object.fromEntries(slots.map(slot => [slot.key, slot.depth === 0 || canCreate
     ? { mode: 'create' as const, recordId: drafts[slot.key], values: {} }
     : { mode: 'existing' as const, values: {} }]))
 }

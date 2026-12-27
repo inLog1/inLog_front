@@ -416,4 +416,95 @@ describe('constructor fill registration', () => {
     expect(created.state.constructorRecords.filter(row => row.nodeId === setup.sampleId)).toHaveLength(1)
     expect(created.state.constructorRecords).toHaveLength(before + 4)
   })
+
+  it('does not confirm an unconfirmed root when other registry settings or fields are saved', () => {
+    const setup = setupChain()
+    const saved = saveFill(setup)
+    const stored = { ...(saved.body as SampleRegistryConfig), constructorRootNodeId: undefined }
+    const oldState = { ...saved.state, sampleRegistrySettings: { ...saved.state.sampleRegistrySettings, [setup.org]: stored } }
+    const current = registryConfig(oldState, setup.org)
+    const cardField: SampleRegistryField = { id: 'custom-note', label: 'Заметка', type: 'text', source: 'card', section: 'origin', visible: true, filterable: true, sortable: true }
+    const edited = saveRegistryConfig(oldState, setup.token, setup.org, { ...current, fields: [...current.fields, cardField] })
+    expect(edited.status, JSON.stringify(edited.body)).toBe(200)
+    expect((edited.body as SampleRegistryConfig).constructorRootNodeId).toBeUndefined()
+    const renamed = saveRegistryConfig(edited.state, setup.token, setup.org, {
+      ...registryConfig(edited.state, setup.org),
+      fields: registryConfig(edited.state, setup.org).fields.map(field => field.id === 'custom-hole' ? { ...field, label: 'Скважина', customLabel: true } : field),
+    })
+    expect(renamed.status, JSON.stringify(renamed.body)).toBe(200)
+    expect((renamed.body as SampleRegistryConfig).constructorRootNodeId).toBeUndefined()
+    const holeNote = createField(renamed.state, setup.token, setup.org, { name_en: 'HoleNote', name_ru: 'Hole note', type: 'string', group: setup.holeId })
+    expect(holeNote.status, JSON.stringify(holeNote.body)).toBe(201)
+    const extra: SampleRegistryField = { id: 'custom-hole-note', label: 'Hole note', type: 'text', source: 'constructor', section: 'origin', visible: true, filterable: true, sortable: true, constructorRead: { rootNodeId: setup.sampleId, steps: [setup.holeStep], fieldId: (holeNote.body as { id: number }).id }, constructorFill: true }
+    const added = saveRegistryConfig(holeNote.state, setup.token, setup.org, {
+      ...registryConfig(holeNote.state, setup.org),
+      fields: [...registryConfig(holeNote.state, setup.org).fields, extra],
+    })
+    expect(added.status).toBe(400)
+    expect(registryConfig(holeNote.state, setup.org).constructorRootNodeId).toBeUndefined()
+  })
+
+  it('creates one melt record with date and plant and leaves no drafts after a failed registration', () => {
+    const steelLogin = login()
+    const steel = applyConstructorTemplate(steelLogin.state, steelLogin.token, 102, STEEL_PIPE_TEMPLATE_ID)
+    expect(steel.status, JSON.stringify(steel.body)).toBe(201)
+    const node = (key: string) => steel.state.constructorNodes.find(item => item.organizationId === 102 && item.templateKey === key)!
+    const named = (nodeId: number, name: string) => steel.state.constructorFields.find(item => item.nodeId === nodeId && item.nameRu === name && item.tabId == null)!
+    const sampleNode = node('steel-node-7')
+    const productNode = node('steel-node-6')
+    const meltNode = node('steel-node-3')
+    const plantNode = node('steel-node-1')
+    const productLink = named(sampleNode.id, 'ID изделие')
+    const plantLink = named(productNode.id, 'ID завод-заказчик')
+    const meltLink = named(productNode.id, 'ID плавка')
+    const productName = named(productNode.id, 'Наименование / обозначение')
+    const plantName = named(plantNode.id, 'Название')
+    const meltPlant = named(meltNode.id, 'Предприятие плавки')
+    const meltDate = named(meltNode.id, 'Дата плавки')
+    const sampleNumber = named(sampleNode.id, 'Номер')
+    const productStep = { fieldId: productLink.id, targetNodeId: productNode.id, targetTabId: null }
+    const plantStep = { fieldId: plantLink.id, targetNodeId: plantNode.id, targetTabId: null }
+    const meltStep = { fieldId: meltLink.id, targetNodeId: meltNode.id, targetTabId: null }
+    const bindings: SampleRegistryField[] = [
+      { id: 'custom-product-name', label: 'Наименование / обозначение', type: 'text', source: 'constructor', section: 'receipt', visible: true, filterable: true, sortable: true, constructorRead: { rootNodeId: sampleNode.id, steps: [productStep], fieldId: productName.id }, constructorFill: true },
+      { id: 'custom-plant-name', label: 'Название', type: 'text', source: 'constructor', section: 'receipt', visible: true, filterable: true, sortable: true, constructorRead: { rootNodeId: sampleNode.id, steps: [productStep, plantStep], fieldId: plantName.id }, constructorFill: true },
+      { id: 'custom-melt-plant', label: 'Предприятие плавки', type: 'select', source: 'constructor', section: 'receipt', visible: true, filterable: true, sortable: true, constructorRead: { rootNodeId: sampleNode.id, steps: [productStep, meltStep], fieldId: meltPlant.id }, constructorFill: true },
+      { id: 'custom-melt-date', label: 'Дата плавки', type: 'date', source: 'constructor', section: 'receipt', visible: true, filterable: true, sortable: true, constructorRead: { rootNodeId: sampleNode.id, steps: [productStep, meltStep], fieldId: meltDate.id }, constructorFill: true },
+    ]
+    const saved = saveRegistryConfig(steel.state, steelLogin.token, 102, { ...registryConfig(steel.state, 102), constructorRootNodeId: sampleNode.id, fields: [...registryConfig(steel.state, 102).fields, ...bindings] })
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200)
+    const schema = schemaOf(saved.state, steelLogin.token, 102)
+    const config = registryConfig(saved.state, 102)
+    const slots = constructorFillSlots(schema, config)
+    const meltSlot = slots.find(slot => slot.nodeId === meltNode.id)!
+    expect(meltSlot.attributes.map(item => item.fieldId).sort()).toEqual([meltDate.id, meltPlant.id].sort())
+    const drafts = constructorFillDraftIds(slots)
+    const fill = emptyConstructorFillState(slots)
+    expect(fill[meltSlot.key]?.mode).toBe('create')
+    for (const slot of slots) {
+      const values = slot.nodeId === plantNode.id ? { [plantName.id]: 'Завод Северный' }
+        : slot.nodeId === productNode.id ? { [productName.id]: 'Изделие тест' }
+          : slot.nodeId === meltNode.id ? { [meltPlant.id]: 'ВТЗ', [meltDate.id]: '2026-12-18' }
+            : slot.nodeId === sampleNode.id ? { [sampleNumber.id]: 'П-тест' }
+              : {}
+      fill[slot.key] = { mode: 'create', recordId: drafts[slot.key], values }
+    }
+    const before = saved.state.constructorRecords.length
+    const failed = registerSample(saved.state, steelLogin.token, { ...sampleInput, constructorOrigin: { ...buildConstructorFillOrigin(schema, config, fill), draftRecords: [] } })
+    expect(failed.status).toBe(400)
+    expect(failed.state.constructorRecords).toHaveLength(before)
+    const created = registerSample(saved.state, steelLogin.token, { ...sampleInput, constructorOrigin: buildConstructorFillOrigin(schema, config, fill) })
+    expect(created.status, JSON.stringify(created.body)).toBe(201)
+    const melts = created.state.constructorRecords.filter(row => row.nodeId === meltNode.id)
+    expect(melts).toHaveLength(1)
+    expect(melts[0].values.find(value => value.fieldId === meltDate.id)?.value).toBe('2026-12-18')
+    const plantValue = melts[0].values.find(value => value.fieldId === meltPlant.id)?.value ?? ''
+    expect(plantValue.startsWith('@directory:')).toBe(true)
+    const plantEntry = created.state.directoryEntries.find(item => item.id === plantValue.slice('@directory:'.length))
+    expect(plantEntry && Object.values(plantEntry.values).includes('ВТЗ')).toBe(true)
+    const report = combinedConstructorData(created.state, steelLogin.token, 102, [{ group: meltNode.id, fields: [meltDate.id, meltPlant.id] }])
+    expect(report.status).toBe(200)
+    const objects = (report.body as Array<{ data: { objects: Array<{ data: Record<string, { value: string; display?: string }> }> } }>)[0].data.objects
+    expect(objects.some(row => Object.values(row.data).some(item => item.value === '2026-12-18' || item.display === '2026-12-18'))).toBe(true)
+  })
 })

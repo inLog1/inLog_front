@@ -22,6 +22,7 @@ import {
 import type { ConstructorSyncRecord } from '../../../../entities/sample/model/constructor-sync'
 import { useGetDirectoryQuery } from '../../../../entities/personnel/model/personnelApi'
 import { useHasOrganizationGrant } from '../../../../features/org-project-selector/model/useWorkspaceSection'
+import { RecordDialog } from '../../../../features/reference'
 import { Button } from '../../../../shared/ui/button'
 import { Input } from '../../../../shared/ui/input'
 import { Label } from '../../../../shared/ui/label'
@@ -37,11 +38,12 @@ type Props = {
   disabled: boolean
   state: ConstructorFillState
   activeTab: string
+  showMissing?: boolean
   onChange: (state: ConstructorFillState) => void
   onRevealField: (fieldId: string) => void
 }
 
-export function ConstructorFillOrigin({ organizationId, config, disabled, state, activeTab, onChange, onRevealField }: Props) {
+export function ConstructorFillOrigin({ organizationId, config, disabled, state, activeTab, showMissing = false, onChange, onRevealField }: Props) {
   const { t } = useTranslation()
   const dispatch = useDispatch<AppDispatch>()
   const nodes = useGetAdminPanelNodesQuery({ organizationId })
@@ -88,7 +90,7 @@ export function ConstructorFillOrigin({ organizationId, config, disabled, state,
     </div>
     {!canCreate && <p role="status" className="text-sm text-muted-foreground">{t('samples.constructor-fill.no-create')}</p>}
     {ordered.map(slot => {
-      const choice = state[slot.key] ?? { mode: slot.depth === 0 ? 'create' : 'existing', values: {} }
+      const choice = state[slot.key] ?? { mode: slot.depth === 0 || canCreate ? 'create' as const : 'existing' as const, recordId: slot.depth === 0 || canCreate ? drafts[slot.key] : undefined, values: {} }
       const waiting = slot.links.filter(link => state[link.targetKey]?.recordId == null)
       const parentReady = waiting.length === 0
       const waitingLabel = waiting.map(link => {
@@ -150,7 +152,7 @@ export function ConstructorFillOrigin({ organizationId, config, disabled, state,
         </div>}
       </fieldset>
     })}
-    {missing && <p role="status" className="text-sm text-muted-foreground">{t('samples.constructor-fill.incomplete')}</p>}
+    {showMissing && missing && <p role="status" className="text-sm text-muted-foreground">{t('samples.constructor-fill.incomplete')}</p>}
   </div>
 }
 
@@ -176,5 +178,18 @@ function FillExtraField({ organizationId, field, inputId, value, disabled, requi
         : field?.type === 'date'
           ? <SampleDateField id={inputId} value={value} disabled={disabled} onChange={onChange} />
           : <Input id={inputId} value={value} disabled={disabled} type={field?.type === 'integer' || field?.type === 'decimal' ? 'number' : 'text'} onChange={event => onChange(event.target.value)} />}
+    {directoryId && directory.data?.directory.permissions.create ? <FillDirectoryAdd organizationId={organizationId} directoryId={directoryId} disabled={disabled} onCreated={id => onChange('@directory:' + id)} /> : null}
   </div>
+}
+
+function FillDirectoryAdd({ organizationId, directoryId, disabled, onCreated }: { organizationId: number; directoryId: string; disabled: boolean; onCreated: (id: string) => void }) {
+  const { t } = useTranslation()
+  const directory = useGetDirectoryQuery({ organizationId, directoryId })
+  const [open, setOpen] = useState(false)
+  const current = directory.data?.directory
+  if (!current?.permissions.create) return null
+  return <>
+    <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => setOpen(true)}>{t('samples.field-source.new-directory-value')}</Button>
+    {open ? <RecordDialog open organizationId={organizationId} directory={current} records={directory.data?.records ?? []} record={null} onClose={() => setOpen(false)} onCreated={record => onCreated(record.id)} /> : null}
+  </>
 }

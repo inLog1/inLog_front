@@ -3183,7 +3183,11 @@
             "root-links-only": "Root record links will be formed from the selected related entities.",
             "create-links-only": "The new record will receive links to the selected parent entities during registration.",
             "conflict": "The old constructor registration mode and linked-record filling are both enabled. Registry save and sample registration are stopped so entered values are not lost.",
-            "root-unconfirmed": "The sample root entity is not confirmed. Confirm or correct it in the registry settings."
+            "root-unconfirmed": "The sample root entity is not confirmed. Confirm or correct it in the registry settings.",
+            "setup-required": "Sample registration is unavailable until the root entity is confirmed in the registry settings. This is a registry setup issue, not a form input error.",
+            "setup-open": "Open registry settings",
+            "setup-no-permission": "Ask a user who can configure the registry to confirm the root entity.",
+            "choose-record-first": "Select a linked record or create a new one in the origin block first."
         },
         "field-source": {
             "catalog-all-added": "All fields in this group are already added.",

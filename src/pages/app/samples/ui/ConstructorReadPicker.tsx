@@ -19,13 +19,14 @@ export function ConstructorReadPicker({ schema, config, value, onChange, lockRoo
   const used = config.fields.flatMap(field => field.constructorRead ? [field.constructorRead] : [])
   const roots = [...new Set(used.map(binding => binding.rootNodeId))]
   const configuredRoot = sampleConstructorRootNodeId(config)
-  const lockedRoot = configuredRoot ?? sampleConstructorSuggestedRootNodeId(config)
+  const lockedRoot = configuredRoot ?? (value ? sampleConstructorSuggestedRootNodeId(config) : undefined)
   const [rootChoice, setRootChoice] = useState<number>()
   const rootNodeId = lockedRoot ?? value?.rootNodeId ?? rootChoice
   const rootNode = schema.nodes.find(node => node.id === rootNodeId)
   const picked = value && describeConstructorRead(schema, value)
   const inputLabel = t('samples.field-source.root-node')
   if (!schema.nodes.length) return <p role="status" className="rounded-md border border-border p-3 text-sm text-muted-foreground">{t('samples.field-source.empty-constructor')}</p>
+  if (!configuredRoot && !value) return <p role="status" className="rounded-md border border-border p-3 text-sm text-muted-foreground">{t('samples.field-source.root-required')}</p>
   if (roots.length > 1 || (lockedRoot && !rootNode)) return <p role="status" className="rounded-md border border-border p-3 text-sm text-muted-foreground">{t('samples.field-source.root-conflict')}</p>
   return <div className="space-y-3">
     <label className="grid gap-1.5 text-sm font-medium">{inputLabel}

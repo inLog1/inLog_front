@@ -20,7 +20,11 @@ import {
   DialogTitle,
 } from '../../../../shared/ui/dialog'
 import { useLeaveGuard } from '../../forms/model/use-leave-guard'
+import { constructorFillConflictsWithRegistration, constructorFillNeedsSetup } from '../../../../entities/sample'
+import { useGetSampleRegistryConfigQuery } from '../../../../entities/sample/model/sampleApi'
+import { useHasOrganizationGrant } from '../../../../features/org-project-selector/model/useWorkspaceSection'
 import { RegistrationForm } from './RegistrationForm'
+import { SampleRegistrySettings } from './SampleRegistrySettings'
 
 type RegisterStep = 'closed' | 'choose' | 'manual'
 
@@ -39,10 +43,14 @@ export function SampleRegisterDialogs({
   const navigate = useNavigate()
   const [, setSearch] = useSearchParams()
   const [dirty, setDirty] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [localLeave, setLocalLeave] = useState<'choose' | 'close' | null>(null)
   const ignoreDirty = useRef(false)
   const switched = organizationId !== urlOrganizationId
   const activeOrg = dirty ? organizationId : urlOrganizationId
+  const registry = useGetSampleRegistryConfigQuery(activeOrg, { skip: step !== 'manual', refetchOnMountOrArgChange: true })
+  const canConfigure = useHasOrganizationGrant('constructor.schema', 'update', activeOrg)
+  const setupNeeded = Boolean(registry.currentData && (constructorFillNeedsSetup(registry.currentData) || constructorFillConflictsWithRegistration(registry.currentData)))
   const leave = useLeaveGuard(dirty && step === 'manual')
   const reportDirty = useCallback((value: boolean) => {
     if (ignoreDirty.current) return
@@ -135,6 +143,26 @@ export function SampleRegisterDialogs({
             <DialogDescription className="sr-only">{t('samples.registration.lead')}</DialogDescription>
           </DialogHeader>
           {step === 'manual' ? (
+            !registry.currentData ? (
+              <div className="px-6 py-5">
+                <p role="status" className="text-sm text-muted-foreground">{registry.isError ? t('samples.settings.load-error') : t('samples.constructor-fill.loading')}</p>
+                {registry.isError ? <Button type="button" className="mt-3" onClick={() => void registry.refetch()}>{t('samples.retry')}</Button> : null}
+              </div>
+            ) : setupNeeded ? (
+              <div className="flex min-h-0 flex-1 flex-col">
+                <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+                  <p role="status" className="text-sm">{constructorFillConflictsWithRegistration(registry.currentData) ? t('samples.constructor-fill.conflict') : t('samples.constructor-fill.setup-required')}</p>
+                  {!canConfigure ? <p className="mt-3 text-sm text-muted-foreground">{t('samples.constructor-fill.setup-no-permission')}</p> : null}
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border px-6 py-4">
+                  <Button type="button" variant="ghost" onClick={() => onStepChange('choose')}>{t('samples.registration.back-choice')}</Button>
+                  <div className="flex flex-wrap gap-2">
+                    {canConfigure ? <Button type="button" onClick={() => setSettingsOpen(true)}>{t('samples.constructor-fill.setup-open')}</Button> : null}
+                    <Button type="button" variant="outline" onClick={closeAll}>{t('samples.registration.cancel')}</Button>
+                  </div>
+                </div>
+              </div>
+            ) : (
             <RegistrationForm
               key={activeOrg}
               organizationId={activeOrg}
@@ -143,10 +171,13 @@ export function SampleRegisterDialogs({
               onBack={() => ask('choose')}
               onCancel={() => ask('close')}
               onFinish={closeAll}
+              onOpenSettings={canConfigure ? () => setSettingsOpen(true) : undefined}
             />
+            )
           ) : null}
         </DialogContent>
       </Dialog>
+      <SampleRegistrySettings organizationId={organizationId} open={settingsOpen} onOpenChange={setSettingsOpen} initialSection="fields" />
       <AlertDialog open={leave.nextUrl != null || localLeave != null}>
         <AlertDialogContent>
           <AlertDialogHeader>

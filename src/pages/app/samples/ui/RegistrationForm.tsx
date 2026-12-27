@@ -7,7 +7,8 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useDispatch } from 'react-redux'
 import type { AppDispatch } from '../../../../app/store/store'
-import { buildConstructorFillOrigin, constructorFillConflictsWithRegistration, constructorFillEditRegistryField, constructorFillEnabled, constructorFillFields, constructorFillMissing, constructorFillRegistryValues, constructorFillRootNodeId, constructorFillSlots, constructorFillWritable, emptyConstructorFillState, useCreateSampleMutation, type ConstructorFillState, type RegisterSampleInput } from '../../../../entities/sample'
+import { useGetSessionAccessQuery } from '../../../../entities/access'
+import { buildConstructorFillOrigin, constructorFillConflictsWithRegistration, constructorFillEditRegistryField, constructorFillEnabled, constructorFillFields, constructorFillMissing, constructorFillNeedsSetup, constructorFillRegistryValues, constructorFillRootNodeId, constructorFillSlots, constructorFillWritable, emptyConstructorFillState, useCreateSampleMutation, type ConstructorFillState, type RegisterSampleInput } from '../../../../entities/sample'
 import type { ConstructorSyncRecord } from '../../../../entities/sample/model/constructor-sync'
 import { useHasOrganizationGrant } from '../../../../features/org-project-selector/model/useWorkspaceSection'
 import { Button } from '../../../../shared/ui/button'
@@ -22,7 +23,7 @@ import { ConstructorSampleOrigin } from './ConstructorSampleOrigin'
 import { ConstructorFillOrigin } from './ConstructorFillOrigin'
 import { SampleSchemaFields } from './SampleSchemaFields'
 
-export function RegistrationForm({ organizationId, suspended, onDirty, onBack, onCancel, onFinish }: { organizationId: number; suspended: boolean; onDirty: (dirty: boolean) => void; onBack: () => void; onCancel: () => void; onFinish: () => void }) {
+export function RegistrationForm({ organizationId, suspended, onDirty, onBack, onCancel, onFinish, onOpenSettings }: { organizationId: number; suspended: boolean; onDirty: (dirty: boolean) => void; onBack: () => void; onCancel: () => void; onFinish: () => void; onOpenSettings?: () => void }) {
   const { t } = useTranslation()
   const config = useSampleSchema(organizationId)
   const fillConflict = constructorFillConflictsWithRegistration(config)
@@ -33,6 +34,9 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
   const fillSchema = useMemo(() => ({ nodes: entryNodes.data ?? [], fields: entryFields.data ?? [] }), [entryNodes.data, entryFields.data])
   const fillSlots = useMemo(() => fillEnabled ? constructorFillSlots(fillSchema, config) : [], [fillEnabled, fillSchema, config])
   const canCreateFill = useHasOrganizationGrant('constructor.records', 'create', organizationId)
+  const mockMode = import.meta.env.VITE_API_MODE === 'mock'
+  const access = useGetSessionAccessQuery(undefined, { skip: !mockMode })
+  const grantsReady = !mockMode || access.isError || (access.isSuccess && access.data?.accessState === 'ready')
   const [fillRecords, setFillRecords] = useState<Record<number, ConstructorSyncRecord[]>>({})
   const tabs = useMemo(() => [
     ...sampleSchemaGroups(config).map(group => ({ id: group.stepId, label: group.label })),
@@ -45,6 +49,7 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
   const [draftHistory, setDraftHistory] = useState<Array<{ id: string; at: string; text: string }>>([])
   const [originDrafts, setOriginDrafts] = useState<OriginDraftRecord[]>([])
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const [attempted, setAttempted] = useState(false)
   const [busy, setBusy] = useState(false)
   const saving = useRef(false)
   const fillBaseline = useRef('')
@@ -58,14 +63,14 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
   const visibleTab = tabs.some(tab => tab.id === activeTab) ? activeTab : (tabs[0]?.id ?? '')
   useEffect(() => { setErrors({}); if (config.constructorRegistration) setValues(current => ({ ...current, sampleType: 'Другое' })) }, [config])
   useEffect(() => {
-    if (!fillSlots.length) return
+    if (!fillSlots.length || !grantsReady) return
     setFillState(current => {
       if (Object.keys(current).length) return current
-      const empty = emptyConstructorFillState(fillSlots)
+      const empty = emptyConstructorFillState(fillSlots, { canCreate: canCreateFill })
       fillBaseline.current = JSON.stringify(empty)
       return empty
     })
-  }, [fillSlots])
+  }, [canCreateFill, fillSlots, grantsReady])
   useEffect(() => {
     if (!fillEnabled || !entryNodes.data || !fillSlots.length) return
     let active = true
@@ -125,6 +130,7 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
   }
   async function save(mode: 'finish' | 'continue') {
     if (saving.current || suspended || documents.loading || documents.error) return
+    setAttempted(true)
     if (!config.constructorRegistration && values['constructor-draft-signature'] && values['constructor-draft-signature'] !== JSON.stringify(originDrafts)) { toast.error('Связанные записи изменены. Нажмите «Использовать выбранные поля», чтобы обновить данные пробы.'); return }
     const current = config
     const issues = validateSampleSchema(current, effectiveValues)
@@ -191,7 +197,7 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
         const next = Object.fromEntries(Object.entries(persistedValues).filter(([key]) => current.fields.some(field => field.system && field.id === key) || key.startsWith('constructor-') || key.startsWith('custom-constructor-')))
         setValues({ ...next, externalCode: '', container: '', quantity: '', conditions: '', photo: '' })
         if (fillSlots.length) {
-          const empty = emptyConstructorFillState(fillSlots)
+          const empty = emptyConstructorFillState(fillSlots, { canCreate: canCreateFill })
           const remapped = result.constructorRecordIds ?? {}
           const kept = Object.fromEntries(fillSlots.map(slot => {
             if (slot.depth === 0) return [slot.key, empty[slot.key]]
@@ -214,6 +220,32 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
     } finally { saving.current = false; setBusy(false) }
   }
   const showOriginTools = visibleTab === originTab
+  if (fillConflict) {
+    return <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+        <p role="status" className="text-sm">{t('samples.constructor-fill.conflict')}</p>
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border px-6 py-4">
+        <Button type="button" variant="ghost" onClick={onBack}>{t('samples.registration.back-choice')}</Button>
+        <Button type="button" variant="outline" onClick={onCancel}>{t('samples.registration.cancel')}</Button>
+      </div>
+    </div>
+  }
+  if (constructorFillNeedsSetup(config)) {
+    return <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+        <p role="status" className="text-sm">{t('samples.constructor-fill.setup-required')}</p>
+        {!onOpenSettings ? <p className="mt-3 text-sm text-muted-foreground">{t('samples.constructor-fill.setup-no-permission')}</p> : null}
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border px-6 py-4">
+        <Button type="button" variant="ghost" onClick={onBack}>{t('samples.registration.back-choice')}</Button>
+        <div className="flex flex-wrap gap-2">
+          {onOpenSettings ? <Button type="button" onClick={onOpenSettings}>{t('samples.constructor-fill.setup-open')}</Button> : null}
+          <Button type="button" variant="outline" onClick={onCancel}>{t('samples.registration.cancel')}</Button>
+        </div>
+      </div>
+    </div>
+  }
   return <form noValidate aria-busy={busy} onSubmit={(event: FormEvent) => { event.preventDefault(); void save('finish') }} className="flex min-h-0 min-w-0 flex-1 flex-col">
     <div className="shrink-0 border-b border-border px-6 py-3">
       <p className="text-sm text-muted-foreground">{t('samples.registration.id-hint')}</p>
@@ -237,9 +269,7 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
       </TabsList>
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
         {registeredCount ? <p role="status" className="mb-4 text-sm">{t('samples.registration.saved-count', { total: registeredCount })}</p> : null}
-        {fillConflict ? <p role="alert" className="mb-4 text-sm text-destructive">{t('samples.constructor-fill.conflict')}</p> : null}
-        {fillEnabled && !constructorFillRootNodeId(config) ? <p role="alert" className="mb-4 text-sm text-destructive">{t('samples.constructor-fill.root-unconfirmed')}</p> : null}
-        {showOriginTools && fillEnabled ? <div className="mb-4"><ConstructorFillOrigin organizationId={organizationId} config={config} disabled={locked} state={fillState} activeTab={visibleTab} onChange={setFillState} onRevealField={revealField} /></div> : null}
+        {showOriginTools && fillEnabled ? <div className="mb-4"><ConstructorFillOrigin organizationId={organizationId} config={config} disabled={locked} state={fillState} activeTab={visibleTab} showMissing={attempted} onChange={setFillState} onRevealField={revealField} /></div> : null}
         {showOriginTools && config.constructorEnabled && !config.constructorRegistration && !fillEnabled ? <Card className="mb-4 p-4"><details><summary className="cursor-pointer text-sm font-medium">Выбрать связанные данные из конструктора БД</summary><div className="mt-4"><ConstructorSampleOrigin key={registeredCount} organizationId={organizationId} disabled={locked} drafts={originDrafts} onDrafts={setOriginDrafts} onApply={(custom, origin) => {
           setValues(previous => ({ ...Object.fromEntries(Object.entries(previous).filter(([key]) => !key.startsWith('custom-constructor-') && !key.startsWith('constructor-'))), ...custom, 'constructor-draft-signature': JSON.stringify(originDrafts), ...origin, sampleType: 'Другое' })); setErrors({}); toast.success('Связанные данные подключены')
         }} /></div></details></Card> : null}
