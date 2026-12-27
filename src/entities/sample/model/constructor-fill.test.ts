@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AdminPanelGroup, AdminPanelNode } from '../../admin/model/types'
 import { assignConstructorFillRecord, buildConstructorFillOrigin, constructorFillCompatibleRecords, constructorFillDraftIds, constructorFillEditRegistryField, constructorFillEnabled, constructorFillMissing, constructorFillNeedsSetup, constructorFillRegistryValues, constructorFillReplaceChoice, constructorFillSlots, constructorFillUnselected, constructorFillWritable, constructorPathKey, emptyConstructorFillState, type ConstructorFillState } from './constructor-fill'
 import type { SampleRegistryConfig, SampleRegistryField } from './registry-config'
-import { defaultSampleRegistryConfig, sampleConstructorRootNodeId, sampleConstructorSuggestedRootNodeId } from './registry-config'
+import { defaultSampleRegistryConfig, resolveSampleConstructorRoot, sampleConstructorRootNodeId, sampleConstructorSuggestedRootNodeId } from './registry-config'
 
 const nodes = [
   { id: 1, name_ru: 'Specimen', name_en: 'Specimen' },
@@ -140,13 +140,33 @@ describe('constructor fill slots', () => {
     expect(constructorFillSlots(schema, { ...config(), constructorRegistration: { nodeIds: [1] } })).toEqual([])
   })
 
-  it('does not treat a shared binding root as a confirmed sample root', () => {
-    const unconfirmed = { ...config(), constructorRootNodeId: undefined }
-    expect(sampleConstructorRootNodeId(unconfirmed)).toBeUndefined()
-    expect(sampleConstructorSuggestedRootNodeId(unconfirmed)).toBe(1)
-    expect(constructorFillSlots(schema, unconfirmed)).toEqual([])
-    expect(constructorFillNeedsSetup(unconfirmed)).toBe(true)
-    expect(constructorFillNeedsSetup(config())).toBe(false)
+  it('resolves a unique binding root when constructorRootNodeId is absent', () => {
+    const legacy = { ...config(), constructorRootNodeId: undefined }
+    expect(sampleConstructorRootNodeId(legacy)).toBeUndefined()
+    expect(sampleConstructorSuggestedRootNodeId(legacy)).toBe(1)
+    expect(resolveSampleConstructorRoot(legacy, { nodes: schema.nodes })).toEqual({ status: 'ok', nodeId: 1 })
+    expect(constructorFillSlots(schema, legacy).map(slot => slot.nodeId)).toEqual([4, 3, 2, 1])
+    expect(constructorFillNeedsSetup(legacy, schema)).toBe(false)
+    expect(constructorFillNeedsSetup(config(), schema)).toBe(false)
+  })
+
+  it('rejects mixed binding roots and a root that disagrees with the steel sample entity', () => {
+    const mixed = {
+      ...config(),
+      constructorRootNodeId: undefined,
+      fields: [...config().fields, { ...fill('custom-other', 11, []), constructorRead: { rootNodeId: 2, steps: [], fieldId: 11 } }],
+    }
+    expect(resolveSampleConstructorRoot(mixed, { nodes: schema.nodes })).toEqual({ status: 'ambiguous' })
+    expect(constructorFillSlots(schema, mixed)).toEqual([])
+    const steelSchema = { ...schema, nodes: schema.nodes.map(node => node.id === 1 ? { ...node, template_key: 'steel-node-7' } : node) }
+    const relatedRoot = {
+      ...config(),
+      constructorRootNodeId: undefined,
+      fields: config().fields.map(field => ({ ...field, constructorRead: { ...field.constructorRead!, rootNodeId: 2, steps: [] } })),
+    }
+    expect(resolveSampleConstructorRoot(relatedRoot, { nodes: steelSchema.nodes })).toEqual({ status: 'mismatch', nodeId: 2, expectedNodeId: 1 })
+    expect(constructorFillSlots(steelSchema, relatedRoot)).toEqual([])
+    expect(resolveSampleConstructorRoot(config(), { nodes: schema.nodes, sampleBindingNodeIds: [2] })).toEqual({ status: 'mismatch', nodeId: 1, expectedNodeId: 2 })
   })
 
   it('defaults new registration to creating related records and keeps existing records read-only', () => {

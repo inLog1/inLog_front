@@ -8,7 +8,7 @@ import { toast } from 'sonner'
 import { useDispatch } from 'react-redux'
 import type { AppDispatch } from '../../../../app/store/store'
 import { useGetSessionAccessQuery } from '../../../../entities/access'
-import { buildConstructorFillOrigin, constructorFillConflictsWithRegistration, constructorFillEditRegistryField, constructorFillEnabled, constructorFillFields, constructorFillMissing, constructorFillNeedsSetup, constructorFillRegistryValues, constructorFillRootNodeId, constructorFillSlots, constructorFillWritable, emptyConstructorFillState, useCreateSampleMutation, type ConstructorFillState, type RegisterSampleInput } from '../../../../entities/sample'
+import { buildConstructorFillOrigin, constructorFillConflictsWithRegistration, constructorFillEditRegistryField, constructorFillEnabled, constructorFillFields, constructorFillMissing, constructorFillRegistryValues, constructorFillRootNodeId, constructorFillRootProblem, constructorFillSlots, constructorFillWritable, emptyConstructorFillState, useCreateSampleMutation, type ConstructorFillState, type RegisterSampleInput } from '../../../../entities/sample'
 import type { ConstructorSyncRecord } from '../../../../entities/sample/model/constructor-sync'
 import { useHasOrganizationGrant } from '../../../../features/org-project-selector/model/useWorkspaceSection'
 import { Button } from '../../../../shared/ui/button'
@@ -32,6 +32,9 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
   const entryFields = useGetAdminPanelGroupsQuery({ organizationId }, { skip: !config.constructorRegistration && !fillEnabled })
   const dispatch = useDispatch<AppDispatch>()
   const fillSchema = useMemo(() => ({ nodes: entryNodes.data ?? [], fields: entryFields.data ?? [] }), [entryNodes.data, entryFields.data])
+  const fillSchemaReady = Boolean(entryNodes.data && entryFields.data)
+  const fillRootProblem = fillEnabled && fillSchemaReady ? constructorFillRootProblem(config, fillSchema) : undefined
+  const fillRootId = fillEnabled ? constructorFillRootNodeId(config, fillSchemaReady ? fillSchema : undefined) : undefined
   const fillSlots = useMemo(() => fillEnabled ? constructorFillSlots(fillSchema, config) : [], [fillEnabled, fillSchema, config])
   const canCreateFill = useHasOrganizationGrant('constructor.records', 'create', organizationId)
   const mockMode = import.meta.env.VITE_API_MODE === 'mock'
@@ -137,7 +140,8 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
     setErrors(issues)
     if (Object.keys(issues).length) { revealField(Object.keys(issues)[0]); return }
     if (fillConflict) { toast.error(t('samples.constructor-fill.conflict')); return }
-    if (fillEnabled && !constructorFillRootNodeId(current)) { toast.error(t('samples.constructor-fill.root-unconfirmed')); return }
+    if (fillEnabled && fillRootProblem) { toast.error(t('samples.constructor-fill.root-' + fillRootProblem)); return }
+    if (fillEnabled && !constructorFillRootNodeId(current, fillSchemaReady ? fillSchema : undefined)) { toast.error(t('samples.constructor-fill.root-unresolved')); return }
     if (fillEnabled) {
       const missing = constructorFillMissing(fillSchema, fillSlots, fillState)
       if (missing) {
@@ -220,32 +224,7 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
     } finally { saving.current = false; setBusy(false) }
   }
   const showOriginTools = visibleTab === originTab
-  if (fillConflict) {
-    return <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-        <p role="status" className="text-sm">{t('samples.constructor-fill.conflict')}</p>
-      </div>
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onBack}>{t('samples.registration.back-choice')}</Button>
-        <Button type="button" variant="outline" onClick={onCancel}>{t('samples.registration.cancel')}</Button>
-      </div>
-    </div>
-  }
-  if (constructorFillNeedsSetup(config)) {
-    return <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-        <p role="status" className="text-sm">{t('samples.constructor-fill.setup-required')}</p>
-        {!onOpenSettings ? <p className="mt-3 text-sm text-muted-foreground">{t('samples.constructor-fill.setup-no-permission')}</p> : null}
-      </div>
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onBack}>{t('samples.registration.back-choice')}</Button>
-        <div className="flex flex-wrap gap-2">
-          {onOpenSettings ? <Button type="button" onClick={onOpenSettings}>{t('samples.constructor-fill.setup-open')}</Button> : null}
-          <Button type="button" variant="outline" onClick={onCancel}>{t('samples.registration.cancel')}</Button>
-        </div>
-      </div>
-    </div>
-  }
+  const fillBlocked = fillConflict || Boolean(fillRootProblem) || (fillEnabled && fillSchemaReady && !fillRootId)
   return <form noValidate aria-busy={busy} onSubmit={(event: FormEvent) => { event.preventDefault(); void save('finish') }} className="flex min-h-0 min-w-0 flex-1 flex-col">
     <div className="shrink-0 border-b border-border px-6 py-3">
       <p className="text-sm text-muted-foreground">{t('samples.registration.id-hint')}</p>
@@ -269,6 +248,10 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
       </TabsList>
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
         {registeredCount ? <p role="status" className="mb-4 text-sm">{t('samples.registration.saved-count', { total: registeredCount })}</p> : null}
+        {fillConflict ? <p role="alert" className="mb-4 text-sm text-destructive">{t('samples.constructor-fill.conflict')}</p> : null}
+        {fillRootProblem ? <p role="alert" className="mb-4 text-sm text-destructive">{t('samples.constructor-fill.root-' + fillRootProblem)}</p> : null}
+        {fillEnabled && fillSchemaReady && !fillRootId && !fillRootProblem ? <p role="alert" className="mb-4 text-sm text-destructive">{t('samples.constructor-fill.root-unresolved')}</p> : null}
+        {(fillConflict || fillRootProblem || (fillEnabled && fillSchemaReady && !fillRootId)) && onOpenSettings ? <p className="mb-4"><Button type="button" variant="outline" size="sm" onClick={onOpenSettings}>{t('samples.constructor-fill.setup-open')}</Button></p> : null}
         {showOriginTools && fillEnabled ? <div className="mb-4"><ConstructorFillOrigin organizationId={organizationId} config={config} disabled={locked} state={fillState} activeTab={visibleTab} showMissing={attempted} onChange={setFillState} onRevealField={revealField} /></div> : null}
         {showOriginTools && config.constructorEnabled && !config.constructorRegistration && !fillEnabled ? <Card className="mb-4 p-4"><details><summary className="cursor-pointer text-sm font-medium">Выбрать связанные данные из конструктора БД</summary><div className="mt-4"><ConstructorSampleOrigin key={registeredCount} organizationId={organizationId} disabled={locked} drafts={originDrafts} onDrafts={setOriginDrafts} onApply={(custom, origin) => {
           setValues(previous => ({ ...Object.fromEntries(Object.entries(previous).filter(([key]) => !key.startsWith('custom-constructor-') && !key.startsWith('constructor-'))), ...custom, 'constructor-draft-signature': JSON.stringify(originDrafts), ...origin, sampleType: 'Другое' })); setErrors({}); toast.success('Связанные данные подключены')
@@ -285,8 +268,8 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
       <Button type="button" variant="ghost" disabled={busy} onClick={onBack}>{t('samples.registration.back-choice')}</Button>
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>{registeredCount ? t('samples.registration.finish') : t('samples.registration.cancel')}</Button>
-        <Button type="button" variant="outline" disabled={locked || fillConflict || (fillEnabled && !constructorFillRootNodeId(config))} onClick={() => void save('continue')}>{t('samples.registration.submit-another')}</Button>
-        <Button type="submit" disabled={locked || fillConflict || (fillEnabled && !constructorFillRootNodeId(config))}>{busy ? t('samples.registration.saving') : t('samples.registration.submit')}</Button>
+        <Button type="button" variant="outline" disabled={locked || fillBlocked} onClick={() => void save('continue')}>{t('samples.registration.submit-another')}</Button>
+        <Button type="submit" disabled={locked || fillBlocked}>{busy ? t('samples.registration.saving') : t('samples.registration.submit')}</Button>
       </div>
     </div>
   </form>

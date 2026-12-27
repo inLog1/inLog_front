@@ -1,4 +1,4 @@
-import { constructorFillConflictsWithRegistration, constructorReadKey, describeConstructorRead, sampleConstructorReadRoots, type ConstructorReadSchema } from '../../../entities/sample'
+import { constructorFillConflictsWithRegistration, constructorReadKey, describeConstructorRead, resolveSampleConstructorRoot, sampleConstructorReadRoots, type ConstructorReadSchema } from '../../../entities/sample'
 import { listFields, listNodes } from '../constructor/service'
 import { readDirectory } from '../personnel/directories'
 import { directoryBelongsToSection } from '../../../entities/personnel/model/directory-sections'
@@ -132,14 +132,18 @@ export function saveRegistryConfig(state: MockState, token: string | null, organ
   const paths = new Set<string>()
   const readRoots = new Set(sampleConstructorReadRoots(config))
   const addsRead = config.fields.some(field => field.constructorRead && !previousFields.get(field.id)?.constructorRead)
-  const requestedRoot = config.constructorRootNodeId ?? current.constructorRootNodeId
-  // Every projection in a registry shares the explicitly selected sample root.
-  if (addsRead && requestedRoot == null) return bad()
+  const sampleBindingNodeIds = (state.samples ?? []).flatMap(sample => sample.organizationId === organizationId && sample.constructorBinding ? [sample.constructorBinding.nodeId] : [])
+  const signs = { nodes: readSchema?.nodes ?? state.constructorNodes.filter(node => node.organizationId === organizationId).map(node => ({ id: node.id, template_key: node.templateKey })), sampleBindingNodeIds }
+  const resolvedRoot = resolveSampleConstructorRoot({ ...config, constructorRootNodeId: config.constructorRootNodeId ?? current.constructorRootNodeId }, signs)
+  // Every projection in a registry shares one sample root inferred from saved paths.
   if (addsRead && readRoots.size !== 1) return bad()
   if (readRoots.size > 1) return bad()
-  if (requestedRoot != null && [...readRoots].some(root => root !== requestedRoot)) return bad()
+  if (resolvedRoot && resolvedRoot.status !== 'ok' && (readRoots.size > 0 || config.constructorRootNodeId != null || current.constructorRootNodeId != null)) {
+    return problem(state, 400, 'invalid_sample_registry', { detail: resolvedRoot.status === 'ambiguous' ? 'Поля конструктора используют разные корневые сущности.' : resolvedRoot.status === 'missing' ? 'Корневая сущность пробы недоступна в конструкторе БД.' : 'Корневая сущность пробы не совпадает с сохранёнными связями или сущностью пробы.' })
+  }
   if (config.constructorRootNodeId != null && current.constructorRootNodeId != null && config.constructorRootNodeId !== current.constructorRootNodeId && current.fields.some(field => field.constructorRead)) return bad()
   if (config.constructorRootNodeId != null && [...readRoots].some(root => root !== config.constructorRootNodeId)) return bad()
+  if (resolvedRoot?.status === 'ok' && [...readRoots].some(root => root !== resolvedRoot.nodeId)) return bad()
   for (const field of config.fields) {
     const previous = previousFields.get(field.id)
     if (previous?.constructorRead && !field.constructorRead) return bad()
@@ -191,7 +195,11 @@ export function saveRegistryConfig(state: MockState, token: string | null, organ
     if (!source || source.type !== field.type) return { ...field, sourceState: 'missing' as const }
     return { ...field, label: field.customLabel ? field.label : source.label, sourceName: source.label, sourceLabel: source.sourceLabel, sourceState: 'active' as const }
   })
-  const constructorRootNodeId = config.constructorRootNodeId ?? current.constructorRootNodeId
+  const constructorRootNodeId = readRoots.size === 0
+    ? undefined
+    : resolvedRoot?.status === 'ok'
+      ? resolvedRoot.nodeId
+      : (config.constructorRootNodeId ?? current.constructorRootNodeId)
   const next = {...config, fields, customSections: config.customSections !== undefined ? customSampleSections(config) : customSampleSections(current), revision: (current.revision ?? 0) + 1, constructorEnabled: current.constructorEnabled, constructorRootNodeId}
   return done({...state, sampleRegistrySettings: {...state.sampleRegistrySettings, [organizationId]: next}}, 200, next)
 }

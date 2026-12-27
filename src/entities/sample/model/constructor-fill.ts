@@ -1,7 +1,7 @@
 import type { AdminPanelGroup } from '../../admin/model/types'
 import { parseDirectoryRef, parseRecordRef } from '../../admin/model/constructor-refs'
 import { constructorReadFieldType, describeConstructorRead, type ConstructorReadSchema } from './constructor-read'
-import { constructorFillConflictsWithRegistration, sampleConstructorRootNodeId, type ConstructorReadBinding, type SampleRegistryConfig, type SampleRegistryField } from './registry-config'
+import { constructorFillConflictsWithRegistration, resolveSampleConstructorRoot, sampleConstructorRootNodeIdResolved, type ConstructorReadBinding, type SampleConstructorRootSigns, type SampleRegistryConfig, type SampleRegistryField } from './registry-config'
 import type { ConstructorSyncRecord } from './constructor-sync'
 import type { ConstructorDraftRecord } from './contracts'
 
@@ -82,8 +82,19 @@ export function constructorFillRegistryValues(
   return values
 }
 
-export function constructorFillRootNodeId(config: SampleRegistryConfig): number | undefined {
-  return sampleConstructorRootNodeId(config)
+export function constructorFillRootSigns(schema?: ConstructorReadSchema, sampleBindingNodeIds?: number[]): SampleConstructorRootSigns | undefined {
+  if (!schema && !sampleBindingNodeIds?.length) return undefined
+  return { nodes: schema?.nodes, sampleBindingNodeIds }
+}
+
+export function constructorFillRootNodeId(config: SampleRegistryConfig, schema?: ConstructorReadSchema, sampleBindingNodeIds?: number[]): number | undefined {
+  return sampleConstructorRootNodeIdResolved(config, constructorFillRootSigns(schema, sampleBindingNodeIds))
+}
+
+export function constructorFillRootProblem(config: SampleRegistryConfig, schema?: ConstructorReadSchema, sampleBindingNodeIds?: number[]): 'ambiguous' | 'mismatch' | 'missing' | undefined {
+  const resolved = resolveSampleConstructorRoot(config, constructorFillRootSigns(schema, sampleBindingNodeIds))
+  if (!resolved || resolved.status === 'ok') return undefined
+  return resolved.status
 }
 
 export function constructorFillWritable(slots: ConstructorFillSlot[], state: ConstructorFillState, field: SampleRegistryField): boolean {
@@ -101,8 +112,8 @@ export function constructorFillUnselected(slots: ConstructorFillSlot[], state: C
   return choice?.mode !== 'create' && choice?.recordId == null
 }
 
-export function constructorFillNeedsSetup(config: SampleRegistryConfig): boolean {
-  return constructorFillFields(config).length > 0 && !config.constructorRegistration && !constructorFillRootNodeId(config)
+export function constructorFillNeedsSetup(config: SampleRegistryConfig, schema?: ConstructorReadSchema, sampleBindingNodeIds?: number[]): boolean {
+  return constructorFillFields(config).length > 0 && !config.constructorRegistration && !constructorFillRootNodeId(config, schema, sampleBindingNodeIds)
 }
 
 /** Manual registration writes fill attributes into the draft of a new related record. Existing records stay unchanged. */
@@ -148,7 +159,7 @@ function requiredExtraFields(schema: ConstructorReadSchema, scope: Scope, connec
 export function constructorFillSlots(schema: ConstructorReadSchema, config: SampleRegistryConfig): ConstructorFillSlot[] {
   const fields = constructorFillFields(config)
   if (!fields.length || constructorFillConflictsWithRegistration(config)) return []
-  const rootNodeId = constructorFillRootNodeId(config)
+  const rootNodeId = constructorFillRootNodeId(config, schema)
   if (!rootNodeId || fields.some(field => field.constructorRead!.rootNodeId !== rootNodeId)) return []
   if (!schema.nodes.some(node => node.id === rootNodeId)) return []
   const slots = new Map<string, ConstructorFillSlot>()

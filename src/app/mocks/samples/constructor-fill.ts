@@ -3,6 +3,7 @@ import {
   constructorFillConflictsWithRegistration,
   constructorFillFields,
   constructorFillRootNodeId,
+  constructorFillRootProblem,
   constructorFillSlots,
   describeConstructorRead,
   type ConstructorReadSchema,
@@ -48,9 +49,20 @@ export function validateConstructorFillOrigin(state: MockState, token: string | 
   if (!origin.fill) return fail(state, 400, 'invalid_parent', { field: 'field', detail: 'Заполните связанные записи конструктора БД.' })
   const schema = schemaOf(state, token, organizationId)
   if (!schema) return fail(state, 403, 'forbidden', { detail: 'Недостаточно прав для чтения конструктора БД.' })
-  const configuredRoot = constructorFillRootNodeId(config)
+  const sampleBindingNodeIds = (state.samples ?? []).flatMap(sample => sample.organizationId === organizationId && sample.constructorBinding ? [sample.constructorBinding.nodeId] : [])
+  const rootProblem = constructorFillRootProblem(config, schema, sampleBindingNodeIds)
+  if (rootProblem === 'ambiguous') {
+    return fail(state, 400, 'invalid_parent', { field: 'field', detail: 'Поля конструктора используют разные корневые сущности.' })
+  }
+  if (rootProblem === 'mismatch') {
+    return fail(state, 400, 'invalid_parent', { field: 'field', detail: 'Корневая сущность пробы не совпадает с сохранёнными связями или сущностью пробы.' })
+  }
+  if (rootProblem === 'missing') {
+    return fail(state, 400, 'invalid_parent', { field: 'field', detail: 'Корневая сущность пробы недоступна в конструкторе БД.' })
+  }
+  const configuredRoot = constructorFillRootNodeId(config, schema, sampleBindingNodeIds)
   if (!configuredRoot) {
-    return fail(state, 400, 'invalid_parent', { field: 'field', detail: 'Корневая сущность пробы не подтверждена в настройках реестра.' })
+    return fail(state, 400, 'invalid_parent', { field: 'field', detail: 'Не удалось определить корневую сущность пробы по сохранённым связям конструктора.' })
   }
   const slots = constructorFillSlots(schema, config)
   const root = slots.find(slot => slot.depth === 0)

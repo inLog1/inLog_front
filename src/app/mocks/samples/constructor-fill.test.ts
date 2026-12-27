@@ -63,7 +63,7 @@ function setupChain() {
 
 function saveFill(setup: ReturnType<typeof setupChain>, fields = setup.bindings) {
   const config = registryConfig(setup.state, setup.org)
-  const saved = saveRegistryConfig(setup.state, setup.token, setup.org, { ...config, constructorRootNodeId: setup.sampleId, fields: [...config.fields, ...fields] })
+  const saved = saveRegistryConfig(setup.state, setup.token, setup.org, { ...config, fields: [...config.fields, ...fields] })
   expect(saved.status, JSON.stringify(saved.body)).toBe(200)
   return saved
 }
@@ -365,32 +365,22 @@ describe('constructor fill registration', () => {
     expect(foreign.status).not.toBe(200)
   })
 
-  it('blocks fill registration until the sample root is confirmed and does not infer it from old bindings', () => {
+  it('registers an old configuration that has constructor paths and no stored constructorRootNodeId', () => {
     const setup = setupChain()
     const saved = saveFill(setup)
-    const full = fillStateFor(setup, saved.state, {
+    expect((saved.body as SampleRegistryConfig).constructorRootNodeId).toBe(setup.sampleId)
+    const stored = { ...(saved.body as SampleRegistryConfig), constructorRootNodeId: undefined }
+    const oldState = { ...saved.state, sampleRegistrySettings: { ...saved.state.sampleRegistrySettings, [setup.org]: stored } }
+    const full = fillStateFor(setup, oldState, {
       [setup.areaId]: { mode: 'create', values: { [setup.areaName]: 'North' } },
       [setup.padId]: { mode: 'create', values: { [setup.padName]: 'Pad-5' } },
       [setup.holeId]: { mode: 'create', values: { [setup.holeName]: 'H-125' } },
     })
-    const stored = { ...(saved.body as SampleRegistryConfig), constructorRootNodeId: undefined }
-    const oldState = { ...saved.state, sampleRegistrySettings: { ...saved.state.sampleRegistrySettings, [setup.org]: stored } }
-    const beforeRecords = oldState.constructorRecords
-    const beforeSamples = oldState.samples
-    const rejected = registerSample(oldState, setup.token, { ...sampleInput, constructorOrigin: full.origin })
-    expect(rejected.status).toBe(400)
-    expect(rejected.state).toBe(oldState)
-    expect(rejected.state.constructorRecords).toBe(beforeRecords)
-    expect(rejected.state.samples).toBe(beforeSamples)
-    const unchanged = saveRegistryConfig(oldState, setup.token, setup.org, registryConfig(oldState, setup.org))
-    expect(unchanged.status, JSON.stringify(unchanged.body)).toBe(200)
-    expect((unchanged.body as SampleRegistryConfig).constructorRootNodeId).toBeUndefined()
-    const confirmed = saveRegistryConfig(unchanged.state, setup.token, setup.org, { ...registryConfig(unchanged.state, setup.org), constructorRootNodeId: setup.sampleId })
-    expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(200)
-    expect((confirmed.body as SampleRegistryConfig).constructorRootNodeId).toBe(setup.sampleId)
-    const created = registerSample(confirmed.state, setup.token, { ...sampleInput, constructorOrigin: full.origin })
+    const created = registerSample(oldState, setup.token, { ...sampleInput, constructorOrigin: full.origin })
     expect(created.status, JSON.stringify(created.body)).toBe(201)
     expect(created.state.constructorRecords.filter(row => row.nodeId === setup.sampleId)).toHaveLength(1)
+    const sample = (created.body as { sample: Sample }).sample
+    expect(sample.constructorBinding?.nodeId).toBe(setup.sampleId)
   })
 
   it('rejects extra constructor drafts without creating a second root record', () => {
@@ -417,31 +407,57 @@ describe('constructor fill registration', () => {
     expect(created.state.constructorRecords).toHaveLength(before + 4)
   })
 
-  it('does not confirm an unconfirmed root when other registry settings or fields are saved', () => {
+  it('writes constructorRootNodeId automatically from saved constructor bindings', () => {
     const setup = setupChain()
     const saved = saveFill(setup)
+    expect((saved.body as SampleRegistryConfig).constructorRootNodeId).toBe(setup.sampleId)
     const stored = { ...(saved.body as SampleRegistryConfig), constructorRootNodeId: undefined }
     const oldState = { ...saved.state, sampleRegistrySettings: { ...saved.state.sampleRegistrySettings, [setup.org]: stored } }
     const current = registryConfig(oldState, setup.org)
     const cardField: SampleRegistryField = { id: 'custom-note', label: 'Заметка', type: 'text', source: 'card', section: 'origin', visible: true, filterable: true, sortable: true }
     const edited = saveRegistryConfig(oldState, setup.token, setup.org, { ...current, fields: [...current.fields, cardField] })
     expect(edited.status, JSON.stringify(edited.body)).toBe(200)
-    expect((edited.body as SampleRegistryConfig).constructorRootNodeId).toBeUndefined()
-    const renamed = saveRegistryConfig(edited.state, setup.token, setup.org, {
-      ...registryConfig(edited.state, setup.org),
-      fields: registryConfig(edited.state, setup.org).fields.map(field => field.id === 'custom-hole' ? { ...field, label: 'Скважина', customLabel: true } : field),
-    })
-    expect(renamed.status, JSON.stringify(renamed.body)).toBe(200)
-    expect((renamed.body as SampleRegistryConfig).constructorRootNodeId).toBeUndefined()
-    const holeNote = createField(renamed.state, setup.token, setup.org, { name_en: 'HoleNote', name_ru: 'Hole note', type: 'string', group: setup.holeId })
+    expect((edited.body as SampleRegistryConfig).constructorRootNodeId).toBe(setup.sampleId)
+    const holeNote = createField(edited.state, setup.token, setup.org, { name_en: 'HoleNote', name_ru: 'Hole note', type: 'string', group: setup.holeId })
     expect(holeNote.status, JSON.stringify(holeNote.body)).toBe(201)
     const extra: SampleRegistryField = { id: 'custom-hole-note', label: 'Hole note', type: 'text', source: 'constructor', section: 'origin', visible: true, filterable: true, sortable: true, constructorRead: { rootNodeId: setup.sampleId, steps: [setup.holeStep], fieldId: (holeNote.body as { id: number }).id }, constructorFill: true }
     const added = saveRegistryConfig(holeNote.state, setup.token, setup.org, {
       ...registryConfig(holeNote.state, setup.org),
       fields: [...registryConfig(holeNote.state, setup.org).fields, extra],
     })
-    expect(added.status).toBe(400)
-    expect(registryConfig(holeNote.state, setup.org).constructorRootNodeId).toBeUndefined()
+    expect(added.status, JSON.stringify(added.body)).toBe(200)
+    expect((added.body as SampleRegistryConfig).constructorRootNodeId).toBe(setup.sampleId)
+  })
+
+  it('rejects incompatible constructor roots without creating a sample record', () => {
+    const setup = setupChain()
+    const saved = saveFill(setup)
+    const mixed = saveRegistryConfig(saved.state, setup.token, setup.org, {
+      ...registryConfig(saved.state, setup.org),
+      fields: [...registryConfig(saved.state, setup.org).fields, { ...setup.bindings[2], id: 'custom-hole-root', constructorRead: { rootNodeId: setup.holeId, steps: [], fieldId: setup.holeName } }],
+    })
+    expect(mixed.status).toBe(400)
+    const stored = { ...(saved.body as SampleRegistryConfig), constructorRootNodeId: setup.holeId }
+    const broken = { ...saved.state, sampleRegistrySettings: { ...saved.state.sampleRegistrySettings, [setup.org]: stored } }
+    const full = fillStateFor(setup, saved.state, {
+      [setup.areaId]: { mode: 'create', values: { [setup.areaName]: 'North' } },
+      [setup.padId]: { mode: 'create', values: { [setup.padName]: 'Pad-5' } },
+      [setup.holeId]: { mode: 'create', values: { [setup.holeName]: 'H-125' } },
+    })
+    const before = broken.constructorRecords.length
+    const rejected = registerSample(broken, setup.token, { ...sampleInput, constructorOrigin: full.origin })
+    expect(rejected.status).toBe(400)
+    expect(rejected.state).toBe(broken)
+    expect(rejected.state.constructorRecords).toHaveLength(before)
+    const steelLogin = login()
+    const steel = applyConstructorTemplate(steelLogin.state, steelLogin.token, 102, STEEL_PIPE_TEMPLATE_ID)
+    const sampleNode = steel.state.constructorNodes.find(node => node.organizationId === 102 && node.templateKey === 'steel-node-7')!
+    const productNode = steel.state.constructorNodes.find(node => node.organizationId === 102 && node.templateKey === 'steel-node-6')!
+    const productName = steel.state.constructorFields.find(field => field.nodeId === productNode.id && field.nameEn === 'Description')!
+    const wrongRoot: SampleRegistryField = { id: 'custom-product-root', label: 'Product', type: 'text', source: 'constructor', section: 'origin', visible: true, filterable: true, sortable: true, constructorRead: { rootNodeId: productNode.id, steps: [], fieldId: productName.id }, constructorFill: true }
+    const rejectedSave = saveRegistryConfig(steel.state, steelLogin.token, 102, { ...registryConfig(steel.state, 102), fields: [...registryConfig(steel.state, 102).fields, wrongRoot] })
+    expect(rejectedSave.status).toBe(400)
+    expect(sampleNode.id).not.toBe(productNode.id)
   })
 
   it('creates one melt record with date and plant and leaves no drafts after a failed registration', () => {
