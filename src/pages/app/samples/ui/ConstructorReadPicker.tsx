@@ -1,7 +1,7 @@
 import { Check, ChevronDown, ChevronRight, Database, FileText } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { constructorReadBranch, constructorReadKey, constructorReadRoot, describeConstructorRead, type ConstructorReadBinding, type ConstructorReadSchema } from '../../../../entities/sample'
+import { constructorReadBranch, constructorReadKey, describeConstructorRead, resolveSampleConstructorRoot, sampleConstructorSuggestedRootNodeId, type ConstructorReadBinding, type ConstructorReadSchema } from '../../../../entities/sample'
 import { Button } from '../../../../shared/ui/button'
 import { SampleSelect } from './SampleSelect'
 import type { SampleRegistryConfig } from '../model/registry-config'
@@ -18,14 +18,17 @@ export function ConstructorReadPicker({ schema, config, value, onChange, lockRoo
   const { t } = useTranslation()
   const used = config.fields.flatMap(field => field.constructorRead ? [field.constructorRead] : [])
   const roots = [...new Set(used.map(binding => binding.rootNodeId))]
-  const lockedRoot = roots.length === 1 ? roots[0] : undefined
+  const resolved = resolveSampleConstructorRoot(config, { nodes: schema.nodes })
+  const lockedRoot = resolved?.status === 'ok' ? resolved.nodeId : (value ? sampleConstructorSuggestedRootNodeId(config) : undefined)
   const [rootChoice, setRootChoice] = useState<number>()
-  const rootNodeId = lockedRoot ?? value?.rootNodeId ?? rootChoice ?? constructorReadRoot(schema)
+  const steelRoots = schema.nodes.filter(node => node.template_key === 'steel-node-7')
+  const suggestedRoot = !lockedRoot && !value && steelRoots.length === 1 ? steelRoots[0].id : undefined
+  const rootNodeId = lockedRoot ?? value?.rootNodeId ?? rootChoice ?? suggestedRoot
   const rootNode = schema.nodes.find(node => node.id === rootNodeId)
   const picked = value && describeConstructorRead(schema, value)
   const inputLabel = t('samples.field-source.root-node')
   if (!schema.nodes.length) return <p role="status" className="rounded-md border border-border p-3 text-sm text-muted-foreground">{t('samples.field-source.empty-constructor')}</p>
-  if (roots.length > 1 || (lockedRoot && !rootNode)) return <p role="status" className="rounded-md border border-border p-3 text-sm text-muted-foreground">{t('samples.field-source.root-conflict')}</p>
+  if (roots.length > 1 || resolved?.status === 'ambiguous' || resolved?.status === 'mismatch' || (lockedRoot && !rootNode)) return <p role="status" className="rounded-md border border-border p-3 text-sm text-muted-foreground">{t('samples.field-source.root-conflict')}</p>
   return <div className="space-y-3">
     <label className="grid gap-1.5 text-sm font-medium">{inputLabel}
       <SampleSelect aria-label={inputLabel} value={rootNode ? String(rootNode.id) : ''} disabled={Boolean(lockedRoot || lockRoot)} emptyLabel={!rootNode ? t('samples.field-source.choose-root') : undefined} options={schema.nodes.map(node => ({ value: String(node.id), label: node.name_ru || node.name_en }))} onChange={id => { setRootChoice(id ? Number(id) : undefined); onChange(undefined) }} />

@@ -62,6 +62,8 @@ export type SampleRegistryConfig = {
   revision?: number
   constructorEnabled?: boolean
   constructorRegistration?: { nodeIds: number[]; selection?: { nodeIds: number[]; tabIds: number[]; fieldIds: number[] } }
+  /** Explicit constructor entity that represents a sample. Stored by stable node ID. */
+  constructorRootNodeId?: number
   fields: SampleRegistryField[]
   stages: string[]
   registrationSteps?: RegistrationStep[]
@@ -173,8 +175,97 @@ export function compatibleSampleRegistryConfig(stored?: SampleRegistryConfig): S
     stages: Array.isArray(stored.stages) && stored.stages.length ? stored.stages : defaults.stages,
     registrationSteps: registrationSteps({ ...defaults, ...stored, fields: storedFields }),
     customSections: customSampleSections({ ...defaults, ...stored, fields: storedFields }),
+    constructorRootNodeId: positiveRootId(stored.constructorRootNodeId),
     revision: stored.revision ?? 0,
   }
+}
+
+const positiveRootId = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined
+
+export function sampleConstructorReadRoots(config: SampleRegistryConfig): number[] {
+  return [...new Set(config.fields.flatMap(field => field.constructorRead && !field.archived ? [field.constructorRead.rootNodeId] : []))]
+}
+
+export type SampleConstructorRootSigns = {
+  nodes?: Array<{ id: number; template_key?: string | null }>
+  sampleBindingNodeIds?: number[]
+}
+
+export type SampleConstructorRootResolution =
+  | { status: 'ok'; nodeId: number }
+  | { status: 'ambiguous' }
+  | { status: 'mismatch'; nodeId?: number; expectedNodeId?: number }
+  | { status: 'missing'; nodeId: number }
+
+/** Stored technical root, if the registry already persisted one. */
+export function sampleConstructorRootNodeId(config: SampleRegistryConfig): number | undefined {
+  return positiveRootId(config.constructorRootNodeId)
+}
+
+/** Shared root of existing constructor bindings. */
+export function sampleConstructorSuggestedRootNodeId(config: SampleRegistryConfig): number | undefined {
+  const roots = sampleConstructorReadRoots(config)
+  return roots.length === 1 ? positiveRootId(roots[0]) : undefined
+}
+
+/** Reliable sample-entity signs. Display names and raw numeric IDs are not used. */
+export function sampleConstructorEntityNodeId(signs?: SampleConstructorRootSigns): number | undefined {
+  const steel = (signs?.nodes ?? []).filter(node => node.template_key === 'steel-node-7')
+  if (steel.length === 1) return positiveRootId(steel[0].id)
+  if (steel.length > 1) return undefined
+  const bound = [...new Set((signs?.sampleBindingNodeIds ?? []).flatMap(id => {
+    const nodeId = positiveRootId(id)
+    return nodeId ? [nodeId] : []
+  }))]
+  return bound.length === 1 ? bound[0] : undefined
+}
+
+/**
+ * Resolves the sample root from stored ID, unique binding paths and reliable entity signs.
+ * Does not guess by display name or a hardcoded numeric ID.
+ */
+export function resolveSampleConstructorRoot(
+  config: SampleRegistryConfig,
+  signs?: SampleConstructorRootSigns,
+): SampleConstructorRootResolution | undefined {
+  const stored = sampleConstructorRootNodeId(config)
+  const bindingRoots = sampleConstructorReadRoots(config)
+  if (bindingRoots.length > 1) return { status: 'ambiguous' }
+  const bindingRoot = bindingRoots.length === 1 ? positiveRootId(bindingRoots[0]) : undefined
+  const candidate = stored ?? bindingRoot
+  if (candidate == null) return undefined
+  if (stored != null && bindingRoot != null && stored !== bindingRoot) {
+    return { status: 'mismatch', nodeId: stored, expectedNodeId: bindingRoot }
+  }
+  const entity = sampleConstructorEntityNodeId(signs)
+  if (entity != null && candidate !== entity) {
+    return { status: 'mismatch', nodeId: candidate, expectedNodeId: entity }
+  }
+  const bound = [...new Set((signs?.sampleBindingNodeIds ?? []).flatMap(id => {
+    const nodeId = positiveRootId(id)
+    return nodeId ? [nodeId] : []
+  }))]
+  if (bound.length > 1) return { status: 'ambiguous' }
+  if (bound.length === 1 && candidate !== bound[0]) {
+    return { status: 'mismatch', nodeId: candidate, expectedNodeId: bound[0] }
+  }
+  if (signs?.nodes && !signs.nodes.some(node => node.id === candidate)) {
+    return { status: 'missing', nodeId: candidate }
+  }
+  return { status: 'ok', nodeId: candidate }
+}
+
+export function sampleConstructorRootNodeIdResolved(
+  config: SampleRegistryConfig,
+  signs?: SampleConstructorRootSigns,
+): number | undefined {
+  const resolved = resolveSampleConstructorRoot(config, signs)
+  return resolved?.status === 'ok' ? resolved.nodeId : undefined
+}
+
+export function constructorFillConflictsWithRegistration(config: SampleRegistryConfig): boolean {
+  return Boolean(config.constructorRegistration && config.fields.some(field => field.constructorRead && field.constructorFill !== false && !field.archived))
 }
 
 export function sampleFieldValue(sample: Record<string, unknown>, field: SampleRegistryField): string {

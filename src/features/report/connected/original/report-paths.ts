@@ -1,4 +1,5 @@
 import type { AdminPanelNode } from '../../../../entities/admin/model/types'
+import { createReportLinkResolver } from './report-link-path'
 
 /** The configured related nodes are alternative entry points to a report node. */
 export function reportPathOptions(node: AdminPanelNode, nodes: AdminPanelNode[]): AdminPanelNode[] {
@@ -18,17 +19,29 @@ export function reportPathOptions(node: AdminPanelNode, nodes: AdminPanelNode[])
 }
 
 export function reportNodeAvailable(node: AdminPanelNode, nodes: AdminPanelNode[], selected: ReadonlySet<number>): boolean {
-  return !node.parent || reportPathOptions(node, nodes).some(parent => selected.has(parent.id))
+  return !node.parent || hasSelectedRoute(node, nodes, selected) ||
+    (!selected.size && !!node.structure_element_fields?.length)
+}
+
+function hasSelectedRoute(node: AdminPanelNode, nodes: AdminPanelNode[], selected: ReadonlySet<number>): boolean {
+  if (reportPathOptions(node, nodes).some(parent => selected.has(parent.id))) return true
+  if (!selected.size) return false
+  const linkPath = createReportLinkResolver(nodes)
+  return [...selected].some(id => !!linkPath(node.id, id) || !!linkPath(id, node.id))
 }
 
 /** Retain descendants that still have an independently selected valid route. */
 export function removeReportNode(nodes: AdminPanelNode[], selectedNodes: AdminPanelNode[], removedId: number): Set<number> {
   const allowed = selectedNodes.filter(node => node.id !== removedId)
   const selected = new Set(allowed.filter(node => !node.parent).map(node => node.id))
+  // A report can now start at a standalone entity, without selecting its tree
+  // ancestors. Preserve a sole remaining explicit entity in that case.
+  if (!selected.size && allowed.length === 1 && allowed[0].structure_element_fields?.length) return new Set([allowed[0].id])
+  if (!selected.size && !selectedNodes.some(node => !node.parent) && allowed.every(node => node.structure_element_fields?.length)) return new Set(allowed.map(node => node.id))
   let changed = true
   while (changed) {
     changed = false
-    for (const node of allowed) if (!selected.has(node.id) && reportNodeAvailable(node, nodes, selected)) {
+    for (const node of allowed) if (!selected.has(node.id) && hasSelectedRoute(node, nodes, selected)) {
       selected.add(node.id)
       changed = true
     }

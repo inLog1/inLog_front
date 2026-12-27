@@ -144,9 +144,16 @@ export {
 export { constructorReadRoot, constructorReadKey, constructorReadBranch, describeConstructorRead, resolveConstructorReadValues } from './model/constructor-read'
 export type { ConstructorReadSchema } from './model/constructor-read'
 export type { ConstructorReadBinding } from './model/registry-config'
+export { sampleConstructorRootNodeId, sampleConstructorSuggestedRootNodeId, sampleConstructorReadRoots, sampleConstructorRootNodeIdResolved, resolveSampleConstructorRoot, sampleConstructorEntityNodeId, constructorFillConflictsWithRegistration } from './model/registry-config'
+export type { SampleConstructorRootResolution, SampleConstructorRootSigns } from './model/registry-config'
 export {
   constructorFillEnabled,
   constructorFillFields,
+  constructorFillRootNodeId,
+  constructorFillRootProblem,
+  constructorFillWritable,
+  constructorFillUnselected,
+  constructorFillNeedsSetup,
   constructorFillSlotForField,
   constructorFillRegistryValues,
   constructorFillEditRegistryField,
