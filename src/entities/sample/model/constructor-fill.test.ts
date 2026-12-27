@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AdminPanelGroup, AdminPanelNode } from '../../admin/model/types'
 import { assignConstructorFillRecord, buildConstructorFillOrigin, constructorFillCompatibleRecords, constructorFillDraftIds, constructorFillEditRegistryField, constructorFillEnabled, constructorFillMissing, constructorFillRegistryValues, constructorFillReplaceChoice, constructorFillSlots, constructorPathKey, emptyConstructorFillState, type ConstructorFillState } from './constructor-fill'
 import type { SampleRegistryConfig, SampleRegistryField } from './registry-config'
-import { defaultSampleRegistryConfig } from './registry-config'
+import { defaultSampleRegistryConfig, sampleConstructorRootNodeId, sampleConstructorSuggestedRootNodeId } from './registry-config'
 
 const nodes = [
   { id: 1, name_ru: 'Specimen', name_en: 'Specimen' },
@@ -30,6 +30,7 @@ const pad = { fieldId: 12, targetNodeId: 3, targetTabId: null }
 const area = { fieldId: 14, targetNodeId: 4, targetTabId: null }
 const config = (): SampleRegistryConfig => ({
   ...defaultSampleRegistryConfig(),
+  constructorRootNodeId: 1,
   fields: [
     fill('custom-area', 15, [hole, pad, area]),
     fill('custom-pad', 13, [hole, pad]),
@@ -137,5 +138,12 @@ describe('constructor fill slots', () => {
 
   it('does not build fill slots when the old registration mode is also enabled', () => {
     expect(constructorFillSlots(schema, { ...config(), constructorRegistration: { nodeIds: [1] } })).toEqual([])
+  })
+
+  it('does not treat a shared binding root as a confirmed sample root', () => {
+    const unconfirmed = { ...config(), constructorRootNodeId: undefined }
+    expect(sampleConstructorRootNodeId(unconfirmed)).toBeUndefined()
+    expect(sampleConstructorSuggestedRootNodeId(unconfirmed)).toBe(1)
+    expect(constructorFillSlots(schema, unconfirmed)).toEqual([])
   })
 })

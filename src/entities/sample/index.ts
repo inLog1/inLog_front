@@ -144,7 +144,7 @@ export {
 export { constructorReadRoot, constructorReadKey, constructorReadBranch, describeConstructorRead, resolveConstructorReadValues } from './model/constructor-read'
 export type { ConstructorReadSchema } from './model/constructor-read'
 export type { ConstructorReadBinding } from './model/registry-config'
-export { sampleConstructorRootNodeId, sampleConstructorReadRoots, constructorFillConflictsWithRegistration } from './model/registry-config'
+export { sampleConstructorRootNodeId, sampleConstructorSuggestedRootNodeId, sampleConstructorReadRoots, constructorFillConflictsWithRegistration } from './model/registry-config'
 export {
   constructorFillEnabled,
   constructorFillFields,

@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useDispatch } from 'react-redux'
 import type { AppDispatch } from '../../../../app/store/store'
-import { buildConstructorFillOrigin, constructorFillConflictsWithRegistration, constructorFillEditRegistryField, constructorFillEnabled, constructorFillFields, constructorFillMissing, constructorFillRegistryValues, constructorFillSlots, constructorFillWritable, emptyConstructorFillState, useCreateSampleMutation, type ConstructorFillState, type RegisterSampleInput } from '../../../../entities/sample'
+import { buildConstructorFillOrigin, constructorFillConflictsWithRegistration, constructorFillEditRegistryField, constructorFillEnabled, constructorFillFields, constructorFillMissing, constructorFillRegistryValues, constructorFillRootNodeId, constructorFillSlots, constructorFillWritable, emptyConstructorFillState, useCreateSampleMutation, type ConstructorFillState, type RegisterSampleInput } from '../../../../entities/sample'
 import type { ConstructorSyncRecord } from '../../../../entities/sample/model/constructor-sync'
 import { useHasOrganizationGrant } from '../../../../features/org-project-selector/model/useWorkspaceSection'
 import { Button } from '../../../../shared/ui/button'
@@ -131,6 +131,7 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
     setErrors(issues)
     if (Object.keys(issues).length) { revealField(Object.keys(issues)[0]); return }
     if (fillConflict) { toast.error(t('samples.constructor-fill.conflict')); return }
+    if (fillEnabled && !constructorFillRootNodeId(current)) { toast.error(t('samples.constructor-fill.root-unconfirmed')); return }
     if (fillEnabled) {
       const missing = constructorFillMissing(fillSchema, fillSlots, fillState)
       if (missing) {
@@ -237,6 +238,7 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
         {registeredCount ? <p role="status" className="mb-4 text-sm">{t('samples.registration.saved-count', { total: registeredCount })}</p> : null}
         {fillConflict ? <p role="alert" className="mb-4 text-sm text-destructive">{t('samples.constructor-fill.conflict')}</p> : null}
+        {fillEnabled && !constructorFillRootNodeId(config) ? <p role="alert" className="mb-4 text-sm text-destructive">{t('samples.constructor-fill.root-unconfirmed')}</p> : null}
         {showOriginTools && fillEnabled ? <div className="mb-4"><ConstructorFillOrigin organizationId={organizationId} config={config} disabled={locked} state={fillState} activeTab={visibleTab} onChange={setFillState} onRevealField={revealField} /></div> : null}
         {showOriginTools && config.constructorEnabled && !config.constructorRegistration && !fillEnabled ? <Card className="mb-4 p-4"><details><summary className="cursor-pointer text-sm font-medium">Выбрать связанные данные из конструктора БД</summary><div className="mt-4"><ConstructorSampleOrigin key={registeredCount} organizationId={organizationId} disabled={locked} drafts={originDrafts} onDrafts={setOriginDrafts} onApply={(custom, origin) => {
           setValues(previous => ({ ...Object.fromEntries(Object.entries(previous).filter(([key]) => !key.startsWith('custom-constructor-') && !key.startsWith('constructor-'))), ...custom, 'constructor-draft-signature': JSON.stringify(originDrafts), ...origin, sampleType: 'Другое' })); setErrors({}); toast.success('Связанные данные подключены')
@@ -253,8 +255,8 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
       <Button type="button" variant="ghost" disabled={busy} onClick={onBack}>{t('samples.registration.back-choice')}</Button>
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>{registeredCount ? t('samples.registration.finish') : t('samples.registration.cancel')}</Button>
-        <Button type="button" variant="outline" disabled={locked || fillConflict} onClick={() => void save('continue')}>{t('samples.registration.submit-another')}</Button>
-        <Button type="submit" disabled={locked || fillConflict}>{busy ? t('samples.registration.saving') : t('samples.registration.submit')}</Button>
+        <Button type="button" variant="outline" disabled={locked || fillConflict || (fillEnabled && !constructorFillRootNodeId(config))} onClick={() => void save('continue')}>{t('samples.registration.submit-another')}</Button>
+        <Button type="submit" disabled={locked || fillConflict || (fillEnabled && !constructorFillRootNodeId(config))}>{busy ? t('samples.registration.saving') : t('samples.registration.submit')}</Button>
       </div>
     </div>
   </form>

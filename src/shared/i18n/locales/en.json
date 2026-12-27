@@ -3182,7 +3182,8 @@
             "go-to-field": "Go to field",
             "root-links-only": "Root record links will be formed from the selected related entities.",
             "create-links-only": "The new record will receive links to the selected parent entities during registration.",
-            "conflict": "The old constructor registration mode and linked-record filling are both enabled. Registry save and sample registration are stopped so entered values are not lost."
+            "conflict": "The old constructor registration mode and linked-record filling are both enabled. Registry save and sample registration are stopped so entered values are not lost.",
+            "root-unconfirmed": "The sample root entity is not confirmed. Confirm or correct it in the registry settings."
         },
         "field-source": {
             "catalog-all-added": "All fields in this group are already added.",
@@ -3219,6 +3220,9 @@
             "root-settings-help": "The sample registry stores an explicit root entity. Related entities are chosen through saved relations from that record. If the entity does not exist yet, create it in the DB constructor.",
             "root-locked-help": "The root entity can be changed after every constructor field is removed from the registry. Existing field paths and previously registered samples are not rebound automatically.",
             "root-required": "Choose the sample root entity before connecting constructor fields.",
+            "root-unconfirmed": "The root entity from older bindings is not confirmed yet. Confirm it, or remove constructor fields and choose another entity. Sample registration stays blocked until confirmation.",
+            "root-confirm": "Confirm root entity",
+            "root-correct-help": "To choose a different root entity, first remove constructor fields from the registry. Existing records and previously registered samples are not changed automatically.",
             "empty-constructor": "This organization has no DB constructor nodes yet. Create the structure in the DB constructor.",
             "root-conflict": "The saved root is unavailable or fields use different roots. Check the bindings before adding new fields.",
             "root-values-help": "A value appears for a sample linked to this root record.",

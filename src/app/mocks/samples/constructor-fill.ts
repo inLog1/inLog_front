@@ -48,10 +48,13 @@ export function validateConstructorFillOrigin(state: MockState, token: string | 
   if (!origin.fill) return fail(state, 400, 'invalid_parent', { field: 'field', detail: 'Заполните связанные записи конструктора БД.' })
   const schema = schemaOf(state, token, organizationId)
   if (!schema) return fail(state, 403, 'forbidden', { detail: 'Недостаточно прав для чтения конструктора БД.' })
+  const configuredRoot = constructorFillRootNodeId(config)
+  if (!configuredRoot) {
+    return fail(state, 400, 'invalid_parent', { field: 'field', detail: 'Корневая сущность пробы не подтверждена в настройках реестра.' })
+  }
   const slots = constructorFillSlots(schema, config)
   const root = slots.find(slot => slot.depth === 0)
-  const configuredRoot = constructorFillRootNodeId(config)
-  if (!root || !configuredRoot || origin.nodeId !== root.nodeId || origin.nodeId !== configuredRoot || origin.recordId >= 0) {
+  if (!root || origin.nodeId !== root.nodeId || origin.nodeId !== configuredRoot || origin.recordId >= 0) {
     return fail(state, 400, 'invalid_parent', { field: 'field', detail: 'Корневая сущность пробы не совпадает с настройками реестра.' })
   }
   for (const field of fillFields) {
@@ -127,6 +130,10 @@ export function validateConstructorFillOrigin(state: MockState, token: string | 
   }
   if (slots.some(slot => !resolved.has(slot.key))) {
     return fail(state, 400, 'invalid_parent', { field: 'field', detail: 'Цепочка связанных записей заполнена не полностью.' })
+  }
+  const usedDraftIds = new Set([...resolved.values()].filter(item => item.created).map(item => item.id))
+  if (drafts.some(draft => !usedDraftIds.has(draft.id)) || usedDraftIds.size !== drafts.length) {
+    return fail(state, 400, 'invalid_parent', { field: 'field', detail: 'Лишние черновики связанных записей отклонены.' })
   }
   if (origin.fillSelection) {
     if (typeof origin.fillSelection !== 'object' || Array.isArray(origin.fillSelection)) return fail(state, 400, 'invalid_parent', { field: 'field' })

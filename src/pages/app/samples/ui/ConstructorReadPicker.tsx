@@ -1,7 +1,7 @@
 import { Check, ChevronDown, ChevronRight, Database, FileText } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { constructorReadBranch, constructorReadKey, describeConstructorRead, sampleConstructorRootNodeId, type ConstructorReadBinding, type ConstructorReadSchema } from '../../../../entities/sample'
+import { constructorReadBranch, constructorReadKey, describeConstructorRead, sampleConstructorRootNodeId, sampleConstructorSuggestedRootNodeId, type ConstructorReadBinding, type ConstructorReadSchema } from '../../../../entities/sample'
 import { Button } from '../../../../shared/ui/button'
 import { SampleSelect } from './SampleSelect'
 import type { SampleRegistryConfig } from '../model/registry-config'
@@ -19,7 +19,7 @@ export function ConstructorReadPicker({ schema, config, value, onChange, lockRoo
   const used = config.fields.flatMap(field => field.constructorRead ? [field.constructorRead] : [])
   const roots = [...new Set(used.map(binding => binding.rootNodeId))]
   const configuredRoot = sampleConstructorRootNodeId(config)
-  const lockedRoot = configuredRoot ?? (roots.length === 1 ? roots[0] : undefined)
+  const lockedRoot = configuredRoot ?? sampleConstructorSuggestedRootNodeId(config)
   const [rootChoice, setRootChoice] = useState<number>()
   const rootNodeId = lockedRoot ?? value?.rootNodeId ?? rootChoice
   const rootNode = schema.nodes.find(node => node.id === rootNodeId)

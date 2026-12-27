@@ -1,4 +1,4 @@
-import { constructorFillConflictsWithRegistration, constructorReadKey, describeConstructorRead, sampleConstructorReadRoots, sampleConstructorRootNodeId, type ConstructorReadSchema } from '../../../entities/sample'
+import { constructorFillConflictsWithRegistration, constructorReadKey, describeConstructorRead, sampleConstructorReadRoots, type ConstructorReadSchema } from '../../../entities/sample'
 import { listFields, listNodes } from '../constructor/service'
 import { readDirectory } from '../personnel/directories'
 import { directoryBelongsToSection } from '../../../entities/personnel/model/directory-sections'
@@ -132,8 +132,9 @@ export function saveRegistryConfig(state: MockState, token: string | null, organ
   const paths = new Set<string>()
   const readRoots = new Set(sampleConstructorReadRoots(config))
   const addsRead = config.fields.some(field => field.constructorRead && !previousFields.get(field.id)?.constructorRead)
-  const requestedRoot = config.constructorRootNodeId ?? current.constructorRootNodeId ?? sampleConstructorRootNodeId({ ...config, constructorRootNodeId: undefined })
+  const requestedRoot = config.constructorRootNodeId ?? current.constructorRootNodeId
   // Every projection in a registry shares the explicitly selected sample root.
+  if (addsRead && requestedRoot == null) return bad()
   if (addsRead && readRoots.size !== 1) return bad()
   if (readRoots.size > 1) return bad()
   if (requestedRoot != null && [...readRoots].some(root => root !== requestedRoot)) return bad()
@@ -190,7 +191,7 @@ export function saveRegistryConfig(state: MockState, token: string | null, organ
     if (!source || source.type !== field.type) return { ...field, sourceState: 'missing' as const }
     return { ...field, label: field.customLabel ? field.label : source.label, sourceName: source.label, sourceLabel: source.sourceLabel, sourceState: 'active' as const }
   })
-  const constructorRootNodeId = config.constructorRootNodeId ?? (readRoots.size === 1 ? [...readRoots][0] : current.constructorRootNodeId)
+  const constructorRootNodeId = config.constructorRootNodeId ?? current.constructorRootNodeId
   const next = {...config, fields, customSections: config.customSections !== undefined ? customSampleSections(config) : customSampleSections(current), revision: (current.revision ?? 0) + 1, constructorEnabled: current.constructorEnabled, constructorRootNodeId}
   return done({...state, sampleRegistrySettings: {...state.sampleRegistrySettings, [organizationId]: next}}, 200, next)
 }

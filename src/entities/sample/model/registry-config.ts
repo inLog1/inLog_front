@@ -187,9 +187,15 @@ export function sampleConstructorReadRoots(config: SampleRegistryConfig): number
   return [...new Set(config.fields.flatMap(field => field.constructorRead && !field.archived ? [field.constructorRead.rootNodeId] : []))]
 }
 
-/** Explicit sample root, or the single shared root of existing constructor bindings. */
+/** Confirmed sample root. Binding roots are a settings hint only and do not authorize registration. */
 export function sampleConstructorRootNodeId(config: SampleRegistryConfig): number | undefined {
-  return positiveRootId(config.constructorRootNodeId) ?? (sampleConstructorReadRoots(config).length === 1 ? sampleConstructorReadRoots(config)[0] : undefined)
+  return positiveRootId(config.constructorRootNodeId)
+}
+
+/** Shared root of existing constructor bindings. Used to offer confirmation, never as a silent fallback. */
+export function sampleConstructorSuggestedRootNodeId(config: SampleRegistryConfig): number | undefined {
+  const roots = sampleConstructorReadRoots(config)
+  return roots.length === 1 ? positiveRootId(roots[0]) : undefined
 }
 
 export function constructorFillConflictsWithRegistration(config: SampleRegistryConfig): boolean {

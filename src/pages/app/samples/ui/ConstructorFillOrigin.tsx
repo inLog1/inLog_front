@@ -10,6 +10,7 @@ import {
   constructorFillCompatibleRecords,
   constructorFillDraftIds,
   constructorFillFields,
+  constructorFillRootNodeId,
   constructorFillMissing,
   constructorFillReplaceChoice,
   constructorFillSlotLabel,
@@ -67,7 +68,7 @@ export function ConstructorFillOrigin({ organizationId, config, disabled, state,
     return () => { active = false; requests.forEach(request => request.unsubscribe()) }
   }, [dispatch, fill.length, nodes.data, organizationId, slots])
 
-  if (!fill.length) return null
+  if (!fill.length || !constructorFillRootNodeId(config)) return null
   if (nodes.isError || fields.isError || loadError) return <p role="alert" className="text-sm text-destructive">{t('samples.constructor-fill.load-error')}</p>
   if (!nodes.data || !fields.data) return <p role="status" className="text-sm text-muted-foreground">{t('samples.constructor-fill.loading')}</p>
   if (!slots.length) return <p role="alert" className="text-sm text-destructive">{t('samples.constructor-fill.invalid-path')}</p>
