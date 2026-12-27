@@ -2,6 +2,7 @@ import type { AdminPanelNode, AdminPanelNodeTab } from '../../../../entities/adm
 import { sampleTab } from './sample-tabs'
 import { nodesInTreeOrder } from './tree-node-order'
 import { legacyIndustryNode } from './domain-behavior'
+import { createReportLinkResolver } from './report-link-path'
 
 // Sample subtype tabs display stored subtype tables. Restore those underlying
 // nodes only when their tabs are selected, so the report can join their rows.
@@ -28,6 +29,18 @@ export function reportSelectionNodes(allNodes: AdminPanelNode[], visibleSelectio
     for (const intermediate of chain) if (!selected.has(intermediate.id)) {
       originals.push({ ...intermediate, demo_implicit_link: true })
       selected.add(intermediate.id)
+    }
+  }
+  // Join explicitly chosen endpoints over actual constructor reference fields.
+  // Intermediates are internal scopes: never check them or add their columns.
+  const linkPath = createReportLinkResolver(allNodes)
+  if (selected.size < allNodes.length) for (const from of explicit) for (const to of explicit) {
+    const path = linkPath(from, to)
+    for (const id of path?.slice(1, -1) ?? []) {
+      const intermediate = byId.get(id)
+      if (!intermediate || selected.has(id)) continue
+      originals.push({ ...intermediate, demo_implicit_link: true })
+      selected.add(id)
     }
   }
   for (const tab of tabs) {

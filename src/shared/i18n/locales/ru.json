@@ -4399,6 +4399,7 @@
         "show-table": "Показывать таблицу"
     },
     "report-templates": {
+        "automatic-links": "Связи подключены автоматически: {{names}}",
         "group": "Шаблоны отчётов",
         "choose": "Шаблон отчёта",
         "placeholder": "Выберите шаблон",

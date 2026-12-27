@@ -1,4 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import type { AdminPanelGroup, AdminPanelNode, AdminPanelReport, AdminPanelReportTable } from '../../../entities/admin/model/types'
+import { reportSelectionNodes } from '../../../features/report/connected/original/report-selection'
+import { reportNodeAvailable } from '../../../features/report/connected/original/report-paths'
+import { buildGraphReport } from '../../../features/report/connected/original/graph-report-model'
+import { requiredReportFields } from '../../../features/report/connected/original/report-scope-fields'
+import { directoryReportValue } from '../../../features/report/connected/original/directory-field-values'
+import { readDirectory } from '../personnel/directories'
 import type { Sample } from '../../../entities/sample'
 import type { SampleRegistryConfig, SampleRegistryField } from '../../../entities/sample/model/registry-config'
 import { buildConstructorFillOrigin, constructorFillDraftIds, constructorFillSlots, emptyConstructorFillState } from '../../../entities/sample/model/constructor-fill'
@@ -20,6 +27,40 @@ function login(email = 'owner@example.test') {
 
 function schemaOf(state: ReturnType<typeof createSeed>, token: string, organizationId: number) {
   return { nodes: listNodes(state, token, organizationId).body as never, fields: listFields(state, token, organizationId, {}).body as never }
+}
+
+// Exercise the same selected scopes and ID-based graph join as SourceReport,
+// reading actual record values from the mock report service after registration.
+function selectedReport(state: ReturnType<typeof createSeed>, token: string, org: number, nodeIds: number[], fieldIds: number[]) {
+  const nodes = listNodes(state, token, org).body as AdminPanelNode[]
+  const selected = nodes.filter(node => nodeIds.includes(node.id))
+  const scopes = reportSelectionNodes(nodes, selected, [])
+  const fields = listFields(state, token, org, {}).body as AdminPanelGroup[]
+  const columns = fields.filter(field => nodeIds.includes(field.group) && fieldIds.includes(field.id))
+  const data = scopes.map(node => {
+    const ownFields = fields.filter(field => field.group === node.id && !field.structure_element)
+    const ids = [...new Set([...requiredReportFields(node, ownFields, scopes).map(field => field.id),
+      ...ownFields.slice(0, 1).map(field => field.id),
+      ...columns.filter(field => field.group === node.id).map(field => field.id)])]
+    const response = combinedConstructorData(state, token, org, [{ group: node.id, fields: ids }])
+    expect(response.status).toBe(200)
+    const table: AdminPanelReportTable = {}
+    for (const report of response.body as AdminPanelReport[]) for (const object of report.data.objects) {
+      for (const [name, field] of Object.entries(object.data)) {
+        (table[name] ??= []).push({ id: object.id, value: field.value, type: field.type })
+      }
+    }
+    for (const field of columns.filter(field => field.group === node.id && field.demo_directory_id)) {
+      const directory = readDirectory(state, token, org, field.demo_directory_id!)
+      expect(directory.status).toBe(200)
+      const label = field.name_en || field.name_ru
+      if (table[label]) table[label] = table[label].map(item => ({
+        ...item, value: directoryReportValue(item.value, directory.body as Parameters<typeof directoryReportValue>[1]),
+      }))
+    }
+    return { node, fields: ownFields, data: table }
+  })
+  return { nodes, scopes, report: buildGraphReport(data, columns) }
 }
 
 function setupChain() {
@@ -361,6 +402,12 @@ describe('constructor fill registration', () => {
     const area = created.state.constructorRecords.find(record => record.nodeId === setup.areaId)!
     expect(hole.values.find(value => value.fieldId === setup.holePad)?.value).toBe('@record:' + pad.id)
     expect(pad.values.find(value => value.fieldId === setup.padArea)?.value).toBe('@record:' + area.id)
+    const connected = selectedReport(created.state, setup.token, setup.org, [setup.areaId, setup.sampleId], [setup.areaName, setup.sampleHole])
+    expect(connected.scopes.filter(node => node.demo_implicit_link).map(node => node.id).sort()).toEqual([setup.padId, setup.holeId].sort())
+    const sampleRow = connected.report.rows.find(row => row.recordIds?.[setup.sampleId] === sample.constructorBinding?.recordId)
+    expect(sampleRow?.values[`${setup.areaId}:0:${setup.areaName}`]?.value).toBe('North')
+    expect(sampleRow?.recordIds?.[setup.padId]).toBeDefined()
+    expect(sampleRow?.recordIds?.[setup.holeId]).toBeDefined()
     const foreign = combinedConstructorData(created.state, setup.token, 101, [{ group: setup.sampleId, fields: [setup.sampleHole] }])
     expect(foreign.status).not.toBe(200)
   })
@@ -522,5 +569,32 @@ describe('constructor fill registration', () => {
     expect(report.status).toBe(200)
     const objects = (report.body as Array<{ data: { objects: Array<{ data: Record<string, { value: string; display?: string }> }> } }>)[0].data.objects
     expect(objects.some(row => Object.values(row.data).some(item => item.value === '2026-12-18' || item.display === '2026-12-18'))).toBe(true)
+    const first = (created.body as { sample: Sample }).sample
+    const secondFill = { ...fill, [meltSlot.key]: { ...fill[meltSlot.key], values: { [meltPlant.id]: 'ТАГМЕТ', [meltDate.id]: '2026-12-19' } } }
+    const rootSlot = slots.find(slot => slot.nodeId === sampleNode.id)!
+    secondFill[rootSlot.key] = { ...secondFill[rootSlot.key], values: { [sampleNumber.id]: 'П-тест-2' } }
+    const second = registerSample(created.state, steelLogin.token, { ...sampleInput, constructorOrigin: buildConstructorFillOrigin(schema, config, secondFill) })
+    expect(second.status, JSON.stringify(second.body)).toBe(201)
+    const secondSample = (second.body as { sample: Sample }).sample
+    const connected = selectedReport(second.state, steelLogin.token, 102, [sampleNode.id, meltNode.id], [sampleNumber.id, meltDate.id, meltPlant.id])
+    const sampleDto = connected.nodes.find(node => node.id === sampleNode.id)!
+    expect(reportNodeAvailable(sampleDto, connected.nodes, new Set([meltNode.id]))).toBe(true)
+    expect(reportNodeAvailable(sampleDto, connected.nodes, new Set())).toBe(true)
+    expect(connected.scopes.filter(node => node.demo_implicit_link).map(node => node.id)).toEqual([productNode.id])
+    expect(connected.report.columns.map(column => column.key).sort()).toEqual([
+      `${sampleNode.id}:0:${sampleNumber.id}`, `${meltNode.id}:0:${meltDate.id}`, `${meltNode.id}:0:${meltPlant.id}`,
+    ].sort())
+    const firstRows = connected.report.rows.filter(row => row.recordIds?.[sampleNode.id] === first.constructorBinding?.recordId)
+    const secondRows = connected.report.rows.filter(row => row.recordIds?.[sampleNode.id] === secondSample.constructorBinding?.recordId)
+    expect(firstRows).toHaveLength(1)
+    expect(secondRows).toHaveLength(1)
+    expect(firstRows[0].values[`${meltNode.id}:0:${meltDate.id}`]?.value).toBe('2026-12-18')
+    expect(firstRows[0].values[`${meltNode.id}:0:${meltPlant.id}`]?.value).toBe('ВТЗ')
+    expect(secondRows[0].values[`${meltNode.id}:0:${meltDate.id}`]?.value).toBe('2026-12-19')
+    expect(secondRows[0].values[`${meltNode.id}:0:${meltPlant.id}`]?.value).toBe('ТАГМЕТ')
+    expect(firstRows[0].recordIds?.[meltNode.id]).not.toBe(secondRows[0].recordIds?.[meltNode.id])
+    const standalone = selectedReport(second.state, steelLogin.token, 102, [sampleNode.id], [sampleNumber.id])
+    expect(standalone.report.rows.some(row => row.recordIds?.[sampleNode.id] === first.constructorBinding?.recordId)).toBe(true)
+
   })
 })

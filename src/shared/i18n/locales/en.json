@@ -4408,6 +4408,7 @@
         "show-table": "Show table"
     },
     "report-templates": {
+        "automatic-links": "Automatically included relations: {{names}}",
         "group": "Report templates",
         "choose": "Report template",
         "placeholder": "Choose a template",

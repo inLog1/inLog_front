@@ -82,7 +82,8 @@ const AdminReportsWorkspace = ({ organizationId, canGenerate }: { organizationId
 
     const availability = useLabAvailabilityQuery(organizationId, {skip: getApiMode() !== 'mock', refetchOnMountOrArgChange: true})
     const { data: adminPanelNodes, isLoading: isLoadingAdminPanelNodes, isError: nodesError, refetch: refetchNodes } = useGetAdminPanelNodesQuery(
-        { organizationId }
+        { organizationId },
+        { refetchOnMountOrArgChange: true }
     )
 
     const createReport = useCallback((data: { nodes: AdminPanelNode[], tabs: AdminPanelNodeTab[], columns: AdminPanelGroup[] }) => {

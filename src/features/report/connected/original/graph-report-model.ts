@@ -65,6 +65,15 @@ export function buildGraphReport(scopes: Scope[], selectedColumns: AdminPanelGro
     const well = usesWell ? ancestorWell(scopes.map(item => item.node), parent?.node) : undefined
     if (usesWell) return well && scopeMap.get(well.id) || alternate.find(item => item.node.name_en === 'Well')
     if (parent && (!(scope.node.related_groups?.length) || scope.node.related_groups.includes(parent.node.id))) return parent
+    if (!alternate.length) {
+      const references = scope.fields.flatMap(field => {
+        const target = field.demo_relation_target_id == null ? undefined : scopeMap.get(field.demo_relation_target_id)
+        return target && target.node.id !== scope.node.id && target.node.organization === scope.node.organization &&
+          !field.structure_element && field.demo_relation_target_tab_id == null &&
+          (field.relation_target_ids?.length ?? 0) <= 1 ? [target] : []
+      })
+      if (references.length === 1) return references[0]
+    }
     return alternate.sort((a, b) => {
       const depth = (node: typeof a.node) => { let result = 0, current = scopeMap.get(node.id); const visited = new Set<number>(); while (current && !visited.has(current.node.id)) { visited.add(current.node.id); result++; current = scopeMap.get(current.node.parent) } return result }
       return depth(b.node) - depth(a.node)
@@ -110,7 +119,10 @@ export function buildGraphReport(scopes: Scope[], selectedColumns: AdminPanelGro
     list.push(scope)
     children.set(parentId, list)
   }
-  const roots = scopes.filter(scope => !scope.node.parent)
+  const treeRoots = scopes.filter(scope => !scope.node.parent)
+  // A user may start the report at any entity. If no tree root was selected,
+  // start at the top of the selected connected subgraph instead.
+  const roots = treeRoots.length ? treeRoots : scopes.filter(scope => !logicalParent(scope) && !scope.node.demo_implicit_link)
   const matches = (child: Scope, parent: Scope, parentRow: RecordRow) => {
     const field = links.get(child.node.id), identity = identities.get(parent.node.id)
     if (!field) return []
