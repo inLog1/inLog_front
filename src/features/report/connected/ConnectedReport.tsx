@@ -86,7 +86,7 @@ function resolveTemplate(template: ReportTemplateDto, allNodes: AdminPanelNode[]
 }
 
 export default function ConnectedReport({ organizationId, canGenerate, selectedEntities, allNodes, onSelection }: { organizationId: number; canGenerate: boolean; selectedEntities: Selection; allNodes: AdminPanelNode[]; onSelection: (selection: Selection) => void }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const canRead = useHasOrganizationGrant('constructor.records', 'read', organizationId)
   const canCreate = useHasOrganizationGrant('constructor.records', 'create', organizationId)
   const canUpdate = useHasOrganizationGrant('constructor.records', 'update', organizationId)
@@ -105,6 +105,7 @@ export default function ConnectedReport({ organizationId, canGenerate, selectedE
   const saved = templates.data?.templates ?? []
   const selected = saved.find((item) => item.id === choice)
   const selection = useMemo(() => ({ ...selectedEntities, nodes: reportSelectionNodes(allNodes, selectedEntities.nodes, selectedEntities.tabs) }), [allNodes, selectedEntities])
+  const automaticLinks = selection.nodes.filter(node => node.demo_implicit_link)
   const bodyFrom = (title: string) => ({
     title: title.trim(),
     nodeIds: selectedEntities.nodes.map((node) => node.id),
@@ -209,6 +210,9 @@ export default function ConnectedReport({ organizationId, canGenerate, selectedE
       onDelete={remove}
     />
     {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+    {automaticLinks.length > 0 && <p role="status" className="text-sm text-muted-foreground">{t('report-templates.automatic-links', {
+      names: automaticLinks.map(node => i18n.language.startsWith('ru') ? node.name_ru || node.name_en : node.name_en || node.name_ru).join(' · '),
+    })}</p>}
     <SourceReport organizationId={organizationId} canGenerate={canGenerate} selectedEntities={selection} allNodes={allNodes} controlledFilters={filters} onFiltersChange={setFilters} controlledPath={path} onPathChange={setPath} onEditData={canRead ? () => setEditorOpen(true) : undefined} refreshVersion={revision} />
     <ReportDataEditor open={editorOpen} onOpenChange={(open) => { setEditorOpen(open); if (!open) setRevision((value) => value + 1) }} organizationId={organizationId} nodes={allNodes} access={{ recordsRead: canRead, recordsCreate: canCreate, recordsUpdate: canUpdate, recordsDelete: canDelete }} onRecordsChanged={() => setRevision((value) => value + 1)} />
   </div>

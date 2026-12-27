@@ -7,7 +7,8 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useDispatch } from 'react-redux'
 import type { AppDispatch } from '../../../../app/store/store'
-import { buildConstructorFillOrigin, constructorFillEditRegistryField, constructorFillEnabled, constructorFillFields, constructorFillMissing, constructorFillRegistryValues, constructorFillSlots, emptyConstructorFillState, useCreateSampleMutation, type ConstructorFillState, type RegisterSampleInput } from '../../../../entities/sample'
+import { useGetSessionAccessQuery } from '../../../../entities/access'
+import { buildConstructorFillOrigin, constructorFillConflictsWithRegistration, constructorFillEditRegistryField, constructorFillEnabled, constructorFillFields, constructorFillMissing, constructorFillRegistryValues, constructorFillRootNodeId, constructorFillRootProblem, constructorFillSlots, constructorFillWritable, emptyConstructorFillState, useCreateSampleMutation, type ConstructorFillState, type RegisterSampleInput } from '../../../../entities/sample'
 import type { ConstructorSyncRecord } from '../../../../entities/sample/model/constructor-sync'
 import { useHasOrganizationGrant } from '../../../../features/org-project-selector/model/useWorkspaceSection'
 import { Button } from '../../../../shared/ui/button'
@@ -22,16 +23,23 @@ import { ConstructorSampleOrigin } from './ConstructorSampleOrigin'
 import { ConstructorFillOrigin } from './ConstructorFillOrigin'
 import { SampleSchemaFields } from './SampleSchemaFields'
 
-export function RegistrationForm({ organizationId, suspended, onDirty, onBack, onCancel, onFinish }: { organizationId: number; suspended: boolean; onDirty: (dirty: boolean) => void; onBack: () => void; onCancel: () => void; onFinish: () => void }) {
+export function RegistrationForm({ organizationId, suspended, onDirty, onBack, onCancel, onFinish, onOpenSettings }: { organizationId: number; suspended: boolean; onDirty: (dirty: boolean) => void; onBack: () => void; onCancel: () => void; onFinish: () => void; onOpenSettings?: () => void }) {
   const { t } = useTranslation()
   const config = useSampleSchema(organizationId)
+  const fillConflict = constructorFillConflictsWithRegistration(config)
   const fillEnabled = constructorFillFields(config).length > 0 && !config.constructorRegistration
   const entryNodes = useGetAdminPanelNodesQuery({ organizationId }, { skip: !config.constructorRegistration && !fillEnabled })
   const entryFields = useGetAdminPanelGroupsQuery({ organizationId }, { skip: !config.constructorRegistration && !fillEnabled })
   const dispatch = useDispatch<AppDispatch>()
   const fillSchema = useMemo(() => ({ nodes: entryNodes.data ?? [], fields: entryFields.data ?? [] }), [entryNodes.data, entryFields.data])
+  const fillSchemaReady = Boolean(entryNodes.data && entryFields.data)
+  const fillRootProblem = fillEnabled && fillSchemaReady ? constructorFillRootProblem(config, fillSchema) : undefined
+  const fillRootId = fillEnabled ? constructorFillRootNodeId(config, fillSchemaReady ? fillSchema : undefined) : undefined
   const fillSlots = useMemo(() => fillEnabled ? constructorFillSlots(fillSchema, config) : [], [fillEnabled, fillSchema, config])
   const canCreateFill = useHasOrganizationGrant('constructor.records', 'create', organizationId)
+  const mockMode = import.meta.env.VITE_API_MODE === 'mock'
+  const access = useGetSessionAccessQuery(undefined, { skip: !mockMode })
+  const grantsReady = !mockMode || access.isError || (access.isSuccess && access.data?.accessState === 'ready')
   const [fillRecords, setFillRecords] = useState<Record<number, ConstructorSyncRecord[]>>({})
   const tabs = useMemo(() => [
     ...sampleSchemaGroups(config).map(group => ({ id: group.stepId, label: group.label })),
@@ -44,6 +52,7 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
   const [draftHistory, setDraftHistory] = useState<Array<{ id: string; at: string; text: string }>>([])
   const [originDrafts, setOriginDrafts] = useState<OriginDraftRecord[]>([])
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const [attempted, setAttempted] = useState(false)
   const [busy, setBusy] = useState(false)
   const saving = useRef(false)
   const fillBaseline = useRef('')
@@ -57,14 +66,14 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
   const visibleTab = tabs.some(tab => tab.id === activeTab) ? activeTab : (tabs[0]?.id ?? '')
   useEffect(() => { setErrors({}); if (config.constructorRegistration) setValues(current => ({ ...current, sampleType: 'Другое' })) }, [config])
   useEffect(() => {
-    if (!fillSlots.length) return
+    if (!fillSlots.length || !grantsReady) return
     setFillState(current => {
       if (Object.keys(current).length) return current
-      const empty = emptyConstructorFillState(fillSlots)
+      const empty = emptyConstructorFillState(fillSlots, { canCreate: canCreateFill })
       fillBaseline.current = JSON.stringify(empty)
       return empty
     })
-  }, [fillSlots])
+  }, [canCreateFill, fillSlots, grantsReady])
   useEffect(() => {
     if (!fillEnabled || !entryNodes.data || !fillSlots.length) return
     let active = true
@@ -79,8 +88,8 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
   const locked = busy || suspended
   function edit(id: string, value: string) {
     const field = config.fields.find(item => item.id === id)
-    if (field && constructorFillEnabled(field)) {
-      if (!canCreateFill) return
+    if (field && constructorFillEnabled(field) && fillEnabled) {
+      if (!canCreateFill || !constructorFillWritable(fillSlots, fillState, field)) return
       setFillState(current => constructorFillEditRegistryField(fillSlots, current, field, value, fillRecords))
       setErrors({})
     } else {
@@ -110,30 +119,50 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
   function revealField(fieldId: string) {
     const tab = tabForField(fieldId)
     if (tab) setActiveTab(tab)
-    window.setTimeout(() => {
+    const focus = (attempt = 0) => {
       const target = document.querySelector<HTMLElement>(`[data-field="${CSS.escape(fieldId)}"]`)
-      target?.scrollIntoView({ block: 'nearest' })
-      document.getElementById('sample-schema-' + fieldId)?.focus()
-    }, 0)
+      const input = document.getElementById('sample-schema-' + fieldId)
+      if (target && input) {
+        target.scrollIntoView({ block: 'nearest' })
+        input.focus()
+        return
+      }
+      if (attempt < 12) window.setTimeout(() => focus(attempt + 1), 30)
+    }
+    window.setTimeout(() => focus(), 0)
   }
   async function save(mode: 'finish' | 'continue') {
     if (saving.current || suspended || documents.loading || documents.error) return
+    setAttempted(true)
     if (!config.constructorRegistration && values['constructor-draft-signature'] && values['constructor-draft-signature'] !== JSON.stringify(originDrafts)) { toast.error('Связанные записи изменены. Нажмите «Использовать выбранные поля», чтобы обновить данные пробы.'); return }
     const current = config
     const issues = validateSampleSchema(current, effectiveValues)
     setErrors(issues)
     if (Object.keys(issues).length) { revealField(Object.keys(issues)[0]); return }
+    if (fillConflict) { toast.error(t('samples.constructor-fill.conflict')); return }
+    if (fillEnabled && fillRootProblem) { toast.error(t('samples.constructor-fill.root-' + fillRootProblem)); return }
+    if (fillEnabled && !constructorFillRootNodeId(current, fillSchemaReady ? fillSchema : undefined)) { toast.error(t('samples.constructor-fill.root-unresolved')); return }
     if (fillEnabled) {
       const missing = constructorFillMissing(fillSchema, fillSlots, fillState)
       if (missing) {
-        toast.error('Заполните связанные записи конструктора БД.')
+        toast.error(t('samples.constructor-fill.incomplete'))
         const slot = fillSlots.find(item => item.key === missing)
         const choice = fillState[missing]
         const fieldId = choice?.mode === 'create' ? slot?.attributes.find(item => !(choice.values[String(item.fieldId)] ?? '').trim())?.registryFieldId : undefined
         if (fieldId) revealField(fieldId)
         else {
           setActiveTab(originTab)
-          window.setTimeout(() => document.getElementById('constructor-fill-' + missing)?.scrollIntoView({ block: 'nearest' }), 0)
+          const focusSlot = (attempt = 0) => {
+            const target = document.getElementById('constructor-fill-' + missing)
+            const control = target?.querySelector<HTMLElement>('button, [role="combobox"], input')
+            if (target && control) {
+              target.scrollIntoView({ block: 'nearest' })
+              control.focus()
+              return
+            }
+            if (attempt < 12) window.setTimeout(() => focusSlot(attempt + 1), 30)
+          }
+          window.setTimeout(() => focusSlot(), 0)
         }
         return
       }
@@ -172,9 +201,16 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
         const next = Object.fromEntries(Object.entries(persistedValues).filter(([key]) => current.fields.some(field => field.system && field.id === key) || key.startsWith('constructor-') || key.startsWith('custom-constructor-')))
         setValues({ ...next, externalCode: '', container: '', quantity: '', conditions: '', photo: '' })
         if (fillSlots.length) {
-          const empty = emptyConstructorFillState(fillSlots)
-          fillBaseline.current = JSON.stringify(empty)
-          setFillState(empty)
+          const empty = emptyConstructorFillState(fillSlots, { canCreate: canCreateFill })
+          const remapped = result.constructorRecordIds ?? {}
+          const kept = Object.fromEntries(fillSlots.map(slot => {
+            if (slot.depth === 0) return [slot.key, empty[slot.key]]
+            const previous = fillState[slot.key]
+            const persisted = previous?.recordId != null ? (previous.recordId < 0 ? remapped[String(previous.recordId)] : previous.recordId) : undefined
+            return [slot.key, persisted ? { mode: 'existing' as const, recordId: persisted, values: {} } : empty[slot.key]]
+          }))
+          fillBaseline.current = JSON.stringify(kept)
+          setFillState(kept)
         }
         if (tabs[0]) setActiveTab(tabs[0].id)
       }
@@ -188,6 +224,7 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
     } finally { saving.current = false; setBusy(false) }
   }
   const showOriginTools = visibleTab === originTab
+  const fillBlocked = fillConflict || Boolean(fillRootProblem) || (fillEnabled && fillSchemaReady && !fillRootId)
   return <form noValidate aria-busy={busy} onSubmit={(event: FormEvent) => { event.preventDefault(); void save('finish') }} className="flex min-h-0 min-w-0 flex-1 flex-col">
     <div className="shrink-0 border-b border-border px-6 py-3">
       <p className="text-sm text-muted-foreground">{t('samples.registration.id-hint')}</p>
@@ -211,13 +248,17 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
       </TabsList>
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
         {registeredCount ? <p role="status" className="mb-4 text-sm">{t('samples.registration.saved-count', { total: registeredCount })}</p> : null}
-        {showOriginTools && fillEnabled ? <div className="mb-4"><ConstructorFillOrigin organizationId={organizationId} config={config} disabled={locked} state={fillState} onChange={setFillState} /></div> : null}
+        {fillConflict ? <p role="alert" className="mb-4 text-sm text-destructive">{t('samples.constructor-fill.conflict')}</p> : null}
+        {fillRootProblem ? <p role="alert" className="mb-4 text-sm text-destructive">{t('samples.constructor-fill.root-' + fillRootProblem)}</p> : null}
+        {fillEnabled && fillSchemaReady && !fillRootId && !fillRootProblem ? <p role="alert" className="mb-4 text-sm text-destructive">{t('samples.constructor-fill.root-unresolved')}</p> : null}
+        {(fillConflict || fillRootProblem || (fillEnabled && fillSchemaReady && !fillRootId)) && onOpenSettings ? <p className="mb-4"><Button type="button" variant="outline" size="sm" onClick={onOpenSettings}>{t('samples.constructor-fill.setup-open')}</Button></p> : null}
+        {showOriginTools && fillEnabled ? <div className="mb-4"><ConstructorFillOrigin organizationId={organizationId} config={config} disabled={locked} state={fillState} activeTab={visibleTab} showMissing={attempted} onChange={setFillState} onRevealField={revealField} /></div> : null}
         {showOriginTools && config.constructorEnabled && !config.constructorRegistration && !fillEnabled ? <Card className="mb-4 p-4"><details><summary className="cursor-pointer text-sm font-medium">Выбрать связанные данные из конструктора БД</summary><div className="mt-4"><ConstructorSampleOrigin key={registeredCount} organizationId={organizationId} disabled={locked} drafts={originDrafts} onDrafts={setOriginDrafts} onApply={(custom, origin) => {
           setValues(previous => ({ ...Object.fromEntries(Object.entries(previous).filter(([key]) => !key.startsWith('custom-constructor-') && !key.startsWith('constructor-'))), ...custom, 'constructor-draft-signature': JSON.stringify(originDrafts), ...origin, sampleType: 'Другое' })); setErrors({}); toast.success('Связанные данные подключены')
         }} /></div></details></Card> : null}
         {tabs.map(tab => (
           <TabsContent key={tab.id} value={tab.id} className="mt-0">
-            <SampleSchemaFields config={config} values={{ ...values, ...fillValues }} errors={errors} documents={documents} organizationId={organizationId} editable={!locked} fillEditable={!locked && canCreateFill} registration omitPhoto tabs activeTab={tab.id} onChange={edit} />
+            <SampleSchemaFields config={config} values={{ ...values, ...fillValues }} errors={errors} documents={documents} organizationId={organizationId} editable={!locked} fillEditable={!locked && canCreateFill} fillSlots={fillSlots} fillState={fillState} registration omitPhoto tabs activeTab={tab.id} onChange={edit} />
           </TabsContent>
         ))}
         <Card className="mt-5 overflow-hidden shadow-sm"><SampleHistory events={draftHistory} loading={false} failed={false} compact draft /></Card>
@@ -227,8 +268,8 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
       <Button type="button" variant="ghost" disabled={busy} onClick={onBack}>{t('samples.registration.back-choice')}</Button>
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>{registeredCount ? t('samples.registration.finish') : t('samples.registration.cancel')}</Button>
-        <Button type="button" variant="outline" disabled={locked} onClick={() => void save('continue')}>{t('samples.registration.submit-another')}</Button>
-        <Button type="submit" disabled={locked}>{busy ? t('samples.registration.saving') : t('samples.registration.submit')}</Button>
+        <Button type="button" variant="outline" disabled={locked || fillBlocked} onClick={() => void save('continue')}>{t('samples.registration.submit-another')}</Button>
+        <Button type="submit" disabled={locked || fillBlocked}>{busy ? t('samples.registration.saving') : t('samples.registration.submit')}</Button>
       </div>
     </div>
   </form>

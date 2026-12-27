@@ -20,7 +20,10 @@ import {
   DialogTitle,
 } from '../../../../shared/ui/dialog'
 import { useLeaveGuard } from '../../forms/model/use-leave-guard'
+import { useGetSampleRegistryConfigQuery } from '../../../../entities/sample/model/sampleApi'
+import { useHasOrganizationGrant } from '../../../../features/org-project-selector/model/useWorkspaceSection'
 import { RegistrationForm } from './RegistrationForm'
+import { SampleRegistrySettings } from './SampleRegistrySettings'
 
 type RegisterStep = 'closed' | 'choose' | 'manual'
 
@@ -39,10 +42,13 @@ export function SampleRegisterDialogs({
   const navigate = useNavigate()
   const [, setSearch] = useSearchParams()
   const [dirty, setDirty] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [localLeave, setLocalLeave] = useState<'choose' | 'close' | null>(null)
   const ignoreDirty = useRef(false)
   const switched = organizationId !== urlOrganizationId
   const activeOrg = dirty ? organizationId : urlOrganizationId
+  const registry = useGetSampleRegistryConfigQuery(activeOrg, { skip: step !== 'manual', refetchOnMountOrArgChange: true })
+  const canConfigure = useHasOrganizationGrant('constructor.schema', 'update', activeOrg)
   const leave = useLeaveGuard(dirty && step === 'manual')
   const reportDirty = useCallback((value: boolean) => {
     if (ignoreDirty.current) return
@@ -135,6 +141,12 @@ export function SampleRegisterDialogs({
             <DialogDescription className="sr-only">{t('samples.registration.lead')}</DialogDescription>
           </DialogHeader>
           {step === 'manual' ? (
+            !registry.currentData ? (
+              <div className="px-6 py-5">
+                <p role="status" className="text-sm text-muted-foreground">{registry.isError ? t('samples.settings.load-error') : t('samples.constructor-fill.loading')}</p>
+                {registry.isError ? <Button type="button" className="mt-3" onClick={() => void registry.refetch()}>{t('samples.retry')}</Button> : null}
+              </div>
+            ) : (
             <RegistrationForm
               key={activeOrg}
               organizationId={activeOrg}
@@ -143,10 +155,13 @@ export function SampleRegisterDialogs({
               onBack={() => ask('choose')}
               onCancel={() => ask('close')}
               onFinish={closeAll}
+              onOpenSettings={canConfigure ? () => setSettingsOpen(true) : undefined}
             />
+            )
           ) : null}
         </DialogContent>
       </Dialog>
+      <SampleRegistrySettings organizationId={organizationId} open={settingsOpen} onOpenChange={setSettingsOpen} initialSection="fields" />
       <AlertDialog open={leave.nextUrl != null || localLeave != null}>
         <AlertDialogContent>
           <AlertDialogHeader>

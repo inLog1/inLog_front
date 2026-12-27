@@ -157,6 +157,7 @@ export function RecordDialog({
   record,
   description,
   onClose,
+  onCreated,
 }: {
   open: boolean
   organizationId: number
@@ -165,6 +166,7 @@ export function RecordDialog({
   record: DirectoryRecord | null
   description?: string
   onClose: () => void
+  onCreated?: (record: DirectoryRecord) => void
 }) {
   const { t } = useTranslation()
   const [draft, setDraft] = useState<Draft>(() => draftFromRecord(record))
@@ -213,7 +215,8 @@ export function RecordDialog({
           body: { ...body, expectedRevision: record.revision },
         }).unwrap()
       } else {
-        await createRecord({ directoryId: directory.id, body }).unwrap()
+        const created = await createRecord({ directoryId: directory.id, body }).unwrap()
+        onCreated?.(created)
       }
       onClose()
     } catch (caught) {

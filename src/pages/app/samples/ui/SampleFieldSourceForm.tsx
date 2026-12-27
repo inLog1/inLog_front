@@ -92,6 +92,7 @@ export function SampleFieldSourceForm({ organizationId, config, existing, onSave
       binding.sourceState = 'active'
     } else {
       if (!constructorRead || !picked) { setError(tr('constructor-required')); return }
+      if (constructorFill && config.constructorRegistration) { setError(t('samples.constructor-fill.conflict')); return }
       if (config.fields.some(field => field.id !== existing?.id && field.constructorRead && constructorReadKey(field.constructorRead) === constructorReadKey(constructorRead))) { setError(tr('already-added')); return }
       title = existing?.customLabel ? existing.label : picked.label
       binding = { source: 'constructor', constructorRead, constructorFill, type: picked.type, filterType: picked.type === 'select' ? 'text' : picked.type, filterOptions: picked.field.dropdown_choices?.length ? picked.field.dropdown_choices : undefined, sourceName: picked.label, sourceLabel: picked.sourceLabel, sourceState: 'active', customLabel: Boolean(existing?.customLabel) }

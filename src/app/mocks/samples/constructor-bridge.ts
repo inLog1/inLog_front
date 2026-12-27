@@ -6,9 +6,9 @@ import type { RegisterSampleInput, Sample } from '../../../entities/sample'
 import type { FlowResult } from '../auth/flow'
 
 export function registerConstructorSample(state: MockState, token: string | null, sample: Sample, origin: RegisterSampleInput['constructorOrigin']): FlowResult {
-  if (!origin) return { state, status: 200, body: { sample } }
   const fillError = validateConstructorFillOrigin(state, token, sample.organizationId, origin)
   if (fillError) return fillError
+  if (!origin) return { state, status: 200, body: { sample } }
   const initialOrigin = origin
   const draftSample = origin.fromSchema && origin.draftRecords?.some(draft => draft.id === initialOrigin.recordId && draft.nodeId === initialOrigin.nodeId && !draft.tabId)
   const staged = materializeOrigin(state, token, sample.organizationId, origin, sample)

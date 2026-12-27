@@ -27,13 +27,17 @@ export function materializeOrigin(state: MockState, token: string | null, organi
       if (!draft) return { error: fail() }
       for (const value of Object.values(draft.values)) { const next = ref(value); if (next != null) reachable.add(next) }
     }
-    // Include composition records pointing back to a selected draft batch.
-    for (const draft of drafts) {
-      const fields = ownFields(draft.nodeId, draft.tabId).filter(field => field.nameEn.toLowerCase() !== 'identifier')
-      if ((origin.fromSchema || fields.length >= 2 && fields.every(field => field.relationTargetNodeId != null)) && fields.some(field => reachable.has(ref(draft.values[String(field.id)] ?? '') ?? 0))) reachable.add(draft.id)
+    // Fill registration materializes only the verified graph. Extra drafts are rejected.
+    if (!origin.fill) {
+      // Include composition records pointing back to a selected draft batch.
+      for (const draft of drafts) {
+        const fields = ownFields(draft.nodeId, draft.tabId).filter(field => field.nameEn.toLowerCase() !== 'identifier')
+        if ((origin.fromSchema || fields.length >= 2 && fields.every(field => field.relationTargetNodeId != null)) && fields.some(field => reachable.has(ref(draft.values[String(field.id)] ?? '') ?? 0))) reachable.add(draft.id)
+      }
     }
     if (size === reachable.size) break
   }
+  if (origin.fill && drafts.some(draft => !reachable.has(draft.id))) return { error: fail() }
   const ids: Record<string, number> = {}
   let candidate = state
   const pending = drafts.filter(draft => reachable.has(draft.id))

@@ -27,6 +27,7 @@ function setup() {
   const field = (id: string, fieldId: number, type: SampleRegistryField['type']): SampleRegistryField => ({
     id, label: 'Source label', section: 'origin', type, source: 'constructor', visible: true, sortable: true, filterable: true,
     constructorRead: { rootNodeId: root.id, steps: [{ fieldId: reference.id, targetNodeId: product.id, targetTabId: null }], fieldId },
+    constructorFill: false,
   })
   const bindings = [field('custom-name', name.id, 'text'), field('custom-number', number.id, 'number')]
   return { token, state, root, product, name, bindings }
@@ -39,7 +40,7 @@ describe('sample registry constructor path service', () => {
     expect(created.status, JSON.stringify(created.body)).toBe(201)
     const productId = (created.body as {id:number}).id
     const config = registryConfig(created.state, 102)
-    const saved = saveRegistryConfig(created.state, token, 102, { ...config, fields: [...config.fields, ...bindings] })
+    const saved = saveRegistryConfig(created.state, token, 102, { ...config, constructorRootNodeId: root.id, fields: [...config.fields, ...bindings] })
     expect(saved.status).toBe(200)
     expect(saved.state.constructorRecords).toBe(created.state.constructorRecords)
     expect(saved.state.constructorFields).toBe(created.state.constructorFields)
@@ -85,7 +86,7 @@ describe('sample registry constructor path service', () => {
     }
     const config = registryConfig(legacy, 102)
     expect(config.constructorEnabled).toBe(false)
-    const saved = saveRegistryConfig(legacy, token, 102, { ...config, fields: [...config.fields, ...bindings] })
+    const saved = saveRegistryConfig(legacy, token, 102, { ...config, constructorRootNodeId: root.id, fields: [...config.fields, ...bindings] })
     expect(saved.status).toBe(200)
     expect(saved.state.constructorNodes).toBe(legacy.constructorNodes)
     expect(saved.state.constructorFields).toBe(legacy.constructorFields)

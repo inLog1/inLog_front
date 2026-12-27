@@ -1,6 +1,9 @@
 import { parseRecordRef } from '../../../entities/admin/model/constructor-refs'
 import {
+  constructorFillConflictsWithRegistration,
   constructorFillFields,
+  constructorFillRootNodeId,
+  constructorFillRootProblem,
   constructorFillSlots,
   describeConstructorRead,
   type ConstructorReadSchema,
@@ -30,17 +33,40 @@ function fail(state: MockState, status: number, code: string, extra?: Record<str
 
 type Resolved = { id: number; nodeId: number; tabId: number | null; values: Record<string, string>; created: boolean }
 
+export function constructorFillRequired(state: MockState, organizationId: number): boolean {
+  return constructorFillFields(registryConfig(state, organizationId)).length > 0
+}
+
 /** Rebuilds the fill graph from the current registry and constructor. Client IDs and paths are not trusted. */
-export function validateConstructorFillOrigin(state: MockState, token: string | null, organizationId: number, origin: NonNullable<RegisterSampleInput['constructorOrigin']>): FlowResult | undefined {
-  if (!origin.fill) return undefined
+export function validateConstructorFillOrigin(state: MockState, token: string | null, organizationId: number, origin: NonNullable<RegisterSampleInput['constructorOrigin']> | undefined): FlowResult | undefined {
   const config = registryConfig(state, organizationId)
   const fillFields = constructorFillFields(config)
-  if (!fillFields.length) return fail(state, 400, 'invalid_parent', { field: 'field', detail: 'Заполнение связанных записей не настроено.' })
+  if (!fillFields.length) return origin?.fill ? fail(state, 400, 'invalid_parent', { field: 'field', detail: 'Заполнение связанных записей не настроено.' }) : undefined
+  if (constructorFillConflictsWithRegistration(config)) {
+    return fail(state, 400, 'invalid_parent', { field: 'field', detail: 'Старый режим регистрации конструктора и заполнение связанных записей нельзя использовать вместе.' })
+  }
+  if (!origin) return fail(state, 400, 'invalid_parent', { field: 'field', detail: 'Заполните связанные записи конструктора БД.' })
+  if (!origin.fill) return fail(state, 400, 'invalid_parent', { field: 'field', detail: 'Заполните связанные записи конструктора БД.' })
   const schema = schemaOf(state, token, organizationId)
   if (!schema) return fail(state, 403, 'forbidden', { detail: 'Недостаточно прав для чтения конструктора БД.' })
+  const sampleBindingNodeIds = (state.samples ?? []).flatMap(sample => sample.organizationId === organizationId && sample.constructorBinding ? [sample.constructorBinding.nodeId] : [])
+  const rootProblem = constructorFillRootProblem(config, schema, sampleBindingNodeIds)
+  if (rootProblem === 'ambiguous') {
+    return fail(state, 400, 'invalid_parent', { field: 'field', detail: 'Поля конструктора используют разные корневые сущности.' })
+  }
+  if (rootProblem === 'mismatch') {
+    return fail(state, 400, 'invalid_parent', { field: 'field', detail: 'Корневая сущность пробы не совпадает с сохранёнными связями или сущностью пробы.' })
+  }
+  if (rootProblem === 'missing') {
+    return fail(state, 400, 'invalid_parent', { field: 'field', detail: 'Корневая сущность пробы недоступна в конструкторе БД.' })
+  }
+  const configuredRoot = constructorFillRootNodeId(config, schema, sampleBindingNodeIds)
+  if (!configuredRoot) {
+    return fail(state, 400, 'invalid_parent', { field: 'field', detail: 'Не удалось определить корневую сущность пробы по сохранённым связям конструктора.' })
+  }
   const slots = constructorFillSlots(schema, config)
   const root = slots.find(slot => slot.depth === 0)
-  if (!root || origin.nodeId !== root.nodeId || origin.recordId >= 0) {
+  if (!root || origin.nodeId !== root.nodeId || origin.nodeId !== configuredRoot || origin.recordId >= 0) {
     return fail(state, 400, 'invalid_parent', { field: 'field', detail: 'Корневая сущность пробы не совпадает с настройками реестра.' })
   }
   for (const field of fillFields) {
@@ -116,6 +142,10 @@ export function validateConstructorFillOrigin(state: MockState, token: string | 
   }
   if (slots.some(slot => !resolved.has(slot.key))) {
     return fail(state, 400, 'invalid_parent', { field: 'field', detail: 'Цепочка связанных записей заполнена не полностью.' })
+  }
+  const usedDraftIds = new Set([...resolved.values()].filter(item => item.created).map(item => item.id))
+  if (drafts.some(draft => !usedDraftIds.has(draft.id)) || usedDraftIds.size !== drafts.length) {
+    return fail(state, 400, 'invalid_parent', { field: 'field', detail: 'Лишние черновики связанных записей отклонены.' })
   }
   if (origin.fillSelection) {
     if (typeof origin.fillSelection !== 'object' || Array.isArray(origin.fillSelection)) return fail(state, 400, 'invalid_parent', { field: 'field' })

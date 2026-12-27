@@ -42,3 +42,46 @@ describe('report selection paths', () => {
   })
 })
 
+
+describe('automatic constructor reference paths', () => {
+  const linked = (id: number, parent: number, targetIds: number[], organization = 101): AdminPanelNode => ({
+    ...node(id, parent, 'Node ' + id, 'Node ' + id, []),
+    organization, demo_behavior_profile: 'generic',
+    structure_element_fields: [
+      { id: id * 100, group: id, name_en: 'Identifier', name_ru: 'ID', type: 'integer', structure_element: 0 },
+      ...targetIds.map((target, index) => ({
+        id: id * 100 + index + 1, group: id, name_en: 'Link ' + index, name_ru: 'Link ' + index,
+        type: 'integer', structure_element: 0, relation_target_id: target,
+      })),
+    ],
+  })
+  it('enables an endpoint and includes only the unselected intermediate scopes, in either selection order', () => {
+    const graph = [linked(1, 0, []), linked(2, 0, []), linked(3, 2, [1, 2]), linked(4, 3, [3])]
+    expect(reportNodeAvailable(graph[3], graph, new Set())).toBe(true)
+    expect(reportNodeAvailable(graph[3], graph, new Set([1]))).toBe(true)
+    for (const selected of [[graph[0], graph[3]], [graph[3], graph[0]]]) {
+      const result = reportSelectionNodes(graph, selected, [])
+      expect(result.map(item => item.id).sort()).toEqual([1, 3, 4])
+      expect(result.filter(item => item.demo_implicit_link).map(item => item.id)).toEqual([3])
+    }
+    const explicit = reportSelectionNodes(graph, [graph[0], graph[2], graph[3]], [])
+    expect(explicit.some(item => item.demo_implicit_link)).toBe(false)
+    expect([...removeReportNode(graph, explicit, 3)].sort()).toEqual([1, 4])
+  })
+  it('follows field references across flat generic nodes and multiple levels', () => {
+    const graph = [linked(1, 0, []), linked(2, 0, [1]), linked(3, 0, [2]), linked(4, 0, [3])]
+    expect(reportSelectionNodes(graph, [graph[0], graph[3]], []).filter(item => item.demo_implicit_link).map(item => item.id).sort()).toEqual([2, 3])
+  })
+  it('does not infer ambiguous routes, parallel references or paths to another organization', () => {
+    const graph = [linked(1, 0, []), linked(2, 0, [1]), linked(3, 0, [1]), linked(4, 2, [2, 3]), linked(5, 2, [2, 2]), linked(6, 2, [2], 102)]
+    for (const endpoint of [graph[3], graph[4], graph[5]]) {
+      expect(reportSelectionNodes(graph, [graph[0], endpoint], []).some(item => item.demo_implicit_link)).toBe(false)
+      expect(reportNodeAvailable(endpoint, graph, new Set([1]))).toBe(false)
+    }
+  })
+  it('does not use tree position alone or turn a cycle into an invented connection', () => {
+    const graph = [linked(1, 0, []), linked(2, 1, [3]), linked(3, 2, [2]), linked(4, 2, [])]
+    expect(reportSelectionNodes(graph, [graph[0], graph[2]], []).some(item => item.demo_implicit_link)).toBe(false)
+    expect(reportSelectionNodes(graph, [graph[0], graph[3]], []).some(item => item.demo_implicit_link)).toBe(false)
+  })
+})
