@@ -55,29 +55,11 @@ import {
   TableHeader,
   TableRow,
 } from '../../../../shared/ui/table'
+import { constructorCellValue } from '../model/cell-value'
 import { createUniqueRowKey, uniqueRowsByKey } from '../model/unique-rows'
 import type { ColumnConfig } from '../model/types'
 import ConstructorTableEditingRow from './ConstructorTableEditingRow'
 import ConstructorTableFormDialog from './ConstructorTableFormDialog'
-
-function cellValue(fieldType: AdminPanelGroup['type'], field: unknown): string {
-  if (fieldType === 'integer') {
-    const numberValue = typeof field === 'number' ? field : Number(field)
-    return Number.isFinite(numberValue) ? String(numberValue) : ''
-  }
-  if (fieldType === 'date') {
-    if (field instanceof Date) return format(field, 'yyyy-MM-dd')
-    return typeof field === 'string' ? field.slice(0, 10) : ''
-  }
-  if (fieldType === 'file') {
-    if (field && typeof field === 'object' && 'name' in field) {
-      const name = String((field as { name?: unknown }).name ?? '')
-      return name.startsWith('blob:') ? '' : name
-    }
-    return typeof field === 'string' && !field.startsWith('blob:') ? field : ''
-  }
-  return field == null ? '' : String(field)
-}
 
 export interface ColumnFormData {
   titleEn: string
@@ -470,7 +452,7 @@ const ConstructorTable = (props: Props) => {
         const label = targetColumn.title.en || targetColumn.title.ru || key
         body[label] = {
           type: fieldType === 'dropdown' ? 'string' : fieldType,
-          value: cellValue(fieldType, field),
+          value: constructorCellValue(fieldType, field),
         }
       }
       const targetRowKey = initialRows?.find((item) => item.key === editingKey)?.key

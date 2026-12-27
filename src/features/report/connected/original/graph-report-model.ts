@@ -306,13 +306,7 @@ export function buildGraphReport(scopes: Scope[], selectedColumns: AdminPanelGro
   const steelSample = scopes.find(scope => legacyIndustryNode(scope.node) && scope.node.name_en === 'Проба')
   const steelResult = scopes.find(scope => legacyIndustryNode(scope.node) && scope.node.name_en === 'Результаты испытаний')
   const groupBySteelSample = steelSample && steelResult && selectedColumns.some(field => field.group === steelResult.node.id)
-  const selectedSteelTabKeys = groupBySteelSample ? selectedColumns.filter(field => field.group === steelResult.node.id && field.structure_element).map(field => '#tab-'+field.id) : []
   const primaryId = (id:number) => sourceBySample.get(id) ?? id
-  const measuredSamples = new Set(selectedSteelTabKeys.length ? paths.flatMap(path => {
-    const sample = path.rows.get(steelSample!.node.id)
-    const result = path.rows.get(steelResult!.node.id)
-    return sample && result && selectedSteelTabKeys.some(key => result.cells[key]?.value) ? [primaryId(sample.id)] : []
-  }) : [])
   const bySample = new Map<string, ConnectedRow[]>()
   const tabColumnKeys = new Set(selected.filter(field => !!field.structure_element).map(field => `${field.group}:${field.structure_element}:${field.id}`))
   const steelProduct = scopes.find(scope=>legacyIndustryNode(scope.node)&&scope.node.name_en==='Изделие / заготовка')
@@ -340,7 +334,6 @@ export function buildGraphReport(scopes: Scope[], selectedColumns: AdminPanelGro
       if(!added)break
     }
     const sample = groupBySteelSample ? path.rows.get(steelSample.node.id) : undefined
-    if (groupBySteelSample && (!sample || !path.rows.has(steelResult.node.id) || (selectedSteelTabKeys.length > 0 && !measuredSamples.has(primaryId(sample.id))))) return []
     const values: ConnectedRow['values'] = {}
     for (const field of selected) {
       if (field.structure_element && !scopes.some(item => item.fields.some(column => column.id === field.id))) continue
