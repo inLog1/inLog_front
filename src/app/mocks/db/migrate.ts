@@ -18,6 +18,8 @@ import { ensureOrganizationWorkspaces } from '../personnel/workspace'
 import { withResidentUsers } from './resident-users'
 import { alignDemoLaboratories } from './align-demo-laboratories'
 import { ensureSampleRegistrySchemas } from '../samples/registry-settings'
+import { ensureSampleTypeDirectories } from '../samples/sample-type-directory'
+import { ensureSampleListDirectories } from '../samples/sample-list-directories'
 import { ensureDemoLaboratories } from './ensure-demo-laboratories'
 import { directorySemanticKey } from '../../../entities/admin/model/constructor-rule-keys'
 import { migrateLegacyDropdownFields } from '../constructor/legacy-dropdown'
@@ -99,6 +101,13 @@ import type { SampleCodeCounters } from '../../../entities/sample'
  * schema. User fields, labels, column settings, archived attributes and deleted
  * user groups stay as stored. A second run does not duplicate fields. Reading a
  * screen does not write this schema.
+ * Version 28 creates the organization sample-type directory and rewrites stored
+ * type labels to directory record refs. A second run does not restore a deleted
+ * starter record.
+ * Version 29 creates the sample-status and incoming-control directories, rewrites
+ * stored labels to record refs, and adds the samples catalog section to constructor
+ * directories that the sample registry already reads. A second run does not restore
+ * a deleted starter record.
  */
 export function migrateMockDocument(record: MockState): { state: MockState; changed: boolean } | null {
   if (!Number.isInteger(record.schemaVersion) || record.schemaVersion < 1 || record.schemaVersion > MOCK_SCHEMA_VERSION) {
@@ -186,16 +195,20 @@ export function migrateMockDocument(record: MockState): { state: MockState; chan
   const alignedLabsChanged = withAlignedLabs !== withDemoLabs
   const withSampleSchema = record.schemaVersion < 27 ? ensureSampleRegistrySchemas(withAlignedLabs) : withAlignedLabs
   const sampleSchemaChanged = withSampleSchema !== withAlignedLabs
-  if (!rolesChanged && !revisionChanged && !versionChanged && !tasksChanged && !constructorChanged && !auditChanged && !formsChanged && !viewsChanged && !daysChanged && !sectionsChanged && !roleGrantsChanged && !installationChanged && !revisionsChanged && !personnelChanged && !adminStaffChanged && !residentsChanged && !requestsChanged && !requestBodiesChanged && !requestFilesChanged && !samplesChanged && !sampleGrantsChanged && !programRolesChanged && !sampleRolesChanged && !fixturePersonnelChanged && !fixtureOrgChanged && !templatesChanged && !dropdownsChanged && !semanticKeysChanged && !orgConfigsChanged && !schemeLayoutsChanged && !personnelRecordsChanged && !reportTemplatesChanged && !fixturePeopleChanged && !demoLabsChanged && !alignedLabsChanged && !sampleSchemaChanged) {
+  const withSampleTypes = record.schemaVersion < 28 ? ensureSampleTypeDirectories(ensureSampleRegistrySchemas(withSampleSchema)) : withSampleSchema
+  const sampleTypesChanged = withSampleTypes !== withSampleSchema
+  const withSampleLists = ensureSampleListDirectories(record.schemaVersion < 29 ? ensureSampleRegistrySchemas(withSampleTypes) : withSampleTypes)
+  const sampleListsChanged = withSampleLists !== withSampleTypes
+  if (!rolesChanged && !revisionChanged && !versionChanged && !tasksChanged && !constructorChanged && !auditChanged && !formsChanged && !viewsChanged && !daysChanged && !sectionsChanged && !roleGrantsChanged && !installationChanged && !revisionsChanged && !personnelChanged && !adminStaffChanged && !residentsChanged && !requestsChanged && !requestBodiesChanged && !requestFilesChanged && !samplesChanged && !sampleGrantsChanged && !programRolesChanged && !sampleRolesChanged && !fixturePersonnelChanged && !fixtureOrgChanged && !templatesChanged && !dropdownsChanged && !semanticKeysChanged && !orgConfigsChanged && !schemeLayoutsChanged && !personnelRecordsChanged && !reportTemplatesChanged && !fixturePeopleChanged && !demoLabsChanged && !alignedLabsChanged && !sampleSchemaChanged && !sampleTypesChanged && !sampleListsChanged) {
     return { state: record, changed: false }
   }
   return {
     changed: true,
     state: {
-      ...withSampleSchema,
+      ...withSampleLists,
       schemaVersion: MOCK_SCHEMA_VERSION,
       recordRevision,
-      roles: withSampleSchema.roles,
+      roles: withSampleLists.roles,
     },
   }
 }

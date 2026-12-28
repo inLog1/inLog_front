@@ -12,8 +12,8 @@ export function registryCellValue(sample: Sample, field: SampleRegistryField): s
   if (field.id === 'photo') return sample.photo ?? ''
   if (field.id === 'code') return sampleNumericId(sample) || sample.code
   if (sample.documentFieldValues && field.id in sample.documentFieldValues) return sample.documentFieldValues[field.id]
-  if (field.id.startsWith('custom-')) return displaySampleDirectoryValue(field.directoryId, (sample.customValues ?? {})[field.id] ?? '')
-  return String(sample[field.id as keyof Sample] ?? '')
+  const raw = field.id.startsWith('custom-') ? (sample.customValues ?? {})[field.id] ?? '' : String(sample[field.id as keyof Sample] ?? '')
+  return field.directoryId ? displaySampleDirectoryValue(field.directoryId, raw) : raw
 }
 
 /** Shared with the table so exports keep the same labels and date formatting. */
@@ -28,7 +28,7 @@ export function registryCellText(sample: Sample, field: SampleRegistryField, t: 
   }
   if (field.id === 'inspection') return SAMPLE_INSPECTION_MESSAGE_KEY[sample.inspection] ? t(SAMPLE_INSPECTION_MESSAGE_KEY[sample.inspection]) : sample.inspection
   if (field.id === 'sampleType') {
-    const type = sampleTypeOf(sample)
+    const type = displaySampleDirectoryValue(field.directoryId, sampleTypeOf(sample))
     const key = sampleTypeMessageKey(type)
     return key ? t(key) : type
   }

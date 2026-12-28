@@ -51,6 +51,7 @@ export const routes = {
     samples: {
       list: () => '/samples',
       register: () => '/samples/new',
+      settings: () => '/samples/settings',
       detail: (sampleId: string) => `/samples/${sampleId}`,
     },
 

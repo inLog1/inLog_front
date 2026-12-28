@@ -11,7 +11,10 @@ import {
   ALL_SAMPLE_TYPES,
   SAMPLE_ROOT_PAGE_SIZES,
   SAMPLE_STAGES,
+  sampleTypeOf,
+  useDeleteSampleMutation,
   useGetSamplesQuery,
+  type Sample,
   type SampleRootPageSize,
 } from '../../../../entities/sample'
 import { WorkspaceStatus } from '../../../../features/org-project-selector'
@@ -20,12 +23,21 @@ import { useHasOrganizationGrant, useWorkspaceSection } from '../../../../featur
 import { routes } from '../../../../shared/lib/routes'
 import { Button } from '../../../../shared/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../../../shared/ui/dropdown-menu'
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../../../../shared/ui/alert-dialog'
 import { Card } from '../../../../shared/ui/card'
 import { Input } from '../../../../shared/ui/input'
 import { Label } from '../../../../shared/ui/label'
 import { PageState, WorkPage } from '../../../../shared/ui/page'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../../shared/ui/select'
-import { sampleQueryStatus } from '../model/display'
+import { sampleFailureCode, sampleQueryStatus } from '../model/display'
 import {
   emptyRegistryFilters,
   facetOptions,
@@ -40,13 +52,15 @@ import {
 import { SAMPLE_INSPECTION_MESSAGE_KEY, SAMPLE_STAGE_MESSAGE_KEY, sampleTypeMessageKey } from '../model/labels'
 import { SamplesBoundary } from './SamplesBoundary'
 import { SampleTable, type RegistrySort } from './SampleTable'
-import { SampleRegistrySettings } from './SampleRegistrySettings'
 import { SampleRegisterDialogs, type RegisterStep } from './SampleRegisterDialogs'
 import { registryComparator, registryExportRows, registryCsv, registryXlsx, downloadRegistryFile } from '../model/registry-export'
 import { RegistryFieldFilterInput } from './RegistryFieldFilter'
 import { fieldFilterActive, matchesRegistryFieldFilter, type RegistryFieldFilter, type RegistryFieldFilters } from '../model/registry-field-filters'
 import { orderedRegistryFields } from '../model/registry-columns'
 import { useSampleDirectoryLabels } from '../model/useSampleDirectoryLabels'
+import { displaySampleDirectoryValue } from '../model/catalog-fields'
+import { sampleTypeDirectoryId } from '../../../../entities/sample'
+import { useGetDirectoryQuery } from '../../../../entities/personnel/model/personnelApi'
 import { useSampleSchema } from '../model/useSampleSchema'
 import { readRegistryPreferences, writeRegistryPreferences } from '../model/registry-preferences'
 
@@ -113,7 +127,11 @@ function SamplesDesk({ organizationId, onRegister }: { organizationId: number; o
   const navigate = useNavigate()
   const href = useWorkspaceHref()
   const canCreate = useHasOrganizationGrant('samples', 'create', organizationId)
+  const canUpdate = useHasOrganizationGrant('samples', 'update', organizationId)
   const query = useGetSamplesQuery({ organizationId }, {refetchOnMountOrArgChange:true, pollingInterval:5000})
+  const [deleteSample, deleteState] = useDeleteSampleMutation()
+  const [pendingDelete, setPendingDelete] = useState<Sample | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const userId = useSelector(selectSession).subjectId ?? 0
   const [savedPreferences] = useState(() => readRegistryPreferences(organizationId, userId))
   const [filters, setFilters] = useState<RegistryFilters>(savedPreferences.filters)
@@ -121,7 +139,6 @@ function SamplesDesk({ organizationId, onRegister }: { organizationId: number; o
   const [pageSize, setPageSize] = useState<SampleRootPageSize>(savedPreferences.pageSize)
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
-  const [settingsOpen, setSettingsOpen] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [sort, setSort] = useState<RegistrySort | null>(savedPreferences.sort)
   const [exporting, setExporting] = useState(false)
@@ -134,26 +151,61 @@ function SamplesDesk({ organizationId, onRegister }: { organizationId: number; o
   const registryFields = useMemo(() => orderedRegistryFields(config.fields.filter(field => !field.archived), config.columnOrder), [config])
   const data = query.currentData
   const directoryRevision = useSampleDirectoryLabels(organizationId, registryFields)
+  const sampleTypeDirectory = useGetDirectoryQuery({ organizationId, directoryId: sampleTypeDirectoryId(organizationId) }, { refetchOnMountOrArgChange: true })
   const samples = useMemo(() => (data?.samples ?? []).filter((item) => !item.deletedAt), [data, directoryRevision])
   const filterableFields = useMemo(() => registryFields.filter(field => field.filterable && !['sampleType', 'stage', 'inspection'].includes(field.id)), [registryFields])
   const filteredSamples = useMemo(
     () => samples.filter(sample => filterableFields.every(field => matchesRegistryFieldFilter(sample, field, customFilters[field.id]))),
     [customFilters, filterableFields, samples],
   )
-  const effectiveFilters = useMemo(() => ({ ...filters,
-    sampleType: registryFields.some(field => field.id === 'sampleType' && field.filterable) ? filters.sampleType : ALL_SAMPLE_TYPES,
-    stage: registryFields.some(field => field.id === 'stage' && field.filterable) ? filters.stage : ALL_SAMPLE_STAGES,
-    inspection: registryFields.some(field => field.id === 'inspection' && field.filterable) ? filters.inspection : ALL_SAMPLE_INSPECTIONS,
-  }), [filters, registryFields])
+  const sampleTypeLabel = useMemo(() => {
+    const records = sampleTypeDirectory.data?.records ?? []
+    return (sample: Sample) => {
+      const stored = sampleTypeOf(sample)
+      if (!stored || stored === 'Не указан') return 'Не указан'
+      const record = records.find(row => `@directory:${row.id}` === stored || row.id === stored || row.label === stored)
+      return record?.label ?? stored
+    }
+  }, [sampleTypeDirectory.data])
+  const effectiveFilters = useMemo(() => {
+    const rawType = registryFields.some(field => field.id === 'sampleType' && field.filterable) ? filters.sampleType : ALL_SAMPLE_TYPES
+    const matched = (sampleTypeDirectory.data?.records ?? []).find(record => record.label === rawType)
+    return { ...filters,
+      sampleType: matched ? `@directory:${matched.id}` : rawType,
+      stage: registryFields.some(field => field.id === 'stage' && field.filterable) ? filters.stage : ALL_SAMPLE_STAGES,
+      inspection: registryFields.some(field => field.id === 'inspection' && field.filterable) ? filters.inspection : ALL_SAMPLE_INSPECTIONS,
+    }
+  }, [filters, registryFields, sampleTypeDirectory.data])
   const view = useMemo(
-    () => registryPage(filteredSamples, effectiveFilters, page, pageSize, expanded, collapsed, registryComparator(registryFields, sort, t)),
-    [collapsed, expanded, filteredSamples, effectiveFilters, page, pageSize, registryFields, sort, t],
+    () => registryPage(filteredSamples, effectiveFilters, page, pageSize, expanded, collapsed, registryComparator(registryFields, sort, t), sample => sampleTypeLabel(sample)),
+    [collapsed, expanded, filteredSamples, effectiveFilters, page, pageSize, registryFields, sampleTypeLabel, sort, t],
   )
   const customFiltersActive = filterableFields.some(field => fieldFilterActive(customFilters[field.id]))
   const active = registryFiltersActive(effectiveFilters) || customFiltersActive
   const activeFilterCount = Number(effectiveFilters.sampleType !== ALL_SAMPLE_TYPES) + Number(effectiveFilters.stage !== ALL_SAMPLE_STAGES) + Number(effectiveFilters.inspection !== ALL_SAMPLE_INSPECTIONS) + filterableFields.filter(field => fieldFilterActive(customFilters[field.id])).length
   const openSample = (sampleId: string) => navigate(href(routes.samples.detail(sampleId), 'organization'))
   const hrefFor = (sampleId: string) => href(routes.samples.detail(sampleId), 'organization')
+
+  function requestDelete(sample: Sample) {
+    setDeleteError(null)
+    setPendingDelete(sample)
+  }
+
+  async function confirmDelete() {
+    if (!pendingDelete || deleteState.isLoading) return
+    setDeleteError(null)
+    try {
+      await deleteSample({ organizationId, sampleId: pendingDelete.id }).unwrap()
+      toast.success(t('samples.actions.deleted', { code: pendingDelete.code }))
+      setPendingDelete(null)
+    } catch (error) {
+      const code = sampleFailureCode(error)
+      if (code === 'has_children') setDeleteError(t('samples.actions.delete-has-children'))
+      else if (code === 'forbidden') setDeleteError(t('samples.actions.delete-forbidden'))
+      else if (code === 'not_found') setDeleteError(t('samples.actions.delete-missing'))
+      else setDeleteError(t('samples.actions.delete-error'))
+    }
+  }
 
   function updateFilters(patch: Partial<RegistryFilters>) {
     setFilters((current) => ({ ...current, ...patch }))
@@ -229,9 +281,13 @@ function SamplesDesk({ organizationId, onRegister }: { organizationId: number; o
     )
   }
 
-  const typeOptions = facetOptions(view.counts.sampleType, typeFilterValues()).map((option) => ({
+  const typeFilterIds = [...new Set([
+    ...(sampleTypeDirectory.data?.records ?? []).map(record => `@directory:${record.id}`),
+    ...samples.map(sample => sample.sampleType).filter((value): value is string => Boolean(value)),
+  ])]
+  const typeOptions = facetOptions(view.counts.sampleType, typeFilterValues(typeFilterIds)).map((option) => ({
     ...option,
-    label: option.value === ALL_SAMPLE_TYPES ? t('samples.filter.all') : messageLabel(t, sampleTypeMessageKey(option.value), option.value),
+    label: option.value === ALL_SAMPLE_TYPES ? t('samples.filter.all') : messageLabel(t, sampleTypeMessageKey(displaySampleDirectoryValue(sampleTypeDirectoryId(organizationId), option.value)), displaySampleDirectoryValue(sampleTypeDirectoryId(organizationId), option.value)),
   }))
   const stageOptions = facetOptions(view.counts.stage, stageFilterValues(samples)).map((option) => ({
     ...option,
@@ -272,9 +328,12 @@ function SamplesDesk({ organizationId, onRegister }: { organizationId: number; o
             <DropdownMenuItem onSelect={() => void exportRegistry('xlsx')}>Excel (XLSX)</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        <Button type="button" variant="outline" disabled={!canConfigure} onClick={() => setSettingsOpen(true)}>
+        <Button type="button" variant="outline" disabled={!canConfigure} onClick={() => {
+          const settingsHref = href(routes.samples.settings(), 'organization')
+          navigate(`${settingsHref}${settingsHref.includes('?') ? '&' : '?'}section=view`)
+        }}>
           <Settings2 aria-hidden />
-          Настроить реестр
+          {t('samples.settings.open')}
         </Button>
         {canCreate ? (
           <Button type="button" onClick={onRegister}>
@@ -310,7 +369,7 @@ function SamplesDesk({ organizationId, onRegister }: { organizationId: number; o
             />
           </div>
         ) : (
-          <SampleTable rows={view.rows} samples={samples} registryFields={registryFields} sort={sort} onSortChange={updateSort} hrefFor={hrefFor} onOpen={openSample} onToggle={toggleTree} />
+          <SampleTable rows={view.rows} samples={samples} registryFields={registryFields} sort={sort} onSortChange={updateSort} hrefFor={hrefFor} onOpen={openSample} onToggle={toggleTree} canUpdate={canUpdate} onEdit={openSample} onDelete={requestDelete} />
         )}
         {view.rootCount > 0 ? (
           <div className="flex flex-col gap-3 border-t border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
@@ -345,7 +404,26 @@ function SamplesDesk({ organizationId, onRegister }: { organizationId: number; o
           </div>
         ) : null}
       </Card>
-      <SampleRegistrySettings organizationId={organizationId} open={settingsOpen} onOpenChange={setSettingsOpen} initialSection="view" />
+      <AlertDialog open={pendingDelete != null} onOpenChange={(open) => {
+        if (!open && !deleteState.isLoading) {
+          setPendingDelete(null)
+          setDeleteError(null)
+        }
+      }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('samples.actions.delete-title')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('samples.actions.delete-lead', { code: pendingDelete?.code ?? '' })}</AlertDialogDescription>
+          </AlertDialogHeader>
+          {deleteError ? <p className="text-sm text-destructive" role="alert">{deleteError}</p> : null}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteState.isLoading}>{t('samples.actions.cancel')}</AlertDialogCancel>
+            <Button type="button" variant="destructive" disabled={deleteState.isLoading} onClick={() => void confirmDelete()}>
+              {deleteState.isLoading ? t('samples.actions.deleting') : t('samples.actions.delete-confirm')}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </WorkPage>
   )
 }

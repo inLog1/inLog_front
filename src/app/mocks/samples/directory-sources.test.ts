@@ -129,4 +129,74 @@ describe('shared directory sources in registry settings', () => {
     expect((readDirectory(changedRecord.state, token, 101, definition.id).body as DirectoryDetailResponse).records.find(row => row.id === (a.body as DirectoryRecord).id)?.label).toContain('Новый пакет')
     expect(readDirectory(changedRecord.state, token, 102, definition.id).status).not.toBe(200)
   })
+
+  it('changes a user field between text and select without losing compatible stored values', () => {
+    const { state, token } = fixture()
+    const created = createDirectoryDefinition(state, token, { organizationId: 101, title: 'Маркировка', sections: ['samples'] })
+    expect(created.status).toBe(201)
+    const definition = created.body as DirectoryDefinition
+    const record = createDirectoryRecord(created.state, token, definition.id, { organizationId: 101, values: { [definition.fields[0].id]: 'Партия-1' } })
+    expect(record.status).toBe(201)
+    const field: SampleRegistryField = { ...baseField, id: 'custom-mark', label: 'Маркировка', source: 'card', type: 'text' }
+    const saved = saveRegistryConfig(record.state, token, 101, { ...registryConfig(record.state, 101), fields: [...registryConfig(record.state, 101).fields, field] })
+    expect(saved.status).toBe(200)
+    const registered = registerSample(saved.state, token, { organizationId: 101, sampleType: 'Керн', field: 'Цех', well: 'Труба', location: 'Склад', receivedAt: '2026-12-18', customValues: { 'custom-mark': 'Партия-1' } })
+    expect(registered.status).toBe(201)
+    const asSelect = saveRegistryConfig(registered.state, token, 101, {
+      ...registryConfig(registered.state, 101),
+      fields: registryConfig(registered.state, 101).fields.map(item => item.id === 'custom-mark' ? { ...item, type: 'select' as const, source: 'directory' as const, directoryId: definition.id, sourceName: definition.title, sourceLabel: definition.title } : item),
+    })
+    expect(asSelect.status).toBe(200)
+    const selected = (readSample(asSelect.state, token, 101, (registered.body as { sample: Sample }).sample.id).body as { sample: Sample }).sample
+    expect(selected.customValues?.['custom-mark']).toBe('@directory:' + (record.body as DirectoryRecord).id)
+    const asText = saveRegistryConfig(asSelect.state, token, 101, {
+      ...registryConfig(asSelect.state, 101),
+      fields: registryConfig(asSelect.state, 101).fields.map(item => item.id === 'custom-mark' ? { ...item, type: 'text' as const, source: 'card' as const, directoryId: undefined } : item),
+    })
+    expect(asText.status).toBe(200)
+    expect(registryConfig(asText.state, 101).fields.find(item => item.id === 'custom-mark')).toMatchObject({ type: 'text', source: 'card' })
+    const restored = (readSample(asText.state, token, 101, selected.id).body as { sample: Sample }).sample
+    expect(restored.customValues?.['custom-mark']).toBe('Партия-1')
+    const broken = saveRegistryConfig(asText.state, token, 101, {
+      ...registryConfig(asText.state, 101),
+      fields: registryConfig(asText.state, 101).fields.map(item => item.id === 'custom-mark' ? { ...item, type: 'select' as const, source: 'directory' as const, directoryId: definition.id } : item),
+    })
+    expect(broken.status).toBe(200)
+    const unmatched = registerSample(broken.state, token, { organizationId: 101, sampleType: 'Керн', field: 'Цех', well: 'Труба-2', location: 'Склад', receivedAt: '2026-12-18', customValues: { 'custom-mark': '@directory:' + (record.body as DirectoryRecord).id } })
+    expect(unmatched.status).toBe(201)
+    const incompatible = saveRegistryConfig(unmatched.state, token, 101, {
+      ...registryConfig(unmatched.state, 101),
+      fields: registryConfig(unmatched.state, 101).fields.map(item => item.id === 'custom-mark' ? { ...item, type: 'number' as const, source: 'card' as const, directoryId: undefined } : item),
+    })
+    expect(incompatible.status).toBe(409)
+  })
+
+  it('changes a starter card field type and rewrites compatible stored column values', () => {
+    const { state, token } = fixture()
+    const created = createDirectoryDefinition(state, token, { organizationId: 101, title: 'Поставщики', sections: ['samples'] })
+    expect(created.status).toBe(201)
+    const definition = created.body as DirectoryDefinition
+    const record = createDirectoryRecord(created.state, token, definition.id, { organizationId: 101, values: { [definition.fields[0].id]: 'Цех №4' } })
+    expect(record.status).toBe(201)
+    const registered = registerSample(record.state, token, { organizationId: 101, sampleType: 'Керн', field: 'Цех', well: 'Труба', location: 'Склад', receivedAt: '2026-12-18', supplier: 'Цех №4' })
+    expect(registered.status).toBe(201)
+    const asSelect = saveRegistryConfig(registered.state, token, 101, {
+      ...registryConfig(registered.state, 101),
+      fields: registryConfig(registered.state, 101).fields.map(item => item.id === 'supplier' ? { ...item, type: 'select' as const, source: 'directory' as const, directoryId: definition.id, sourceName: definition.title, sourceLabel: definition.title } : item),
+    })
+    expect(asSelect.status).toBe(200)
+    const selected = (readSample(asSelect.state, token, 101, (registered.body as { sample: Sample }).sample.id).body as { sample: Sample }).sample
+    expect(selected.supplier).toBe('@directory:' + (record.body as DirectoryRecord).id)
+    const asText = saveRegistryConfig(asSelect.state, token, 101, {
+      ...registryConfig(asSelect.state, 101),
+      fields: registryConfig(asSelect.state, 101).fields.map(item => item.id === 'supplier' ? { ...item, type: 'text' as const, source: 'card' as const, directoryId: undefined } : item),
+    })
+    expect(asText.status).toBe(200)
+    expect((readSample(asText.state, token, 101, selected.id).body as { sample: Sample }).sample.supplier).toBe('Цех №4')
+    const locked = saveRegistryConfig(asText.state, token, 101, {
+      ...registryConfig(asText.state, 101),
+      fields: registryConfig(asText.state, 101).fields.map(item => item.id === 'code' ? { ...item, type: 'text' as const } : item),
+    })
+    expect(locked.status).toBe(409)
+  })
 })

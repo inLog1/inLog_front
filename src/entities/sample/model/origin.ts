@@ -1,4 +1,4 @@
-import type { SampleType } from './catalog'
+import { starterSampleTypeClassification } from './catalog'
 import type { Sample, SampleKind, SampleStage } from './types'
 
 export type SampleOrigin = {
@@ -26,11 +26,11 @@ export function inheritedSampleOrigin(parent: Pick<Sample, 'field' | 'well' | 'f
   }
 }
 
-export function sampleTypeOf(item: Pick<Sample, 'sampleType' | 'kind' | 'material'>): SampleType | 'Не указан' {
+export function sampleTypeOf(item: Pick<Sample, 'sampleType' | 'kind' | 'material'>): string {
   if (item.sampleType) return item.sampleType
   if (item.kind === 'Керн') return 'Керн'
   const text = item.material.toLocaleLowerCase('ru')
-  const matches: SampleType[] = []
+  const matches: string[] = []
   if (/нефт/.test(text)) matches.push('Нефть')
   if (/газ/.test(text)) matches.push('Газ')
   if (/вод/.test(text)) matches.push('Вода')
@@ -38,13 +38,29 @@ export function sampleTypeOf(item: Pick<Sample, 'sampleType' | 'kind' | 'materia
   return matches.length === 1 ? matches[0] : 'Не указан'
 }
 
-export function kindForSampleType(type: SampleType): SampleKind {
+export function kindForSampleType(type: string, classification?: SampleKind): SampleKind {
+  if (classification === 'Керн' || classification === 'Флюид') return classification
+  const starter = starterSampleTypeClassification(type)
+  if (starter) return starter
   return type === 'Керн' ? 'Керн' : 'Флюид'
 }
 
 export function displaySampleStage(stage?: SampleStage): SampleStage | undefined {
   if (stage === 'В исследовании') return 'На исследовании'
   if (stage === 'Входной контроль') return 'Поступила'
+  return stage
+}
+
+export function sampleStageBusinessValue(stage?: string): string | undefined {
+  if (!stage) return undefined
+  if (stage === 'В исследовании') return 'На исследовании'
+  if (stage === 'Входной контроль') return 'Поступила'
+  const recordId = stage.startsWith('@directory:') ? stage.slice('@directory:'.length) : stage
+  if (recordId.endsWith(':sample-stage-received')) return 'Поступила'
+  if (recordId.endsWith(':sample-stage-storage')) return 'На хранении'
+  if (recordId.endsWith(':sample-stage-study')) return 'На исследовании'
+  if (recordId.endsWith(':sample-stage-planned')) return 'Запланирован отбор'
+  if (recordId.endsWith(':sample-stage-disposed')) return 'Утилизирована'
   return stage
 }
 

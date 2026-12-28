@@ -39,7 +39,14 @@ export function SampleSchemaCard({ sample, organizationId, editable, photoTarget
     refresh()
   }, [signature])
 
-  function edit(id: string, value: string) { dirtyFields.current.add(id); setValues(current => ({ ...current, [id]: value })); setErrors({}) }
+  function edit(id: string, value: string) {
+    setValues(current => {
+      const previous = current[id] ?? ''
+      if (!(previous && !previous.startsWith('@directory:') && value.startsWith('@directory:'))) dirtyFields.current.add(id)
+      return { ...current, [id]: value }
+    })
+    setErrors({})
+  }
   function revealField(fieldId: string) {
     const tab = sampleSchemaTabForField(config, fieldId)
     if (tab) setActiveTab(tab)

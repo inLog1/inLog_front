@@ -1,4 +1,5 @@
 import { customSampleSubsectionIds, registrationSteps, sampleRegistryGroupIds, type SampleRegistryConfig, type SampleRegistryField } from './registry-config'
+import { sampleFieldStoredValue, sampleFieldStoredValues, sampleFieldTypeChangeIssue, sampleFieldTypeLocked } from './field-type-change'
 import {
   isDefaultSampleGroup,
   isSampleFieldArchived,
@@ -12,6 +13,7 @@ export type SampleStructureIssue =
   | 'unknown-group'
   | 'system-protected'
   | 'type-locked'
+  | 'incompatible-type'
   | 'group-not-empty'
   | 'in-use'
   | 'duplicate'
@@ -19,7 +21,7 @@ export type SampleStructureIssue =
 export type SampleFieldUsage = {
   customValues?: Record<string, string>
   documentFieldValues?: Record<string, string>
-}
+} & Record<string, unknown>
 
 function groupsOf(config: SampleRegistryConfig) {
   return registrationSteps(config)
@@ -47,7 +49,7 @@ export function sampleFieldHasStoredData(
   samples: SampleFieldUsage[],
   attachments: { fieldId?: string; sampleIds?: string[] }[] = [],
 ): boolean {
-  if (samples.some((sample) => (sample.customValues?.[fieldId] ?? '').trim() !== '' || (sample.documentFieldValues?.[fieldId] ?? '').trim() !== '')) {
+  if (samples.some((sample) => sampleFieldStoredValue(fieldId, sample) !== '')) {
     return true
   }
   return attachments.some((file) => file.fieldId === fieldId)
@@ -139,12 +141,17 @@ export function applySampleStructureOperation(
   if (operation.type === 'update-field') {
     const patch = operation.patch
     if (patch.section && !hasGroup(config, patch.section)) return { error: 'unknown-group' }
-    if (current.system && (patch.source || patch.attributeId || patch.directoryId || patch.attributeDirectoryId)) return { error: 'system-protected' }
+    if (current.system && sampleFieldTypeLocked(current) && (patch.source || patch.attributeId || patch.directoryId || patch.attributeDirectoryId || patch.type)) return { error: 'system-protected' }
+    if (current.system && (patch.attributeId || patch.attributeDirectoryId || patch.source === 'attribute' || patch.source === 'constructor')) return { error: 'system-protected' }
+    if (patch.type && patch.type !== current.type) {
+      const issue = sampleFieldTypeChangeIssue(current, patch.type, [])
+      if (issue) return { error: issue }
+    }
     const next: SampleRegistryField = {
       ...current,
       ...patch,
       id: current.id,
-      type: current.type,
+      type: patch.type ?? current.type,
       system: current.system,
       archived: current.archived,
       label: patch.label != null ? patch.label.trim() || current.label : current.label,
@@ -180,7 +187,11 @@ export function validateSampleRegistryWrite(
       if (field.system && usage.samples.length > 0) return 'in-use'
       continue
     }
-    if (updated.type !== field.type) return 'type-locked'
+    if (updated.type !== field.type) {
+      const issue = sampleFieldTypeChangeIssue(field, updated.type, sampleFieldStoredValues(field.id, usage.samples))
+      if (issue) return issue
+    }
+    if (updated.type === 'select' && !['sampleType', 'stage', 'inspection'].includes(updated.id) && !updated.directoryId && !updated.attributeId && !updated.constructorRead) return 'invalid'
     if (field.system && updated.archived) return 'system-protected'
     if (field.system && !updated.system) return 'system-protected'
   }

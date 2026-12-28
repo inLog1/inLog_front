@@ -36,6 +36,9 @@ import {
 import type { MockRequestEvent } from '../db/types'
 import { requestDraftCatalogIds, requestDraftOptions } from './catalog'
 import { projectLinkedSamples } from './linked-samples'
+import { sampleTypeLabelOf } from '../samples/sample-type-directory'
+import { projectSampleListLabels } from '../samples/sample-list-directories'
+import { sampleTypeOf } from '../../../entities/sample'
 import { SAMPLE_LINK_DENIED, derivedSampleLinkIds, sampleLinksAllowed } from './sample-links'
 import { principal, toSnapshot, type FlowResult } from '../auth/flow'
 import type { MockOrganization, MockState } from '../db/types'
@@ -341,9 +344,10 @@ export function readRequestLinkedSamples(
   if (denial === 'hidden') return problem(state, 404, 'not_found')
   if (denial === 'forbidden') return problem(state, 403, 'forbidden')
   const samples = projectLinkedSamples(
-    state.samples ?? [],
+    (state.samples ?? []).map((sample) => projectSampleListLabels(state, sample)),
     requestLinkedSampleIds(request.details),
     [request.customerOrganizationId, request.executorOrganizationId],
+    (sample) => sampleTypeLabelOf(state, sample.organizationId, sampleTypeOf(sample)) || sampleTypeOf(sample),
   )
   return done(state, 200, { samples })
 }

@@ -28,19 +28,24 @@ function bump(map: Map<string, number>, label: string) {
  * Counts for one facet ignore that facet and respect the other two, plus the search text.
  * Sorting follows the first history entry, so a late import stays above an older receipt date.
  */
-export function filterSamples(samples: readonly Sample[], filters: SampleListFilters): { filtered: Sample[]; counts: SampleListCounts } {
+export function filterSamples(
+  samples: readonly Sample[],
+  filters: SampleListFilters,
+  typeLabel: (sample: Sample) => string = sampleTypeOf,
+): { filtered: Sample[]; counts: SampleListCounts } {
   const counts: SampleListCounts = { sampleType: new Map(), stage: new Map(), inspection: new Map() }
   const query = filters.search.trim().toLocaleLowerCase('ru')
   const filtered: Sample[] = []
   for (const item of samples) {
     const sampleType = sampleTypeOf(item)
+    const typeText = typeLabel(item)
     const stage = displaySampleStage(item.stage) ?? 'Не указан'
     const parentCode = item.parentId ? samples.find((parent) => parent.id === item.parentId)?.code : ''
-    const haystack = [item.code, item.externalCode, parentCode, sampleType, item.material, item.field, item.well, item.formation, item.container, item.location, item.supplier]
+    const haystack = [item.code, item.externalCode, parentCode, sampleType, typeText, item.material, item.field, item.well, item.formation, item.container, item.location, item.supplier]
       .join(' ')
       .toLocaleLowerCase('ru')
     if (query && !haystack.includes(query)) continue
-    const typeMatches = filters.sampleType === ALL_SAMPLE_TYPES || filters.sampleType === sampleType
+    const typeMatches = filters.sampleType === ALL_SAMPLE_TYPES || filters.sampleType === sampleType || filters.sampleType === typeText
     const stageMatches = filters.stage === ALL_SAMPLE_STAGES || filters.stage === stage
     const inspectionMatches = filters.inspection === ALL_SAMPLE_INSPECTIONS || filters.inspection === item.inspection
     if (stageMatches && inspectionMatches) {

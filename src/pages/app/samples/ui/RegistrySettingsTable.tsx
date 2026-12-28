@@ -4,6 +4,7 @@ import { GripVertical, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../../../shared/ui/button'
 import { TableCell, TableRow } from '../../../../shared/ui/table'
+import { settingsDragHeadClass } from './use-registry-settings-sensors'
 
 export function SortableSettingsGroup({ id, dragLabel, disabled, children }: { id: string; dragLabel: string; disabled?: boolean; children: (drag: { attributes: ReturnType<typeof useSortable>['attributes']; listeners: ReturnType<typeof useSortable>['listeners'] }) => ReactNode }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, disabled })
@@ -27,7 +28,7 @@ export function SortableSettingsRow({ id, dragLabel, disabled, children }: { id:
       style={{ transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined, transition, position: 'relative', zIndex: isDragging ? 1 : undefined }}
       className={isDragging ? 'bg-card shadow-lg' : undefined}
     >
-      <TableCell className="w-10">
+      <TableCell className={settingsDragHeadClass}>
         <Button type="button" variant="ghost" size="icon" className="h-8 w-8 touch-none cursor-grab" disabled={disabled} aria-label={dragLabel} {...attributes} {...listeners}>
           <GripVertical className="h-4 w-4" />
         </Button>

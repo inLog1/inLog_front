@@ -5,7 +5,6 @@ import {
   SAMPLE_INSPECTIONS,
   SAMPLE_ROOT_PAGE_SIZES,
   SAMPLE_STAGES,
-  SAMPLE_TYPES,
   buildSampleTree,
   displaySampleStage,
   filterSamples,
@@ -48,8 +47,8 @@ export function facetOptions(counts: Map<string, number>, values: readonly strin
   return values.map((value) => ({ value, count: counts.get(value) ?? 0 }))
 }
 
-export function typeFilterValues(): string[] {
-  return [ALL_SAMPLE_TYPES, 'Не указан', ...SAMPLE_TYPES]
+export function typeFilterValues(extra: readonly string[] = []): string[] {
+  return [ALL_SAMPLE_TYPES, 'Не указан', ...extra]
 }
 
 export function inspectionFilterValues(): string[] {
@@ -92,9 +91,10 @@ export function registryPage(
   expanded: ReadonlySet<string>,
   collapsed: ReadonlySet<string>,
   compare?: (left: Sample, right: Sample) => number,
+  typeLabel?: (sample: Sample) => string,
 ): RegistryPage {
-  const { filtered, counts } = filterSamples(records, filters)
-  const ordered = filterSamples(records, emptyRegistryFilters()).filtered
+  const { filtered, counts } = filterSamples(records, filters, typeLabel)
+  const ordered = filterSamples(records, emptyRegistryFilters(), typeLabel).filtered
   if (compare) ordered.sort(compare)
   const roots = buildSampleTree(ordered, filtered)
   const pages = sampleRootPageCount(roots.length, pageSize)

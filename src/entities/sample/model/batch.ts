@@ -1,4 +1,4 @@
-import { SAMPLE_TYPES, type SampleType } from './catalog'
+import type { SampleType } from './catalog'
 import { findRegistrationDuplicates } from './duplicates'
 import { displayWell, inheritedSampleOrigin, sampleTypeOf } from './origin'
 import type { Sample, SampleKind } from './types'
@@ -60,6 +60,12 @@ export function countKnownMarkings(rows: readonly SampleBatchRow[], current: rea
       .map((item) => normalize(item.externalCode!)),
   )
   return rows.filter((row) => row.fields.code.trim() && known.has(normalize(row.fields.code))).length
+}
+
+function sameBatchSampleType(given: string, expected: string): boolean {
+  if (given === expected) return true
+  if (given.toLocaleLowerCase('ru') === expected.toLocaleLowerCase('ru')) return true
+  return given.startsWith('@directory:') !== expected.startsWith('@directory:')
 }
 
 function parseCsv(text: string): SampleBatchInputRow[] {
@@ -203,9 +209,9 @@ export function validateSampleBatchRows(data: readonly SampleBatchInputRow[], cu
     }
     if (!fields.kind && !parent) errors.push('Не заполнено: Тип пробы')
     if (parent && sampleTypeOf(parent) === 'Не указан') errors.push('Тип родительской пробы не указан')
-    if (parent && fields.kind && fields.kind !== sampleTypeOf(parent)) errors.push('Тип подпробы должен совпадать с типом родительской пробы; оставьте поле пустым')
+    if (parent && fields.kind && !sameBatchSampleType(fields.kind, sampleTypeOf(parent))) errors.push('Тип подпробы должен совпадать с типом родительской пробы; оставьте поле пустым')
     if (parent && sampleTypeOf(parent) !== 'Не указан' && !fields.kind) fields.kind = sampleTypeOf(parent)
-    if (fields.kind && !(SAMPLE_TYPES as readonly string[]).includes(fields.kind) && !(legacy && fields.kind === 'Флюид')) {
+    if (fields.kind && fields.kind === 'Флюид' && !legacy) {
       errors.push('Тип пробы: выберите значение из списка в шаблоне')
     }
     if (fields.parentCode && !parent) errors.push('Родительская проба не найдена в реестре или недоступна')

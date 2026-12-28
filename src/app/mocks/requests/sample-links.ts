@@ -1,4 +1,4 @@
-import { displaySampleStage, type Sample } from '../../../entities/sample'
+import { sampleStageBusinessValue, type Sample } from '../../../entities/sample'
 
 /** One code for every rejected new link. The body does not say whether the row exists. */
 export const SAMPLE_LINK_DENIED = 'sample_link_denied'
@@ -74,6 +74,6 @@ function indexSamples(samples: readonly Sample[]): Map<string, Sample> {
 function activeOwnSample(sample: Sample | undefined, actorOrganizationId: number): boolean {
   if (!sample || sample.organizationId !== actorOrganizationId) return false
   if (sample.deletedAt) return false
-  if (displaySampleStage(sample.stage) === 'Утилизирована') return false
+  if (sampleStageBusinessValue(sample.stage) === 'Утилизирована') return false
   return true
 }

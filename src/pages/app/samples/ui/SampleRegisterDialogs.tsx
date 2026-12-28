@@ -22,8 +22,9 @@ import {
 import { useLeaveGuard } from '../../forms/model/use-leave-guard'
 import { useGetSampleRegistryConfigQuery } from '../../../../entities/sample/model/sampleApi'
 import { useHasOrganizationGrant } from '../../../../features/org-project-selector/model/useWorkspaceSection'
+import { useWorkspaceHref } from '../../../../features/org-project-selector/model/useEnsureOrgProjectParams'
+import { routes } from '../../../../shared/lib/routes'
 import { RegistrationForm } from './RegistrationForm'
-import { SampleRegistrySettings } from './SampleRegistrySettings'
 
 type RegisterStep = 'closed' | 'choose' | 'manual'
 
@@ -40,10 +41,10 @@ export function SampleRegisterDialogs({
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const href = useWorkspaceHref()
   const [, setSearch] = useSearchParams()
   const [dirty, setDirty] = useState(false)
-  const [settingsOpen, setSettingsOpen] = useState(false)
-  const [localLeave, setLocalLeave] = useState<'choose' | 'close' | null>(null)
+  const [localLeave, setLocalLeave] = useState<'choose' | 'close' | 'settings' | null>(null)
   const ignoreDirty = useRef(false)
   const switched = organizationId !== urlOrganizationId
   const activeOrg = dirty ? organizationId : urlOrganizationId
@@ -90,12 +91,17 @@ export function SampleRegisterDialogs({
     setLocalLeave(null)
     if (url) navigate(url)
     else if (local === 'choose') onStepChange('choose')
+    else if (local === 'settings') {
+      closeAll()
+      navigate(href(routes.samples.settings(), 'organization'))
+    }
     else closeAll()
   }
 
-  function ask(action: 'choose' | 'close') {
+  function ask(action: 'choose' | 'close' | 'settings') {
     if (!dirty || step !== 'manual') {
       if (action === 'choose') onStepChange('choose')
+      else if (action === 'settings') navigate(href(routes.samples.settings(), 'organization'))
       else closeAll()
       return
     }
@@ -155,13 +161,12 @@ export function SampleRegisterDialogs({
               onBack={() => ask('choose')}
               onCancel={() => ask('close')}
               onFinish={closeAll}
-              onOpenSettings={canConfigure ? () => setSettingsOpen(true) : undefined}
+              onOpenSettings={canConfigure ? () => ask('settings') : undefined}
             />
             )
           ) : null}
         </DialogContent>
       </Dialog>
-      <SampleRegistrySettings organizationId={organizationId} open={settingsOpen} onOpenChange={setSettingsOpen} initialSection="fields" />
       <AlertDialog open={leave.nextUrl != null || localLeave != null}>
         <AlertDialogContent>
           <AlertDialogHeader>

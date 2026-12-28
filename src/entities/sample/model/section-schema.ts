@@ -45,7 +45,7 @@ export type SectionSchema = {
 
 export type SampleStructureOperation =
   | { type: 'add-field'; field: SampleRegistryField }
-  | { type: 'update-field'; fieldId: string; patch: Partial<Pick<SampleRegistryField, 'label' | 'section' | 'required' | 'requiredOverride' | 'constraints' | 'visible' | 'customLabel' | 'source' | 'attributeId' | 'attributeDirectoryId' | 'directoryId' | 'sourceLabel' | 'sourceName' | 'sourceState'>> }
+  | { type: 'update-field'; fieldId: string; patch: Partial<Pick<SampleRegistryField, 'label' | 'section' | 'required' | 'requiredOverride' | 'constraints' | 'visible' | 'customLabel' | 'source' | 'attributeId' | 'attributeDirectoryId' | 'directoryId' | 'sourceLabel' | 'sourceName' | 'sourceState' | 'type'>> }
   | { type: 'move-field'; fieldId: string; section: string }
   | { type: 'archive-field'; fieldId: string }
   | { type: 'restore-field'; fieldId: string }

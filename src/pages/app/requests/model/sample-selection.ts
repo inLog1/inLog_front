@@ -5,7 +5,6 @@ import {
   displayWell,
   hasSelectedLineage,
   isSampleInspection,
-  isSampleType,
   kindForSampleType,
   sampleTypeOf,
   SAMPLE_STAGES,
@@ -169,7 +168,7 @@ function stageOf(value: string): SampleStage | undefined {
  * The result is not a registry card and is not offered as a new choice.
  */
 export function linkedProjectionRecord(item: RequestLinkedSample): Sample {
-  const sampleType = isSampleType(item.sampleType) ? item.sampleType : undefined
+  const sampleType = item.sampleType?.trim() ? item.sampleType : undefined
   const stage = stageOf(item.stage)
   return {
     id: item.id,

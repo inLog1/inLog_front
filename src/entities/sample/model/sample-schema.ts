@@ -1,4 +1,6 @@
-import { sampleTypeOf } from './origin'
+import { sampleStageBusinessValue, sampleTypeOf } from './origin'
+import { cachedSampleDirectoryRole } from './catalog-fields'
+import { starterSampleInspectionRole } from './catalog'
 import type { Sample } from './types'
 import { customSampleSections, registrationSteps, sampleNumericId, type SampleRegistryConfig, type SampleRegistryField } from './registry-config'
 import { isActiveSampleField } from './section-schema'
@@ -43,8 +45,10 @@ export function sampleSchemaTabForField(config: SampleRegistryConfig, fieldId: s
 
 export function schemaFieldRequired(field: SampleRegistryField, values: SampleSchemaValues): boolean {
   if (field.constructorRead || !isActiveSampleField(field) || AUTO_FIELDS.includes(field.id) || field.sourceState === 'archived' || field.sourceState === 'missing') return false
-  if (field.id === 'inspectionNote' && ['С ограничениями', 'Не соответствует'].includes(values.inspection)) return true
-  if (values.stage === 'Запланирован отбор' && ['receivedAt', 'location'].includes(field.id)) return false
+  const inspectionRole = cachedSampleDirectoryRole(values.inspection) ?? (values.inspection ? starterSampleInspectionRole(values.inspection) : undefined) ?? values.inspection
+  const stageRole = cachedSampleDirectoryRole(values.stage) ?? sampleStageBusinessValue(values.stage) ?? values.stage
+  if (field.id === 'inspectionNote' && ['С ограничениями', 'Не соответствует'].includes(inspectionRole)) return true
+  if (stageRole === 'Запланирован отбор' && ['receivedAt', 'location'].includes(field.id)) return false
   return field.requiredOverride ?? Boolean(field.required)
 }
 

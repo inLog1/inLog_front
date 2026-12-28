@@ -20,6 +20,9 @@ import { departmentParent } from '../../../entities/personnel/model/rules'
 import type { Department, Employee, Workplace } from '../../../entities/personnel/model/types'
 import type { MockState } from '../db/types'
 import { constructorUsesDirectory, constructorUsesDirectoryRecord } from '../constructor/usage'
+import { sampleTypeClassificationFieldId, sampleTypeDirectoryId, isSampleTypeClassification } from '../../../entities/sample/model/catalog'
+import { sampleTypeRecordUsed } from '../samples/sample-type-directory'
+import { sampleListDirectoryRoleError, sampleListRecordUsed } from '../samples/sample-list-directories'
 import { allowedKeys, allows, authenticate, done, enter, optionalText, problem, requiredText, revisionOf } from './gate'
 import { ensureOrganizationWorkspace } from './workspace'
 import type { FlowResult } from '../auth/flow'
@@ -238,6 +241,8 @@ function recordUsed(state: MockState, organizationId: number, recordId: string):
     employee.organizationId === organizationId
     && Object.values(employee.values).some((value) => value === recordId),
   )) return true
+  if (sampleTypeRecordUsed(state, organizationId, recordId)) return true
+  if (sampleListRecordUsed(state, organizationId, recordId)) return true
   return constructorUsesDirectoryRecord(state, organizationId, recordId)
 }
 
@@ -499,6 +504,12 @@ export function createDirectoryRecord(
   if (!allowedKeys(body, ['organizationId', 'values'])) return problem(state, 400, 'unknown_key')
   const parsed = manualValues(definition, body.values, null)
   if ('error' in parsed) return problem(state, 400, parsed.error)
+  if (definition.id === sampleTypeDirectoryId(organizationId) && !isSampleTypeClassification(parsed.values[sampleTypeClassificationFieldId(organizationId)] ?? '')) {
+    return problem(state, 400, 'invalid_value')
+  }
+  if (sampleListDirectoryRoleError(organizationId, definition, parsed.values)) {
+    return problem(state, 400, 'invalid_value')
+  }
   const semanticKey = entrySemanticKey(definition, parsed.values, null)
   const row: DirectoryEntry = {
     id: `de-${crypto.randomUUID()}`,
@@ -633,6 +644,12 @@ export function updateDirectoryRecord(
   if (current.revision !== expected) return problem(state, 409, 'stale_write')
   const parsed = manualValues(definition, body.values, current.values)
   if ('error' in parsed) return problem(state, 400, parsed.error)
+  if (definition.id === sampleTypeDirectoryId(organizationId) && !isSampleTypeClassification(parsed.values[sampleTypeClassificationFieldId(organizationId)] ?? '')) {
+    return problem(state, 400, 'invalid_value')
+  }
+  if (sampleListDirectoryRoleError(organizationId, definition, parsed.values)) {
+    return problem(state, 400, 'invalid_value')
+  }
   const semanticKey = entrySemanticKey(definition, parsed.values, current)
   const next: DirectoryEntry = {
     ...current,

@@ -1,3 +1,4 @@
+import { MoreHorizontal } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useSearchParams } from 'react-router-dom'
@@ -19,6 +20,12 @@ import {
   AlertDialogTitle,
 } from '../../../shared/ui/alert-dialog'
 import { Button } from '../../../shared/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../../../shared/ui/dropdown-menu'
 import { Input } from '../../../shared/ui/input'
 import { referenceModuleHref } from '../model/reference-navigation'
 import { PageHeader, PageHeading, PageState } from '../../../shared/ui/page'
@@ -127,7 +134,7 @@ export function DirectoryEditorPanel({
                 <TableRow>
                   <TableHead>{t('directories.column-value')}</TableHead>
                   <TableHead>{t('directories.column-state')}</TableHead>
-                  <TableHead />
+                  <TableHead className="whitespace-nowrap text-right">{t('directories.column-actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -138,34 +145,48 @@ export function DirectoryEditorPanel({
                       {record.code ? <span className="ml-2 text-muted-foreground">{record.code}</span> : null}
                     </TableCell>
                     <TableCell>{record.archived ? t('directories.archived') : t('directories.active')}</TableCell>
-                    <TableCell className="space-x-2 text-right">
-                      {permissions.update ? <Button type="button" variant="outline" size="sm" onClick={() => setEditing(record)}>{t('directories.edit')}</Button> : null}
-                      {permissions.archive ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => void run(archiveRecord({
-                            directoryId: directory.id,
-                            recordId: record.id,
-                            body: { organizationId, expectedRevision: record.revision, archived: !record.archived },
-                          }).unwrap())}
-                        >
-                          {record.archived ? t('directories.restore') : t('directories.archive')}
-                        </Button>
-                      ) : null}
-                      {permissions.delete ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setDeleteError('')
-                            setPendingDelete(record)
-                          }}
-                        >
-                          {t('directories.delete')}
-                        </Button>
+                    <TableCell className="text-right">
+                      {permissions.update || permissions.archive || permissions.delete ? (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              aria-label={t('directories.actions.record-menu', { name: record.label })}
+                            >
+                              <MoreHorizontal className="h-4 w-4" aria-hidden />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            {permissions.update ? (
+                              <DropdownMenuItem onSelect={() => setEditing(record)}>{t('directories.edit')}</DropdownMenuItem>
+                            ) : null}
+                            {permissions.archive ? (
+                              <DropdownMenuItem
+                                onSelect={() => void run(archiveRecord({
+                                  directoryId: directory.id,
+                                  recordId: record.id,
+                                  body: { organizationId, expectedRevision: record.revision, archived: !record.archived },
+                                }).unwrap())}
+                              >
+                                {record.archived ? t('directories.restore') : t('directories.archive')}
+                              </DropdownMenuItem>
+                            ) : null}
+                            {permissions.delete ? (
+                              <DropdownMenuItem
+                                className="text-destructive focus:text-destructive"
+                                onSelect={() => {
+                                  setDeleteError('')
+                                  setPendingDelete(record)
+                                }}
+                              >
+                                {t('directories.delete')}
+                              </DropdownMenuItem>
+                            ) : null}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       ) : null}
                     </TableCell>
                   </TableRow>

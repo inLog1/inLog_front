@@ -19,10 +19,12 @@ import { customSampleSections, type SampleRegistryConfig, type SampleRegistryFie
 import { addCustomRegistrySubsection, removeCustomRegistrySection, removeCustomRegistrySubsection, renameCustomRegistrySection, renameCustomRegistrySubsection } from '../model/registry-custom-sections'
 import { removeRegistryField, reorderGroupFields } from '../model/registry-settings-order'
 import { sampleCustomSchemaSections } from '../model/sample-schema'
-import { SampleFieldSourceForm } from './SampleFieldSourceForm'
+import { SampleFieldEditorDialog } from './SampleFieldEditorDialog'
 import { SampleSelect } from './SampleSelect'
 import { RegistrySettingsDeleteButton, SortableSettingsRow } from './RegistrySettingsTable'
-import { settingsCardFieldHeadClass, settingsCardTableClass, settingsDeleteCellClass, settingsDeleteHeadClass, settingsDragHeadClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
+import { RegistryFieldActionsMenu } from './RegistryFieldActionsMenu'
+import { RegistryFieldTypeLabel } from './RegistryFieldTypeLabel'
+import { settingsCardTableClass, settingsCompactHeadLabelClass, settingsCustomFieldHeadClass, settingsCustomGroupHeadClass, settingsCustomTypeHeadClass, settingsDeleteCellClass, settingsDeleteHeadClass, settingsDragHeadClass, settingsFieldCellClass, settingsSelectCellClass, settingsSelectClass, settingsTableWrapClass, settingsTypeCellClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
 
 export function CustomRegistrySectionSettings({
   organizationId,
@@ -44,6 +46,7 @@ export function CustomRegistrySectionSettings({
   const stored = customSampleSections(config).find(item => item.id === sectionId)
   const [newSubsection, setNewSubsection] = useState('')
   const [addingFor, setAddingFor] = useState<string | null>(null)
+  const [editing, setEditing] = useState<SampleRegistryField | null>(null)
   const [pendingField, setPendingField] = useState<SampleRegistryField | null>(null)
   const [pendingSubsection, setPendingSubsection] = useState<string | null>(null)
   const [pendingSection, setPendingSection] = useState(false)
@@ -96,31 +99,32 @@ export function CustomRegistrySectionSettings({
           </Button>
           <RegistrySettingsDeleteButton label={t('samples.settings.subsection-delete-label', { name: subsection.label })} onClick={() => setPendingSubsection(subsection.id)} />
         </div>
-        {addingFor === subsection.id ? <SampleFieldSourceForm config={config} organizationId={organizationId} fixedSection={subsection.id} hideRequired onCancel={closeAdd} onSave={field => { onChange({ ...config, fields: [...config.fields, field], columnOrder: [...(config.columnOrder ?? config.fields.map(item => item.id)), field.id] }); closeAdd() }} /> : null}
-        {subsection.fields.length ? <div className="overflow-x-auto rounded-lg border border-border">
+        <SampleFieldEditorDialog open={addingFor === subsection.id} organizationId={organizationId} config={config} fixedSection={subsection.id} hideRequired onOpenChange={open => { if (!open) closeAdd() }} onSave={field => { onChange({ ...config, fields: [...config.fields, field], columnOrder: [...(config.columnOrder ?? config.fields.map(item => item.id)), field.id] }); closeAdd() }} />
+        <SampleFieldEditorDialog open={Boolean(editing && editing.section === subsection.id)} organizationId={organizationId} config={config} existing={editing ?? undefined} fixedSection={subsection.id} hideRequired onOpenChange={open => { if (!open) { setEditing(null); onDraftOpenChange(false) } }} onSave={field => { onChange({ ...config, fields: config.fields.map(item => item.id === field.id ? field : item) }); setEditing(null); onDraftOpenChange(false) }} />
+        {subsection.fields.length ? <div className={settingsTableWrapClass}>
           <Table className={settingsCardTableClass}>
             <TableHeader>
               <TableRow>
                 <TableHead className={settingsDragHeadClass}><span className="sr-only">{t('samples.settings.drag')}</span></TableHead>
-                <TableHead className={settingsCardFieldHeadClass}>{t('samples.settings.field')}</TableHead>
-                <TableHead>{t('samples.settings.subsection')}</TableHead>
-                <TableHead className={settingsDeleteHeadClass}><span className="sr-only">{t('samples.settings.delete')}</span></TableHead>
+                <TableHead className={settingsCustomFieldHeadClass}>{t('samples.settings.field')}</TableHead>
+                <TableHead className={settingsCustomTypeHeadClass}>{t('samples.settings.type')}</TableHead>
+                <TableHead className={settingsCustomGroupHeadClass}>{t('samples.settings.subsection')}</TableHead>
+                <TableHead className={settingsDeleteHeadClass}><span className={settingsCompactHeadLabelClass}>{t('samples.settings.action')}</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={event => dragFields(subsection.id, event)}>
                 <SortableContext items={subsection.fields.map(field => field.id)} strategy={verticalListSortingStrategy}>
                   {subsection.fields.map(field => <SortableSettingsRow key={field.id} id={field.id} dragLabel={t('samples.settings.drag-field', { name: field.label })}>
-                    <TableCell>
-                      <div className="space-y-1">
-                        <Input className="h-9" aria-label={t('samples.settings.field-name', { name: field.label })} value={field.label} onChange={event => update(field.id, { label: event.target.value, customLabel: true })} onBlur={() => { if (!field.label.trim()) update(field.id, { label: field.sourceName || field.id }) }} />
-                      </div>
+                    <TableCell className={settingsFieldCellClass}>
+                      <p className="truncate text-sm font-medium" title={field.label}>{field.label}</p>
                     </TableCell>
-                    <TableCell>
-                      <SampleSelect aria-label={t('samples.settings.field-subsection', { name: field.label })} value={field.section} options={subsectionOptions} onChange={nextSection => update(field.id, { section: nextSection })} />
+                    <TableCell className={settingsTypeCellClass}><RegistryFieldTypeLabel field={field} /></TableCell>
+                    <TableCell className={settingsSelectCellClass}>
+                      <SampleSelect className={settingsSelectClass} aria-label={t('samples.settings.field-subsection', { name: field.label })} value={field.section} options={subsectionOptions} onChange={nextSection => update(field.id, { section: nextSection })} />
                     </TableCell>
                     <TableCell className={settingsDeleteCellClass}>
-                      <RegistrySettingsDeleteButton label={t('samples.settings.field-delete-label', { name: field.label })} onClick={() => setPendingField(field)} />
+                      <RegistryFieldActionsMenu fieldName={field.label} onEdit={() => { setEditing(field); onDraftOpenChange(true) }} onDelete={() => setPendingField(field)} />
                     </TableCell>
                   </SortableSettingsRow>)}
                 </SortableContext>

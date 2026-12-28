@@ -41,11 +41,17 @@ describe('sample registry structure operations', () => {
     expect(applySampleStructureOperation(moved.config, { type: 'delete-group', groupId: 'extra' })).toEqual({ error: 'group-not-empty' })
   })
 
-  it('rejects type changes and deletion of used user fields on write', () => {
+  it('allows a compatible user field type change and still rejects deletion of used user fields', () => {
     const current = defaultSampleRegistryConfig()
     current.fields.push({ id: 'custom-batch', label: 'Номер партии', type: 'text', section: 'origin', source: 'card', visible: true, filterable: true, sortable: true })
     const typed = { ...current, fields: current.fields.map((field) => field.id === 'custom-batch' ? { ...field, type: 'number' as const } : field) }
-    expect(validateSampleRegistryWrite(current, typed, { samples: [] })).toBe('type-locked')
+    expect(validateSampleRegistryWrite(current, typed, { samples: [] })).toBeNull()
+    expect(validateSampleRegistryWrite(current, typed, { samples: [{ customValues: { 'custom-batch': 'A-1' } }] })).toBe('incompatible-type')
+    const locked = { ...current, fields: current.fields.map((field) => field.id === 'code' ? { ...field, type: 'text' as const } : field) }
+    expect(validateSampleRegistryWrite(current, locked, { samples: [] })).toBe('type-locked')
+    const supplier = { ...current, fields: current.fields.map((field) => field.id === 'supplier' ? { ...field, type: 'number' as const } : field) }
+    expect(validateSampleRegistryWrite(current, supplier, { samples: [] })).toBeNull()
+    expect(validateSampleRegistryWrite(current, supplier, { samples: [{ supplier: 'Цех' }] })).toBe('incompatible-type')
     const removed = { ...current, fields: current.fields.filter((field) => field.id !== 'custom-batch') }
     expect(validateSampleRegistryWrite(current, removed, { samples: [{ customValues: { 'custom-batch': 'A-1' } }] })).toBe('in-use')
     expect(validateSampleRegistryWrite(current, removed, { samples: [{ customValues: {} }] })).toBeNull()

@@ -8,7 +8,7 @@ import { toast } from 'sonner'
 import { useDispatch } from 'react-redux'
 import type { AppDispatch } from '../../../../app/store/store'
 import { useGetSessionAccessQuery } from '../../../../entities/access'
-import { buildConstructorFillOrigin, constructorFillConflictsWithRegistration, constructorFillEditRegistryField, constructorFillEnabled, constructorFillFields, constructorFillMissing, constructorFillRegistryValues, constructorFillRootNodeId, constructorFillRootProblem, constructorFillSlots, constructorFillWritable, emptyConstructorFillState, useCreateSampleMutation, type ConstructorFillState, type RegisterSampleInput } from '../../../../entities/sample'
+import { buildConstructorFillOrigin, constructorFillConflictsWithRegistration, constructorFillEditRegistryField, constructorFillEnabled, constructorFillFields, constructorFillMissing, constructorFillRegistryValues, constructorFillRootNodeId, constructorFillRootProblem, constructorFillSlots, constructorFillWritable, emptyConstructorFillState, starterSampleInspectionRole, starterSampleStageRole, useCreateSampleMutation, type ConstructorFillState, type RegisterSampleInput } from '../../../../entities/sample'
 import type { ConstructorSyncRecord } from '../../../../entities/sample/model/constructor-sync'
 import { useHasOrganizationGrant } from '../../../../features/org-project-selector/model/useWorkspaceSection'
 import { Button } from '../../../../shared/ui/button'
@@ -22,6 +22,12 @@ import { remapOriginValues, type OriginDraftRecord } from '../model/origin-recor
 import { ConstructorSampleOrigin } from './ConstructorSampleOrigin'
 import { ConstructorFillOrigin } from './ConstructorFillOrigin'
 import { SampleSchemaFields } from './SampleSchemaFields'
+
+function sameConvertedListValue(key: string, value: string, initial: string) {
+  if (key === 'stage') return (starterSampleStageRole(value) ?? value) === (starterSampleStageRole(initial) ?? initial)
+  if (key === 'inspection') return (starterSampleInspectionRole(value) ?? value) === (starterSampleInspectionRole(initial) ?? initial)
+  return false
+}
 
 export function RegistrationForm({ organizationId, suspended, onDirty, onBack, onCancel, onFinish, onOpenSettings }: { organizationId: number; suspended: boolean; onDirty: (dirty: boolean) => void; onBack: () => void; onCancel: () => void; onFinish: () => void; onOpenSettings?: () => void }) {
   const { t } = useTranslation()
@@ -62,7 +68,7 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
   const fillValues = useMemo(() => fillEnabled ? constructorFillRegistryValues(fillSlots, fillState, fillRecords) : {}, [fillEnabled, fillSlots, fillState, fillRecords])
   const effectiveValues = documents.values({ ...values, ...fillValues })
   const automaticEntryFields = new Set(config.constructorRegistration ? ['sampleType', ...config.fields.filter(field => !field.constructorRead && field.sourceLabel?.endsWith('→ Вид пробы')).map(field => field.id)] : [])
-  const dirty = originDrafts.length > 0 || documents.changed || (fillBaseline.current !== '' && JSON.stringify(fillState) !== fillBaseline.current) || Object.entries(values).some(([key, value]) => !automaticEntryFields.has(key) && value !== (initialSchemaValues()[key] ?? ''))
+  const dirty = originDrafts.length > 0 || documents.changed || (fillBaseline.current !== '' && JSON.stringify(fillState) !== fillBaseline.current) || Object.entries(values).some(([key, value]) => !automaticEntryFields.has(key) && value !== (initialSchemaValues()[key] ?? '') && !sameConvertedListValue(key, value, initialSchemaValues()[key] ?? ''))
   const visibleTab = tabs.some(tab => tab.id === activeTab) ? activeTab : (tabs[0]?.id ?? '')
   useEffect(() => { setErrors({}); if (config.constructorRegistration) setValues(current => ({ ...current, sampleType: 'Другое' })) }, [config])
   useEffect(() => {
@@ -95,7 +101,8 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
     } else {
       setValues(current => ({ ...current, [id]: value })); setErrors({})
     }
-    if (automaticEntryFields.has(id) || value === ((field && constructorFillEnabled(field) ? fillValues[id] : values[id]) ?? '')) return
+    const previous = (field && constructorFillEnabled(field) ? fillValues[id] : values[id]) ?? ''
+    if (automaticEntryFields.has(id) || value === previous || sameConvertedListValue(id, value, previous)) return
     const label = config.fields.find(field => field.id === id)?.label ?? id
     const text = id === 'photo' ? value ? 'Добавлено фото пробы' : 'Удалено фото пробы' : (value ? 'Изменено поле «' : 'Очищено поле «') + label + '»'
     setDraftHistory(current => [...current.filter(event => event.id !== id), { id, at: new Date().toISOString(), text }].slice(-30))

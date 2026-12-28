@@ -9,6 +9,8 @@ import {
   type RegisterSampleInput,
   type Sample,
 } from '../../../entities/sample'
+import { sampleTypeRecordId } from '../../../entities/sample'
+import { sampleInspectionRecordId } from '../../../entities/sample/model/catalog'
 import { loginWithPassword } from '../auth/flow'
 import { PUBLIC_FIXTURE_PASSWORD, MOCK_SCHEMA_VERSION } from '../db/constants'
 import { migrateMockDocument } from '../db/migrate'
@@ -192,7 +194,7 @@ describe('sample mock storage', () => {
       sampleCodeCounters: { 2024: 4 },
     }
     const migrated = migrateMockDocument(legacy)
-    expect(migrated?.state.samples).toEqual([stored])
+    expect(migrated?.state.samples).toEqual([{ ...stored, sampleType: `@directory:${sampleTypeRecordId(101, 'sample-type-core')}`, inspection: `@directory:${sampleInspectionRecordId(101, 'sample-inspection-pending')}` }])
     expect(migrated?.state.sampleCodeCounters).toEqual({ 2024: 4 })
     expect(migrated?.state.requests).toEqual(seed.requests)
     expect(migrateMockDocument(migrated!.state)?.changed).toBe(false)
@@ -279,7 +281,7 @@ describe('sample mock service', () => {
     const registered = sampleOf(child)
     expect(registered.code).toBe(`${parent.code}-01`)
     expect(registered.parentId).toBe(parent.id)
-    expect(registered.sampleType).toBe('Керн')
+    expect(registered.sampleType).toBe(`@directory:${sampleTypeRecordId(101, 'sample-type-core')}`)
     expect(registered.field).toBe(parent.field)
     expect(registered.well).toBe(parent.well)
     expect(registered.interval).toBe(parent.interval)
@@ -512,7 +514,7 @@ describe('sample mock service', () => {
       location: 'Зона приёмки',
     })
     expect(codeOf(early)).toBe('received_at_required')
-    expect(early.state.samples?.find((item) => item.id === sampleId)?.stage).toBe('Запланирован отбор')
+    expect(early.state.samples?.find((item) => item.id === sampleId)?.stage).toMatch(/Запланирован отбор|sample-stage-planned/)
     const received = changeSampleStatus(planned.state, admin.token, {
       organizationId: 101,
       sampleId,

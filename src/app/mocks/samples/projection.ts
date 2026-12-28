@@ -7,13 +7,14 @@ import { resolveConstructorReadValues } from '../../../entities/sample'
 import { readDirectory } from '../personnel/directories'
 import type { DirectoryDetailResponse } from '../../../entities/personnel/model/personnelApi'
 import { registryConfig } from './registry-settings'
+import { projectSampleListLabels } from './sample-list-directories'
 export function sampleProjection(state: MockState, token: string | null, organizationId: number, samples: Sample[]): Sample[] {
   const config = registryConfig(state, organizationId)
   const readFields = config.fields.filter(field => field.constructorRead)
-  const withoutReadValues = (sample: Sample): Sample => !readFields.length ? sample : ({
+  const withoutReadValues = (sample: Sample): Sample => projectSampleListLabels(state, !readFields.length ? sample : ({
     ...sample,
     customValues: { ...sample.customValues, ...Object.fromEntries(readFields.map(field => [field.id, ''])) },
-  })
+  }))
   if (!samples.some(sample => sample.constructorBinding)) return samples.map(withoutReadValues)
   const nodes = listNodes(state, token, organizationId)
   const fields = listFields(state, token, organizationId, {})
@@ -42,6 +43,6 @@ export function sampleProjection(state: MockState, token: string | null, organiz
     const values = synchronizeConstructorValues(initial, config.fields, {nodes:nodeRows,fields:fields.body as AdminPanelGroup[],records:recordRows,directories})
     const patch = Object.fromEntries(['field','well','formation','material'].flatMap(key => values['constructor-origin-'+key] !== undefined ? [[key, values['constructor-origin-'+key]]] : []))
     const readValues = resolveConstructorReadValues({ nodes: nodeRows, fields: fields.body as AdminPanelGroup[] }, recordRows, binding, readFields, directoryLabel)
-    return {...sample, ...patch, customValues: { ...values, ...readValues }}
+    return projectSampleListLabels(state, {...sample, ...patch, customValues: { ...values, ...readValues }})
   })
 }

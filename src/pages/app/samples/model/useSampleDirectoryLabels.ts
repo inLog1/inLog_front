@@ -3,7 +3,7 @@ import { useDispatch } from 'react-redux'
 import type { AppDispatch } from '../../../../app/store/store'
 import { personnelApi } from '../../../../entities/personnel/model/personnelApi'
 import type { SampleRegistryField } from './registry-config'
-import { setSampleDirectoryLabels } from './catalog-fields'
+import { setSampleDirectoryLabels, setSampleDirectoryRoles } from './catalog-fields'
 
 export function useSampleDirectoryLabels(organizationId: number, fields: SampleRegistryField[]) {
   const dispatch = useDispatch<AppDispatch>()
@@ -22,7 +22,12 @@ export function useSampleDirectoryLabels(organizationId: number, fields: SampleR
         if (!active) return
         let changed = false
         results.forEach((result, index) => {
-          if (result.status === 'fulfilled') changed = setSampleDirectoryLabels(ids.split('|')[index], Object.fromEntries(result.value.records.map(row => [row.id, `${row.label}${row.archived || result.value.directory.archived ? ' (архив)' : ''}`]))) || changed
+          if (result.status === 'fulfilled') {
+            const directoryId = ids.split('|')[index]
+            const roleField = result.value.directory.fields.find(field => field.id.endsWith(':role') || field.label === 'Роль')
+            changed = setSampleDirectoryLabels(directoryId, Object.fromEntries(result.value.records.map(row => [row.id, `${row.label}${row.archived || result.value.directory.archived ? ' (архив)' : ''}`]))) || changed
+            if (roleField) changed = setSampleDirectoryRoles(directoryId, Object.fromEntries(result.value.records.map(row => [row.id, row.values?.[roleField.id] ?? '']))) || changed
+          }
           else if ([401,403,404].includes(result.reason?.status)) changed = setSampleDirectoryLabels(ids.split('|')[index], {}) || changed
         })
         if (changed) setRevision(value => value + 1)
