@@ -1,7 +1,7 @@
 import { Building2, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { registryRecordsResource } from '../../../entities/access'
+import { registryRecordsResource, registrySchemaResource, SYSTEM_REGISTRIES } from '../../../entities/access'
 import { routes } from '../../../shared/lib/routes'
 import { hasUnsavedWork } from '../../../shared/session/unsaved-work'
 import { LabeledIconSelect } from '../../../shared/ui/labeled-icon-select'
@@ -17,6 +17,13 @@ const ORG_STRUCTURE_READ: readonly OrganizationChoicePermission[] = [
   { resource: 'org-structure', action: 'read' },
   { resource: registryRecordsResource('departments'), action: 'read' },
 ]
+const DIRECTORIES_READ: readonly OrganizationChoicePermission[] = [
+  { resource: 'directories', action: 'read' },
+  ...SYSTEM_REGISTRIES.flatMap((registry) => [
+    { resource: registryRecordsResource(registry), action: 'read' },
+    { resource: registrySchemaResource(registry), action: 'read' },
+  ]),
+]
 
 export function OrganizationSwitcher() {
   const { t } = useTranslation()
@@ -29,11 +36,13 @@ export function OrganizationSwitcher() {
     ? PERSONNEL_READ
     : module?.module === 'org-structure'
       ? ORG_STRUCTURE_READ
-      : constructor
-        ? CONSTRUCTOR_READ
-        : reports
-          ? REPORTS_READ
-          : REQUESTS_READ
+      : module?.module === 'reference'
+        ? DIRECTORIES_READ
+        : constructor
+          ? CONSTRUCTOR_READ
+          : reports
+            ? REPORTS_READ
+            : REQUESTS_READ
   const choice = useRequestOrganizations(permission, module ? { persist: false, autoSelect: false } : undefined)
   const options = choice.options.map((item) => ({
     value: String(item.id),
@@ -53,9 +62,13 @@ export function OrganizationSwitcher() {
     const next = selectOrganizationParams(new URLSearchParams(location.search), organizationId)
     next.set('directoryOrg', String(organizationId))
     next.delete('employee')
+    next.delete('directory')
+    next.delete('catalog')
     const pathname = module.module === 'personnel'
       ? routes.settings.organizationPersonnel(organizationId)
-      : routes.settings.organizationOrgStructure(organizationId)
+      : module.module === 'org-structure'
+        ? routes.settings.organizationOrgStructure(organizationId)
+        : routes.settings.organizationReference(organizationId)
     navigate({ pathname, search: next.toString() }, { replace: true })
   }
 

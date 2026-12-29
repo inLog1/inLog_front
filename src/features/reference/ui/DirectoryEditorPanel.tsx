@@ -21,7 +21,7 @@ import {
 import { Button } from '../../../shared/ui/button'
 import { Input } from '../../../shared/ui/input'
 import { referenceModuleHref } from '../model/reference-navigation'
-import { PageHeader, PageHeading, PageState } from '../../../shared/ui/page'
+import { PageHeader, PageState } from '../../../shared/ui/page'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../../shared/ui/table'
 import { RecordDialog, StructureDialog } from './directory-dialogs'
 
@@ -85,7 +85,6 @@ export function DirectoryEditorPanel({
 
   return (
     <div className="min-w-0 space-y-3">
-      <PageHeading>{directory.title}</PageHeading>
       <PageHeader
         breadcrumbs={[
           { label: t('nav.reference'), to: listHref },
