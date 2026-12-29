@@ -27,7 +27,10 @@ export type DirectoryQueryIdentity = {
   sessionKey?: string
 }
 
+export type DirectoryQueryDenialListener = (identity: DirectoryQueryIdentity) => void
+
 const deniedAccess = new Set<string>()
+const denialListeners = new Set<DirectoryQueryDenialListener>()
 let boundSessionKey = ''
 
 function accessKey(identity: DirectoryQueryIdentity): string {
@@ -50,12 +53,34 @@ function querySucceeded<T>(query: DirectoryQueryState<T>): boolean {
   return queryPayload(query) !== undefined
 }
 
+function rememberDenial(identity: DirectoryQueryIdentity): void {
+  deniedAccess.add(accessKey(identity))
+  for (const listener of denialListeners) listener(identity)
+}
+
 /** Bind directory access memory to the current session. A new session drops previous denials. */
 export function bindDirectoryQuerySession(sessionKey: string): boolean {
-  const changed = Boolean(boundSessionKey) && boundSessionKey !== sessionKey
+  const previous = boundSessionKey
+  const changed = Boolean(previous) && previous !== sessionKey
   if (changed) deniedAccess.clear()
+  else if (!previous && sessionKey) {
+    for (const key of [...deniedAccess]) {
+      if (!key.startsWith(':')) continue
+      deniedAccess.add(`${sessionKey}${key}`)
+      deniedAccess.delete(key)
+    }
+  }
   boundSessionKey = sessionKey
   return changed
+}
+
+export function currentDirectoryQuerySession(): string {
+  return boundSessionKey
+}
+
+export function directoryQuerySessionMatches(startedSession: string): boolean {
+  if (startedSession && boundSessionKey && startedSession !== boundSessionKey) return false
+  return true
 }
 
 export function resetDirectoryQueryAccess(): void {
@@ -68,16 +93,55 @@ export function isDirectoryQueryAccessDenied(identity: DirectoryQueryIdentity): 
   return deniedAccess.has(accessKey(identity))
 }
 
+export function subscribeDirectoryQueryAccessDenied(listener: DirectoryQueryDenialListener): () => void {
+  denialListeners.add(listener)
+  return () => {
+    denialListeners.delete(listener)
+  }
+}
+
+export function directoryQueryRejection(reason: unknown): unknown {
+  if (
+    reason
+    && typeof reason === 'object'
+    && 'error' in reason
+    && ('isUnhandledError' in reason || 'meta' in reason)
+  ) {
+    return (reason as { error: unknown }).error
+  }
+  return reason
+}
+
 /** Remember 401/403/404 until a later successful authorized response for the same directory, organization and session. */
 export function observeDirectoryQueryAccess<T>(identity: DirectoryQueryIdentity | undefined, query: DirectoryQueryState<T>): void {
   if (!identity?.directoryId) return
   if (identity.sessionKey) bindDirectoryQuerySession(identity.sessionKey)
-  const key = accessKey(identity)
   if (query.isError && isDirectoryQueryDenied(query.error)) {
-    deniedAccess.add(key)
+    deniedAccess.add(accessKey(identity))
     return
   }
-  if (querySucceeded(query)) deniedAccess.delete(key)
+  if (querySucceeded(query)) deniedAccess.delete(accessKey(identity))
+}
+
+/** Record a finished RTK Query result even when no UI consumer is mounted. */
+export function settleDirectoryQueryAccess(
+  identity: DirectoryQueryIdentity & { startedSession: string },
+  result: { ok: true; data: unknown } | { ok: false; error: unknown },
+): void {
+  if (!identity.directoryId) return
+  if (!directoryQuerySessionMatches(identity.startedSession)) return
+  const sessionKey = identity.sessionKey || boundSessionKey || identity.startedSession
+  const current = { organizationId: identity.organizationId, directoryId: identity.directoryId, sessionKey }
+  if (result.ok) {
+    observeDirectoryQueryAccess(current, { data: result.data, isError: false, isSuccess: true })
+    return
+  }
+  if (isDirectoryQueryDenied(result.error)) {
+    if (sessionKey) bindDirectoryQuerySession(sessionKey)
+    rememberDenial(current)
+    return
+  }
+  observeDirectoryQueryAccess(current, { isError: true, error: result.error })
 }
 
 /** Directory payload that is safe to show for the current request and access context. */

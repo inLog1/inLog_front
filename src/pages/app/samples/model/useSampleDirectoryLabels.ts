@@ -3,7 +3,14 @@ import { useDispatch, useSelector, useStore } from 'react-redux'
 import type { AppDispatch, RootState } from '../../../../app/store/store'
 import { selectSession } from '../../../../entities/session'
 import { personnelApi, type DirectoryDetailResponse } from '../../../../entities/personnel/model/personnelApi'
-import { bindDirectoryQuerySession, directoryQueryHttpStatus, isDirectoryQueryAccessDenied, isDirectoryQueryDenied, observeDirectoryQueryAccess } from '../../../../entities/personnel/model/directory-query'
+import {
+  bindDirectoryQuerySession,
+  directoryQueryHttpStatus,
+  isDirectoryQueryAccessDenied,
+  isDirectoryQueryDenied,
+  observeDirectoryQueryAccess,
+  subscribeDirectoryQueryAccessDenied,
+} from '../../../../entities/personnel/model/directory-query'
 import {
   sampleInspectionRoleFieldId,
   sampleStageRoleFieldId,
@@ -19,6 +26,10 @@ import {
   setSampleDirectoryLabels,
   setSampleDirectoryRoles,
 } from './catalog-fields'
+
+subscribeDirectoryQueryAccessDenied(({ directoryId, organizationId }) => {
+  markSampleDirectoryUnavailable(directoryId, organizationId)
+})
 
 function roleFieldId(organizationId: number, fields: Array<{ id: string }>): string | undefined {
   return fields.find((field) => field.id === sampleStageRoleFieldId(organizationId) || field.id === sampleInspectionRoleFieldId(organizationId) || field.id.endsWith(':role'))?.id
@@ -79,6 +90,10 @@ export function useSampleDirectoryLabels(organizationId: number, fields: SampleR
   bindDirectoryQuerySession(sessionKey)
   const [revision, setRevision] = useState(0)
   const ids = [...new Set(fields.flatMap(field => field.filterDirectoryId || field.directoryId ? [field.filterDirectoryId ?? field.directoryId!] : []))].sort().join('|')
+
+  useEffect(() => subscribeDirectoryQueryAccessDenied(() => {
+    setRevision(value => value + 1)
+  }), [])
 
   useEffect(() => {
     if (bindSampleDirectoryCache(organizationId, sessionKey)) setRevision(value => value + 1)

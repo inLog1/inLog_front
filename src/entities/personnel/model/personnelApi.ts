@@ -1,4 +1,9 @@
 import { platformApi } from '../../../shared/api/platformApi'
+import {
+  currentDirectoryQuerySession,
+  directoryQueryRejection,
+  settleDirectoryQueryAccess,
+} from './directory-query'
 import { parseCorporateOverview, type CorporateOverview } from './overview'
 import type { OrgSchemeLayout, OrgSchemePosition } from './org-scheme'
 import type { OrgStructureConfig } from './org-structure'
@@ -244,6 +249,18 @@ export const personnelApi = platformApi.injectEndpoints({
     getDirectory: build.query<DirectoryDetailResponse, { organizationId: number; directoryId: string }>({
       query: ({ organizationId, directoryId }) => `directories/${directoryId}/?organization=${organizationId}`,
       providesTags: (_result, _error, arg) => [{ type: 'Directories', id: arg.directoryId }],
+      async onQueryStarted({ organizationId, directoryId }, { queryFulfilled }) {
+        const startedSession = currentDirectoryQuerySession()
+        try {
+          const { data } = await queryFulfilled
+          settleDirectoryQueryAccess({ organizationId, directoryId, startedSession }, { ok: true, data })
+        } catch (rejected) {
+          settleDirectoryQueryAccess(
+            { organizationId, directoryId, startedSession },
+            { ok: false, error: directoryQueryRejection(rejected) },
+          )
+        }
+      },
     }),
     createDirectoryDefinition: build.mutation<
       DirectoryDefinition,

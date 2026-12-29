@@ -3,8 +3,10 @@ import {
   allowedDirectoryQueryData,
   bindDirectoryQuerySession,
   directoryQueryHttpStatus,
+  isDirectoryQueryAccessDenied,
   isDirectoryQueryDenied,
   resetDirectoryQueryAccess,
+  settleDirectoryQueryAccess,
 } from './directory-query'
 
 const payload = { records: [{ id: 'entry-1', label: 'Секрет' }] }
@@ -37,5 +39,29 @@ describe('directory query access', () => {
     expect(allowedDirectoryQueryData({ data: payload, currentData: undefined, isError: false, isFetching: true, status: 'pending' }, identity)).toBeUndefined()
     expect(allowedDirectoryQueryData({ data: payload, currentData: payload, isError: true, error: { status: 'FETCH_ERROR' } }, identity)).toBeUndefined()
     expect(allowedDirectoryQueryData({ data: payload, currentData: payload, isError: false, isSuccess: true }, identity)).toEqual(payload)
+  })
+
+  it('records a denial from a finished query even when no consumer observes the result', () => {
+    bindDirectoryQuerySession(identity.sessionKey)
+    settleDirectoryQueryAccess({ ...identity, startedSession: identity.sessionKey }, { ok: true, data: payload })
+    settleDirectoryQueryAccess({ ...identity, startedSession: identity.sessionKey }, { ok: false, error: { status: 403 } })
+    expect(isDirectoryQueryAccessDenied(identity)).toBe(true)
+    expect(allowedDirectoryQueryData({ data: payload, currentData: undefined, isFetching: true, status: 'pending' }, identity)).toBeUndefined()
+    expect(allowedDirectoryQueryData({ data: payload, currentData: payload, isError: true, error: { status: 'FETCH_ERROR' } }, identity)).toBeUndefined()
+    expect(allowedDirectoryQueryData({ data: payload, currentData: payload, isError: true, error: { status: 503 } }, identity)).toBeUndefined()
+  })
+
+  it('ignores a late denial or success from a previous session', () => {
+    bindDirectoryQuerySession('1:10')
+    settleDirectoryQueryAccess({ ...identity, startedSession: '1:10' }, { ok: true, data: payload })
+    bindDirectoryQuerySession('2:11')
+    const next = { ...identity, sessionKey: '2:11' }
+    settleDirectoryQueryAccess({ ...identity, startedSession: '1:10' }, { ok: false, error: { status: 403 } })
+    expect(isDirectoryQueryAccessDenied(next)).toBe(false)
+    settleDirectoryQueryAccess({ ...next, startedSession: '2:11' }, { ok: false, error: { status: 403 } })
+    expect(isDirectoryQueryAccessDenied(next)).toBe(true)
+    settleDirectoryQueryAccess({ ...identity, startedSession: '1:10' }, { ok: true, data: payload })
+    expect(isDirectoryQueryAccessDenied(next)).toBe(true)
+    expect(allowedDirectoryQueryData({ data: payload, currentData: payload, isError: true, error: { status: 'FETCH_ERROR' } }, next)).toBeUndefined()
   })
 })

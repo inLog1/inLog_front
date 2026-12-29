@@ -91,7 +91,7 @@ describe('sample directory label cache and RTK Query', () => {
     expect(failed.data?.records[0]?.label).toBe('Карантин лаборатории')
     expect(failed.isError).toBe(true)
     expect(allowedDirectoryQueryData(failed)).toBeUndefined()
-    expect(applySampleDirectoryQueryFailure(directoryId, organizationId, failed.error)).toBe(true)
+    applySampleDirectoryQueryFailure(directoryId, organizationId, failed.error)
     expect(displaySampleDirectoryValue(directoryId, raw)).toBe(SAMPLE_DIRECTORY_UNAVAILABLE)
     expect(sampleDirectoryRole(directoryId, raw)).toBeUndefined()
 
