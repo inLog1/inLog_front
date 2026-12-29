@@ -25,7 +25,7 @@ import { RegistryFieldTypeLabel } from './RegistryFieldTypeLabel'
 import { RegistryFieldActionsMenu } from './RegistryFieldActionsMenu'
 import { RegistryGroupDeleteDialog } from './RegistryGroupDeleteDialog'
 import { RegistrySettingsDeleteButton, SortableSettingsGroup, SortableSettingsRow } from './RegistrySettingsTable'
-import { settingsCardFieldHeadClass, settingsCardGroupHeadClass, settingsCardTableClass, settingsCardTypeHeadClass, settingsCheckboxCellClass, settingsCheckboxHeadClass, settingsCompactHeadLabelClass, settingsCustomFieldHeadClass, settingsCustomGroupHeadClass, settingsCustomTypeHeadClass, settingsDeleteCellClass, settingsDeleteHeadClass, settingsDragHeadClass, settingsFieldCellClass, settingsRequiredHeadClass, settingsSelectCellClass, settingsSelectClass, settingsTableWrapClass, settingsTypeCellClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
+import { settingsCardFieldHeadClass, settingsCardGroupHeadClass, settingsCardTableClass, settingsCardTypeHeadClass, settingsCheckboxCellClass, settingsCheckboxHeadClass, settingsCompactHeadLabelClass, settingsCustomFieldHeadClass, settingsCustomGroupHeadClass, settingsCustomTypeHeadClass, settingsDeleteCellClass, settingsDeleteHeadClass, settingsDragHeadClass, settingsFieldCellClass, settingsRequiredHeadClass, settingsSelectCellClass, settingsSelectClass, settingsTableContainerClass, settingsTableWrapClass, settingsTypeCellClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
 
 export function SampleSchemaSettings({ config, onChange, onEditSource }: { config: SampleRegistryConfig; onChange: (next: SampleRegistryConfig) => void; onEditSource: (field: SampleRegistryField) => void }) {
   const { t } = useTranslation()
@@ -86,7 +86,7 @@ export function SampleSchemaSettings({ config, onChange, onEditSource }: { confi
                 />
               </div>
               {visibleFields.length ? <div className={settingsTableWrapClass}>
-                <Table className={settingsCardTableClass}>
+                <Table className={settingsCardTableClass} wrapperClassName={settingsTableContainerClass}>
                   <TableHeader>
                     <TableRow>
                       <TableHead className={settingsDragHeadClass}><span className="sr-only">{t('samples.settings.drag')}</span></TableHead>
@@ -145,7 +145,7 @@ export function SampleSchemaSettings({ config, onChange, onEditSource }: { confi
             <span className="text-sm text-muted-foreground">{subsection.fields.length}</span>
           </div>
           {subsection.fields.length ? <div className={settingsTableWrapClass}>
-            <Table className={settingsCardTableClass}>
+            <Table className={settingsCardTableClass} wrapperClassName={settingsTableContainerClass}>
               <TableHeader>
                 <TableRow>
                   <TableHead className={settingsDragHeadClass}><span className="sr-only">{t('samples.settings.drag')}</span></TableHead>

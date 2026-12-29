@@ -9,7 +9,7 @@ import { registrationSteps, type RegistrationStep, type SampleRegistryConfig } f
 import { addRegistryGroup, removeRegistryGroup, renameRegistryGroup, reorderRegistryGroups } from '../model/registry-settings-order'
 import { RegistryGroupDeleteDialog } from './RegistryGroupDeleteDialog'
 import { RegistrySettingsDeleteButton, SortableSettingsRow } from './RegistrySettingsTable'
-import { settingsDeleteCellClass, settingsDragHeadClass, settingsStepsDeleteHeadClass, settingsStepsTableClass, settingsTableWrapClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
+import { settingsDeleteCellClass, settingsDragHeadClass, settingsStepsDeleteHeadClass, settingsStepsTableClass, settingsTableContainerClass, settingsTableWrapClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
 
 export function RegistrationStepsSettings({ config, onChange }: { config: SampleRegistryConfig; onChange: (config: SampleRegistryConfig) => void }) {
   const { t } = useTranslation()
@@ -32,7 +32,7 @@ export function RegistrationStepsSettings({ config, onChange }: { config: Sample
   return <div className="space-y-4">
     <div><h3 className="text-sm font-semibold">{t('samples.settings.registration')}</h3><p className="mt-1 text-sm text-muted-foreground">{t('samples.settings.registration-lead')}</p></div>
     <div className={settingsTableWrapClass}>
-      <Table className={settingsStepsTableClass}>
+      <Table className={settingsStepsTableClass} wrapperClassName={settingsTableContainerClass}>
         <TableHeader>
           <TableRow>
             <TableHead className={settingsDragHeadClass}><span className="sr-only">{t('samples.settings.drag')}</span></TableHead>

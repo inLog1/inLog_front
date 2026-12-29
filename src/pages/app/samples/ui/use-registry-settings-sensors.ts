@@ -28,6 +28,7 @@ export const settingsSelectCellClass = 'min-w-0'
 export const settingsSelectClass = 'min-w-0 max-w-full'
 export const settingsFieldCellClass = 'min-w-0'
 export const settingsTableWrapClass = '@container min-w-0 rounded-lg border border-border'
+export const settingsTableContainerClass = 'overflow-visible'
 export const settingsCompactHeadLabelClass = '@max-[40rem]:sr-only'
 
 export function useRegistrySettingsSensors() {

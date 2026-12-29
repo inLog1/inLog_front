@@ -187,7 +187,7 @@ function SampleRegistrySettingsEditor({ organizationId, initialSection = 'fields
             </div>
           </div> : <Button type="button" size="sm" variant="outline" className="justify-start" onClick={() => setAddingSection(true)}><Plus className="mr-1.5 h-4 w-4" />{t('samples.settings.add-section')}</Button>}
         </nav>
-        <div key={visibleSection} role="region" aria-label={t('samples.settings.content')} tabIndex={0} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 md:p-5">
+        <div key={visibleSection} role="region" aria-label={t('samples.settings.content')} tabIndex={0} className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 md:p-5">
           {visibleCustomSectionId ? <CustomRegistrySectionSettings organizationId={organizationId} config={config} sectionId={visibleCustomSectionId} onChange={setConfig} onDraftOpenChange={setCustomDraftOpen} onRemoved={() => changeSection('fields')} /> : visibleSection === 'registration' ? <RegistrationStepsSettings config={config} onChange={setConfig} /> : visibleSection === 'constructor' ? <>
             <div className="mb-4"><h3 className="text-sm font-semibold">{t('samples.settings.constructor')}</h3><p className="mt-1 text-sm text-muted-foreground">{t('samples.settings.constructor-lead')}</p></div>
             <ConstructorEntrySettings organizationId={organizationId} config={config} onChange={setConfig} />

@@ -24,7 +24,7 @@ import { SampleSelect } from './SampleSelect'
 import { RegistrySettingsDeleteButton, SortableSettingsRow } from './RegistrySettingsTable'
 import { RegistryFieldActionsMenu } from './RegistryFieldActionsMenu'
 import { RegistryFieldTypeLabel } from './RegistryFieldTypeLabel'
-import { settingsCardTableClass, settingsCompactHeadLabelClass, settingsCustomFieldHeadClass, settingsCustomGroupHeadClass, settingsCustomTypeHeadClass, settingsDeleteCellClass, settingsDeleteHeadClass, settingsDragHeadClass, settingsFieldCellClass, settingsSelectCellClass, settingsSelectClass, settingsTableWrapClass, settingsTypeCellClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
+import { settingsCardTableClass, settingsCompactHeadLabelClass, settingsCustomFieldHeadClass, settingsCustomGroupHeadClass, settingsCustomTypeHeadClass, settingsDeleteCellClass, settingsDeleteHeadClass, settingsDragHeadClass, settingsFieldCellClass, settingsSelectCellClass, settingsSelectClass, settingsTableContainerClass, settingsTableWrapClass, settingsTypeCellClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
 
 export function CustomRegistrySectionSettings({
   organizationId,
@@ -102,7 +102,7 @@ export function CustomRegistrySectionSettings({
         <SampleFieldEditorDialog open={addingFor === subsection.id} organizationId={organizationId} config={config} fixedSection={subsection.id} hideRequired onOpenChange={open => { if (!open) closeAdd() }} onSave={field => { onChange({ ...config, fields: [...config.fields, field], columnOrder: [...(config.columnOrder ?? config.fields.map(item => item.id)), field.id] }); closeAdd() }} />
         <SampleFieldEditorDialog open={Boolean(editing && editing.section === subsection.id)} organizationId={organizationId} config={config} existing={editing ?? undefined} fixedSection={subsection.id} hideRequired onOpenChange={open => { if (!open) { setEditing(null); onDraftOpenChange(false) } }} onSave={field => { onChange({ ...config, fields: config.fields.map(item => item.id === field.id ? field : item) }); setEditing(null); onDraftOpenChange(false) }} />
         {subsection.fields.length ? <div className={settingsTableWrapClass}>
-          <Table className={settingsCardTableClass}>
+          <Table className={settingsCardTableClass} wrapperClassName={settingsTableContainerClass}>
             <TableHeader>
               <TableRow>
                 <TableHead className={settingsDragHeadClass}><span className="sr-only">{t('samples.settings.drag')}</span></TableHead>

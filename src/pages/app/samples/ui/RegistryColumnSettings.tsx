@@ -25,7 +25,7 @@ import { addOrShowRegistryColumn } from '../model/sample-field-sources'
 import { SortableSettingsRow } from './RegistrySettingsTable'
 import { RegistryFieldActionsMenu } from './RegistryFieldActionsMenu'
 import { RegistryFieldTypeLabel } from './RegistryFieldTypeLabel'
-import { settingsCheckboxCellClass, settingsCheckboxColHeadClass, settingsCheckboxHeadClass, settingsCompactHeadLabelClass, settingsDeleteCellClass, settingsDeleteHeadClass, settingsDragHeadClass, settingsFieldCellClass, settingsRegistryFieldHeadClass, settingsRegistrySortHeadClass, settingsRegistryTableClass, settingsRegistryTypeHeadClass, settingsRegistryWidthHeadClass, settingsTableWrapClass, settingsTypeCellClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
+import { settingsCheckboxCellClass, settingsCheckboxColHeadClass, settingsCheckboxHeadClass, settingsCompactHeadLabelClass, settingsDeleteCellClass, settingsDeleteHeadClass, settingsDragHeadClass, settingsFieldCellClass, settingsRegistryFieldHeadClass, settingsRegistrySortHeadClass, settingsRegistryTableClass, settingsRegistryTypeHeadClass, settingsRegistryWidthHeadClass, settingsTableContainerClass, settingsTableWrapClass, settingsTypeCellClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
 
 export function RegistryColumnSettings({ organizationId, config, onChange, onEditField, onDraftOpenChange }: { organizationId: number; config: SampleRegistryConfig; onChange: (config: SampleRegistryConfig) => void; onEditField?: (field: SampleRegistryField) => void; onDraftOpenChange?: (open: boolean) => void }) {
   const { t } = useTranslation()
@@ -50,7 +50,7 @@ export function RegistryColumnSettings({ organizationId, config, onChange, onEdi
     </div>
     <SampleFieldEditorDialog open={adding} organizationId={organizationId} config={config} allowVisibility onOpenChange={open => { setAdding(open); onDraftOpenChange?.(open) }} onSave={field => onChange(addOrShowRegistryColumn(config, field))} />
     <div className={settingsTableWrapClass}>
-      <Table className={settingsRegistryTableClass}>
+      <Table className={settingsRegistryTableClass} wrapperClassName={settingsTableContainerClass}>
         <TableHeader>
           <TableRow>
             <TableHead className={settingsDragHeadClass}><span className="sr-only">{t('samples.settings.drag')}</span></TableHead>
