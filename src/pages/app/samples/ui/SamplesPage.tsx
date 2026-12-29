@@ -11,6 +11,9 @@ import {
   ALL_SAMPLE_TYPES,
   SAMPLE_ROOT_PAGE_SIZES,
   SAMPLE_STAGES,
+  sampleInspectionDirectoryId,
+  sampleStageDirectoryId,
+  displaySampleStage,
   sampleTypeOf,
   useDeleteSampleMutation,
   useGetSamplesQuery,
@@ -41,10 +44,13 @@ import { sampleFailureCode, sampleQueryStatus } from '../model/display'
 import {
   emptyRegistryFilters,
   facetOptions,
+  canonicalDirectoryFacet,
+  directoryFilterRecordIds,
   inspectionFilterValues,
   isSampleRootPageSize,
   registryFiltersActive,
   registryPage,
+  resolveDirectoryFilterValue,
   stageFilterValues,
   typeFilterValues,
   type RegistryFilters,
@@ -61,6 +67,7 @@ import { useSampleDirectoryLabels } from '../model/useSampleDirectoryLabels'
 import { displaySampleDirectoryValue } from '../model/catalog-fields'
 import { sampleTypeDirectoryId } from '../../../../entities/sample'
 import { useGetDirectoryQuery } from '../../../../entities/personnel/model/personnelApi'
+import { allowedDirectoryQueryData } from '../../../../entities/personnel/model/directory-query'
 import { useSampleSchema } from '../model/useSampleSchema'
 import { readRegistryPreferences, writeRegistryPreferences } from '../model/registry-preferences'
 
@@ -153,6 +160,11 @@ function SamplesDesk({ organizationId, onRegister }: { organizationId: number; o
   const data = query.currentData
   const directoryRevision = useSampleDirectoryLabels(organizationId, registryFields)
   const sampleTypeDirectory = useGetDirectoryQuery({ organizationId, directoryId: sampleTypeDirectoryId(organizationId) }, { refetchOnMountOrArgChange: true })
+  const sampleStageDirectory = useGetDirectoryQuery({ organizationId, directoryId: sampleStageDirectoryId(organizationId) }, { refetchOnMountOrArgChange: true })
+  const sampleInspectionDirectory = useGetDirectoryQuery({ organizationId, directoryId: sampleInspectionDirectoryId(organizationId) }, { refetchOnMountOrArgChange: true })
+  const sampleTypeDirectoryData = allowedDirectoryQueryData(sampleTypeDirectory)
+  const sampleStageDirectoryData = allowedDirectoryQueryData(sampleStageDirectory)
+  const sampleInspectionDirectoryData = allowedDirectoryQueryData(sampleInspectionDirectory)
   const samples = useMemo(() => (data?.samples ?? []).filter((item) => !item.deletedAt), [data, directoryRevision])
   const filterableFields = useMemo(() => registryFields.filter(field => field.filterable && !['sampleType', 'stage', 'inspection'].includes(field.id)), [registryFields])
   const filteredSamples = useMemo(
@@ -160,26 +172,35 @@ function SamplesDesk({ organizationId, onRegister }: { organizationId: number; o
     [customFilters, filterableFields, samples],
   )
   const sampleTypeLabel = useMemo(() => {
-    const records = sampleTypeDirectory.data?.records ?? []
+    const records = sampleTypeDirectoryData?.records ?? []
     return (sample: Sample) => {
       const stored = sampleTypeOf(sample)
       if (!stored || stored === 'Не указан') return 'Не указан'
       const record = records.find(row => `@directory:${row.id}` === stored || row.id === stored || row.label === stored)
       return record?.label ?? stored
     }
-  }, [sampleTypeDirectory.data])
+  }, [sampleTypeDirectoryData])
   const effectiveFilters = useMemo(() => {
     const rawType = registryFields.some(field => field.id === 'sampleType' && field.filterable) ? filters.sampleType : ALL_SAMPLE_TYPES
-    const matched = (sampleTypeDirectory.data?.records ?? []).find(record => record.label === rawType)
+    const rawStage = registryFields.some(field => field.id === 'stage' && field.filterable) ? filters.stage : ALL_SAMPLE_STAGES
+    const rawInspection = registryFields.some(field => field.id === 'inspection' && field.filterable) ? filters.inspection : ALL_SAMPLE_INSPECTIONS
     return { ...filters,
-      sampleType: matched ? `@directory:${matched.id}` : rawType,
-      stage: registryFields.some(field => field.id === 'stage' && field.filterable) ? filters.stage : ALL_SAMPLE_STAGES,
-      inspection: registryFields.some(field => field.id === 'inspection' && field.filterable) ? filters.inspection : ALL_SAMPLE_INSPECTIONS,
+      sampleType: resolveDirectoryFilterValue(rawType, sampleTypeDirectoryData?.records ?? []),
+      stage: resolveDirectoryFilterValue(rawStage, sampleStageDirectoryData?.records ?? []),
+      inspection: resolveDirectoryFilterValue(rawInspection, sampleInspectionDirectoryData?.records ?? []),
     }
-  }, [filters, registryFields, sampleTypeDirectory.data])
+  }, [filters, registryFields, sampleInspectionDirectoryData, sampleStageDirectoryData, sampleTypeDirectoryData])
+  const stageKey = useMemo(() => {
+    const records = sampleStageDirectoryData?.records ?? []
+    return (sample: Sample) => canonicalDirectoryFacet(displaySampleStage(sample.stage) ?? 'Не указан', records)
+  }, [sampleStageDirectoryData])
+  const inspectionKey = useMemo(() => {
+    const records = sampleInspectionDirectoryData?.records ?? []
+    return (sample: Sample) => canonicalDirectoryFacet(sample.inspection, records)
+  }, [sampleInspectionDirectoryData])
   const view = useMemo(
-    () => registryPage(filteredSamples, effectiveFilters, page, pageSize, expanded, collapsed, registryComparator(registryFields, sort, t), sample => sampleTypeLabel(sample)),
-    [collapsed, expanded, filteredSamples, effectiveFilters, page, pageSize, registryFields, sampleTypeLabel, sort, t],
+    () => registryPage(filteredSamples, effectiveFilters, page, pageSize, expanded, collapsed, registryComparator(registryFields, sort, t), sample => sampleTypeLabel(sample), stageKey, inspectionKey),
+    [collapsed, expanded, filteredSamples, effectiveFilters, inspectionKey, page, pageSize, registryFields, sampleTypeLabel, sort, stageKey, t],
   )
   const customFiltersActive = filterableFields.some(field => fieldFilterActive(customFilters[field.id]))
   const active = registryFiltersActive(effectiveFilters) || customFiltersActive
@@ -283,20 +304,22 @@ function SamplesDesk({ organizationId, onRegister }: { organizationId: number; o
   }
 
   const typeFilterIds = [...new Set([
-    ...(sampleTypeDirectory.data?.records ?? []).map(record => `@directory:${record.id}`),
+    ...directoryFilterRecordIds(sampleTypeDirectoryData?.records ?? []),
     ...samples.map(sample => sample.sampleType).filter((value): value is string => Boolean(value)),
   ])]
+  const stageFilterIds = directoryFilterRecordIds(sampleStageDirectoryData?.records ?? [])
+  const inspectionFilterIds = directoryFilterRecordIds(sampleInspectionDirectoryData?.records ?? [])
   const typeOptions = facetOptions(view.counts.sampleType, typeFilterValues(typeFilterIds)).map((option) => ({
     ...option,
     label: option.value === ALL_SAMPLE_TYPES ? t('samples.filter.all') : messageLabel(t, sampleTypeMessageKey(displaySampleDirectoryValue(sampleTypeDirectoryId(organizationId), option.value)), displaySampleDirectoryValue(sampleTypeDirectoryId(organizationId), option.value)),
   }))
-  const stageOptions = facetOptions(view.counts.stage, stageFilterValues(samples)).map((option) => ({
+  const stageOptions = facetOptions(view.counts.stage, stageFilterValues(samples, stageFilterIds, sampleStageDirectoryData?.records ?? [])).map((option) => ({
     ...option,
-    label: stageOptionLabel(t, option.value),
+    label: stageOptionLabel(t, option.value, sampleStageDirectoryId(organizationId)),
   }))
-  const inspectionOptions = facetOptions(view.counts.inspection, inspectionFilterValues()).map((option) => ({
+  const inspectionOptions = facetOptions(view.counts.inspection, inspectionFilterValues(inspectionFilterIds, samples, sampleInspectionDirectoryData?.records ?? [])).map((option) => ({
     ...option,
-    label: option.value === ALL_SAMPLE_INSPECTIONS ? t('samples.filter.all') : messageLabel(t, SAMPLE_INSPECTION_MESSAGE_KEY[option.value], option.value),
+    label: inspectionOptionLabel(t, option.value, sampleInspectionDirectoryId(organizationId)),
   }))
 
   async function exportRegistry(format: 'csv' | 'xlsx') {
@@ -469,10 +492,21 @@ function messageLabel(t: (key: string) => string, key: string | null | undefined
   return key ? t(key) : fallback
 }
 
-function stageOptionLabel(t: (key: string, options?: { label: string }) => string, value: string): string {
+function directoryFacetLabel(directoryId: string, value: string): string {
+  return displaySampleDirectoryValue(directoryId, value)
+}
+
+function stageOptionLabel(t: (key: string, options?: { label: string }) => string, value: string, directoryId: string): string {
   if (value === ALL_SAMPLE_STAGES) return t('samples.filter.all')
-  const key = SAMPLE_STAGE_MESSAGE_KEY[value]
-  const label = key ? t(key) : value
-  if (value === 'Не указан' || (SAMPLE_STAGES as readonly string[]).includes(value)) return label
+  const displayed = value.startsWith('@directory:') ? directoryFacetLabel(directoryId, value) : value
+  const key = SAMPLE_STAGE_MESSAGE_KEY[displayed]
+  const label = key ? t(key) : displayed
+  if (displayed === 'Не указан' || (SAMPLE_STAGES as readonly string[]).includes(displayed) || value.startsWith('@directory:')) return label
   return t('samples.stage.legacy', { label })
+}
+
+function inspectionOptionLabel(t: (key: string) => string, value: string, directoryId: string): string {
+  if (value === ALL_SAMPLE_INSPECTIONS) return t('samples.filter.all')
+  const displayed = value.startsWith('@directory:') ? directoryFacetLabel(directoryId, value) : value
+  return messageLabel(t, SAMPLE_INSPECTION_MESSAGE_KEY[displayed], displayed)
 }

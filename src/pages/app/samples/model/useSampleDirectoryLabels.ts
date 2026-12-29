@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { useDispatch, useSelector, useStore } from 'react-redux'
 import type { AppDispatch, RootState } from '../../../../app/store/store'
 import { selectSession } from '../../../../entities/session'
-import { personnelApi } from '../../../../entities/personnel/model/personnelApi'
+import { personnelApi, type DirectoryDetailResponse } from '../../../../entities/personnel/model/personnelApi'
+import { directoryQueryHttpStatus, isDirectoryQueryDenied } from '../../../../entities/personnel/model/directory-query'
 import {
   sampleInspectionRoleFieldId,
   sampleStageRoleFieldId,
@@ -19,15 +20,47 @@ import {
   setSampleDirectoryRoles,
 } from './catalog-fields'
 
-function requestStatus(reason: unknown): number | undefined {
-  if (!reason || typeof reason !== 'object') return undefined
-  if ('status' in reason && typeof reason.status === 'number') return reason.status
-  if ('originalStatus' in reason && typeof reason.originalStatus === 'number') return reason.originalStatus
-  return undefined
-}
-
 function roleFieldId(organizationId: number, fields: Array<{ id: string }>): string | undefined {
   return fields.find((field) => field.id === sampleStageRoleFieldId(organizationId) || field.id === sampleInspectionRoleFieldId(organizationId) || field.id.endsWith(':role'))?.id
+}
+
+export function applySampleDirectoryPayload(
+  directoryId: string,
+  organizationId: number,
+  sessionKey: string,
+  epoch: number,
+  data: DirectoryDetailResponse,
+): boolean {
+  if (!sampleDirectoryWriteCurrent(organizationId, sessionKey, epoch)) return false
+  let changed = setSampleDirectoryLabels(directoryId, sampleDirectoryRecordLabels(data.records, data.directory.archived))
+  const roleId = roleFieldId(organizationId, data.directory.fields)
+  if (roleId) changed = setSampleDirectoryRoles(directoryId, Object.fromEntries(data.records.map(row => [row.id, row.values?.[roleId] ?? '']))) || changed
+  return changed
+}
+
+export function seedSampleDirectoryFromQuery(
+  directoryId: string,
+  organizationId: number,
+  sessionKey: string,
+  epoch: number,
+  cached: { data?: DirectoryDetailResponse; isError: boolean; error?: unknown },
+): boolean {
+  if (cached.isError && isDirectoryQueryDenied(cached.error)) {
+    return markSampleDirectoryUnavailable(directoryId, organizationId)
+  }
+  if (cached.isError) return markSampleDirectoryUnavailable(directoryId, organizationId, true)
+  if (cached.data) return applySampleDirectoryPayload(directoryId, organizationId, sessionKey, epoch, cached.data)
+  return markSampleDirectoryLoading(directoryId, organizationId)
+}
+
+export function applySampleDirectoryQueryFailure(
+  directoryId: string,
+  organizationId: number,
+  reason: unknown,
+): boolean {
+  const status = directoryQueryHttpStatus(reason)
+  if (status === 401 || status === 403 || status === 404) return markSampleDirectoryUnavailable(directoryId, organizationId)
+  return markSampleDirectoryUnavailable(directoryId, organizationId, true)
 }
 
 export function useSampleDirectoryLabels(organizationId: number, fields: SampleRegistryField[]) {
@@ -49,20 +82,10 @@ export function useSampleDirectoryLabels(organizationId: number, fields: SampleR
     const directoryIds = ids.split('|')
     const epoch = sampleDirectoryCacheEpoch()
 
-    const applyDirectory = (directoryId: string, data: { directory: { archived: boolean; fields: Array<{ id: string }> }; records: Array<{ id: string; label: string; archived?: boolean; values?: Record<string, string> }> }) => {
-      if (!sampleDirectoryWriteCurrent(organizationId, sessionKey, epoch)) return false
-      let changed = setSampleDirectoryLabels(directoryId, sampleDirectoryRecordLabels(data.records, data.directory.archived))
-      const roleId = roleFieldId(organizationId, data.directory.fields)
-      if (roleId) changed = setSampleDirectoryRoles(directoryId, Object.fromEntries(data.records.map(row => [row.id, row.values?.[roleId] ?? '']))) || changed
-      return changed
-    }
-
     let seeded = false
     directoryIds.forEach((directoryId) => {
       const cached = personnelApi.endpoints.getDirectory.select({ organizationId, directoryId })(store.getState())
-      if (cached.data) seeded = applyDirectory(directoryId, cached.data) || seeded
-      else if (cached.isError) seeded = markSampleDirectoryUnavailable(directoryId, organizationId, true) || seeded
-      else seeded = markSampleDirectoryLoading(directoryId, organizationId) || seeded
+      seeded = seedSampleDirectoryFromQuery(directoryId, organizationId, sessionKey, epoch, cached) || seeded
     })
     if (seeded) setRevision(value => value + 1)
 
@@ -77,12 +100,10 @@ export function useSampleDirectoryLabels(organizationId: number, fields: SampleR
         results.forEach((result, index) => {
           const directoryId = directoryIds[index]
           if (result.status === 'fulfilled') {
-            changed = applyDirectory(directoryId, result.value) || changed
+            changed = applySampleDirectoryPayload(directoryId, organizationId, sessionKey, epoch, result.value) || changed
             return
           }
-          const status = requestStatus(result.reason)
-          if (status === 401 || status === 403 || status === 404) changed = markSampleDirectoryUnavailable(directoryId, organizationId) || changed
-          else changed = markSampleDirectoryUnavailable(directoryId, organizationId, true) || changed
+          changed = applySampleDirectoryQueryFailure(directoryId, organizationId, result.reason) || changed
         })
         if (changed) setRevision(value => value + 1)
       } finally {

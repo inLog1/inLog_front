@@ -22,6 +22,7 @@ import {
   type SampleInspection,
 } from '../../../../entities/sample'
 import { useGetDirectoryQuery } from '../../../../entities/personnel'
+import { allowedDirectoryQueryData } from '../../../../entities/personnel/model/directory-query'
 import { useWorkspaceHref } from '../../../../features/org-project-selector/model/useEnsureOrgProjectParams'
 import { useHasOrganizationGrant } from '../../../../features/org-project-selector/model/useWorkspaceSection'
 import { routes } from '../../../../shared/lib/routes'
@@ -162,7 +163,7 @@ export function RequestSampleField({
   const registry = useRequestSampleRegistry(organizationId)
   const linked = useLinkedRequestSamples(organizationId, requestId)
   const sampleTypes = useGetDirectoryQuery({ organizationId, directoryId: sampleTypeDirectoryId(organizationId) }, { refetchOnMountOrArgChange: true })
-  const typeRecords = sampleTypes.currentData?.records ?? []
+  const typeRecords = allowedDirectoryQueryData(sampleTypes)?.records ?? []
   const ids = sampleIds ?? []
   const [open, setOpen] = useState(false)
   const [generation, setGeneration] = useState(0)

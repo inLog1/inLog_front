@@ -32,6 +32,8 @@ export function filterSamples(
   samples: readonly Sample[],
   filters: SampleListFilters,
   typeLabel: (sample: Sample) => string = sampleTypeOf,
+  stageKey: (sample: Sample) => string = (sample) => displaySampleStage(sample.stage) ?? 'Не указан',
+  inspectionKey: (sample: Sample) => string = (sample) => sample.inspection,
 ): { filtered: Sample[]; counts: SampleListCounts } {
   const counts: SampleListCounts = { sampleType: new Map(), stage: new Map(), inspection: new Map() }
   const query = filters.search.trim().toLocaleLowerCase('ru')
@@ -39,15 +41,17 @@ export function filterSamples(
   for (const item of samples) {
     const sampleType = sampleTypeOf(item)
     const typeText = typeLabel(item)
-    const stage = displaySampleStage(item.stage) ?? 'Не указан'
+    const storedStage = displaySampleStage(item.stage) ?? 'Не указан'
+    const stage = stageKey(item)
+    const inspection = inspectionKey(item)
     const parentCode = item.parentId ? samples.find((parent) => parent.id === item.parentId)?.code : ''
     const haystack = [item.code, item.externalCode, parentCode, sampleType, typeText, item.material, item.field, item.well, item.formation, item.container, item.location, item.supplier]
       .join(' ')
       .toLocaleLowerCase('ru')
     if (query && !haystack.includes(query)) continue
     const typeMatches = filters.sampleType === ALL_SAMPLE_TYPES || filters.sampleType === sampleType || filters.sampleType === typeText
-    const stageMatches = filters.stage === ALL_SAMPLE_STAGES || filters.stage === stage
-    const inspectionMatches = filters.inspection === ALL_SAMPLE_INSPECTIONS || filters.inspection === item.inspection
+    const stageMatches = filters.stage === ALL_SAMPLE_STAGES || filters.stage === stage || filters.stage === storedStage
+    const inspectionMatches = filters.inspection === ALL_SAMPLE_INSPECTIONS || filters.inspection === inspection || filters.inspection === item.inspection
     if (stageMatches && inspectionMatches) {
       bump(counts.sampleType, ALL_SAMPLE_TYPES)
       bump(counts.sampleType, sampleType)
@@ -58,7 +62,7 @@ export function filterSamples(
     }
     if (typeMatches && stageMatches) {
       bump(counts.inspection, ALL_SAMPLE_INSPECTIONS)
-      bump(counts.inspection, item.inspection)
+      bump(counts.inspection, inspection)
     }
     if (typeMatches && stageMatches && inspectionMatches) filtered.push(item)
   }

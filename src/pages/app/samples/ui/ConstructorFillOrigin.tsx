@@ -22,6 +22,7 @@ import {
 } from '../../../../entities/sample'
 import type { ConstructorSyncRecord } from '../../../../entities/sample/model/constructor-sync'
 import { useGetDirectoryQuery } from '../../../../entities/personnel/model/personnelApi'
+import { allowedDirectoryQueryData } from '../../../../entities/personnel/model/directory-query'
 import { useHasOrganizationGrant } from '../../../../features/org-project-selector/model/useWorkspaceSection'
 import { RecordDialog } from '../../../../features/reference'
 import { Button } from '../../../../shared/ui/button'
@@ -162,37 +163,40 @@ export function ConstructorFillOrigin({ organizationId, config, disabled, state,
 function FillExistingValue({ organizationId, field, value, empty }: { organizationId: number; field?: AdminPanelGroup; value: string; empty: string }) {
   const directoryId = field?.directory_id ?? field?.demo_directory_id ?? ''
   const directory = useGetDirectoryQuery({ organizationId, directoryId }, { skip: !directoryId })
+  const directoryData = allowedDirectoryQueryData(directory)
   const entryId = parseDirectoryRef(value)
-  const label = entryId ? directory.data?.records.find(row => row.id === entryId)?.label : undefined
+  const label = entryId ? directoryData?.records.find(row => row.id === entryId)?.label : undefined
   return <>{label || (entryId && directory.isLoading ? empty : value) || empty}</>
 }
 
 function FillExtraField({ organizationId, field, inputId, value, disabled, requiredLabel, onChange }: { organizationId: number; field?: AdminPanelGroup; inputId: string; value: string; disabled: boolean; requiredLabel: string; onChange: (value: string) => void }) {
   const directoryId = field?.directory_id ?? field?.demo_directory_id ?? ''
   const directory = useGetDirectoryQuery({ organizationId, directoryId }, { skip: !directoryId })
+  const directoryData = allowedDirectoryQueryData(directory)
   const choices = field?.dropdown_choices ?? []
   const label = field?.name_ru || inputId
   return <div className="grid gap-1.5" data-field={inputId}>
     <Label htmlFor={inputId}>{label}<span className="ml-1 text-destructive" aria-hidden="true">*</span><span className="sr-only">{requiredLabel}</span></Label>
     {directoryId
-      ? <SampleSelect id={inputId} value={value} disabled={disabled || directory.isLoading || directory.isError} emptyLabel="Выберите значение" options={(directory.data?.records ?? []).filter(row => !row.archived || '@directory:' + row.id === value).map(row => ({ value: '@directory:' + row.id, label: row.label, disabled: row.archived }))} onChange={onChange} />
+      ? <SampleSelect id={inputId} value={value} disabled={disabled || directory.isLoading || directory.isError} emptyLabel="Выберите значение" options={(directoryData?.records ?? []).filter(row => !row.archived || '@directory:' + row.id === value).map(row => ({ value: '@directory:' + row.id, label: row.label, disabled: row.archived }))} onChange={onChange} />
       : field?.type === 'dropdown' || choices.length
         ? <SampleSelect id={inputId} value={value} disabled={disabled} emptyLabel="Выберите значение" options={choices.map(choice => ({ value: choice, label: choice }))} onChange={onChange} />
         : field?.type === 'date'
           ? <SampleDateField id={inputId} value={value} disabled={disabled} onChange={onChange} />
           : <Input id={inputId} value={value} disabled={disabled} type={field?.type === 'integer' || field?.type === 'decimal' ? 'number' : 'text'} onChange={event => onChange(event.target.value)} />}
-    {directoryId && directory.data?.directory.permissions.create ? <FillDirectoryAdd organizationId={organizationId} directoryId={directoryId} disabled={disabled} onCreated={id => onChange('@directory:' + id)} /> : null}
+    {directoryId && directoryData?.directory.permissions.create ? <FillDirectoryAdd organizationId={organizationId} directoryId={directoryId} disabled={disabled} onCreated={id => onChange('@directory:' + id)} /> : null}
   </div>
 }
 
 function FillDirectoryAdd({ organizationId, directoryId, disabled, onCreated }: { organizationId: number; directoryId: string; disabled: boolean; onCreated: (id: string) => void }) {
   const { t } = useTranslation()
   const directory = useGetDirectoryQuery({ organizationId, directoryId })
+  const directoryData = allowedDirectoryQueryData(directory)
   const [open, setOpen] = useState(false)
-  const current = directory.data?.directory
+  const current = directoryData?.directory
   if (!current?.permissions.create) return null
   return <>
     <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => setOpen(true)}>{t('samples.field-source.new-directory-value')}</Button>
-    {open ? <RecordDialog open organizationId={organizationId} directory={current} records={directory.data?.records ?? []} record={null} onClose={() => setOpen(false)} onCreated={record => onCreated(record.id)} /> : null}
+    {open ? <RecordDialog open organizationId={organizationId} directory={current} records={directoryData?.records ?? []} record={null} onClose={() => setOpen(false)} onCreated={record => onCreated(record.id)} /> : null}
   </>
 }

@@ -47,26 +47,55 @@ export function facetOptions(counts: Map<string, number>, values: readonly strin
   return values.map((value) => ({ value, count: counts.get(value) ?? 0 }))
 }
 
-export function typeFilterValues(extra: readonly string[] = []): string[] {
-  return [ALL_SAMPLE_TYPES, 'Не указан', ...extra]
-}
-
-export function inspectionFilterValues(): string[] {
-  return [ALL_SAMPLE_INSPECTIONS, ...SAMPLE_INSPECTIONS]
-}
-
-export function stageFilterValues(samples: readonly Sample[]): string[] {
-  const base = [ALL_SAMPLE_STAGES, 'Не указан', ...SAMPLE_STAGES]
-  const known = new Set<string>(base)
-  const extra: string[] = []
-  for (const item of samples) {
-    const stage = displaySampleStage(item.stage) ?? 'Не указан'
-    if (!known.has(stage)) {
-      known.add(stage)
-      extra.push(stage)
-    }
+function uniqueFilterValues(base: readonly string[], extras: readonly string[]): string[] {
+  const values = [...base]
+  const known = new Set(values)
+  for (const value of extras) {
+    if (!value || known.has(value)) continue
+    known.add(value)
+    values.push(value)
   }
-  return [...base, ...extra]
+  return values
+}
+
+export function typeFilterValues(extra: readonly string[] = []): string[] {
+  return uniqueFilterValues([ALL_SAMPLE_TYPES, 'Не указан'], extra)
+}
+
+export function inspectionFilterValues(
+  extra: readonly string[] = [],
+  samples: readonly Sample[] = [],
+  records: ReadonlyArray<{ id: string; label: string }> = [],
+): string[] {
+  const stored = samples.flatMap((item) => item.inspection ? [canonicalDirectoryFacet(item.inspection, records)] : [])
+  const fallback = extra.length ? [] : [...SAMPLE_INSPECTIONS]
+  return uniqueFilterValues([ALL_SAMPLE_INSPECTIONS, ...fallback, ...extra], stored)
+}
+
+export function stageFilterValues(
+  samples: readonly Sample[],
+  extra: readonly string[] = [],
+  records: ReadonlyArray<{ id: string; label: string }> = [],
+): string[] {
+  const stored = samples.map((item) => canonicalDirectoryFacet(displaySampleStage(item.stage) ?? 'Не указан', records))
+  const fallback = extra.length ? [] : [...SAMPLE_STAGES]
+  return uniqueFilterValues([ALL_SAMPLE_STAGES, 'Не указан', ...fallback, ...extra], stored)
+}
+
+export function directoryFilterRecordIds(records: ReadonlyArray<{ id: string }>): string[] {
+  return records.map((record) => `@directory:${record.id}`)
+}
+
+export function resolveDirectoryFilterValue(raw: string, records: ReadonlyArray<{ id: string; label: string }>): string {
+  if (!raw || raw.startsWith('@directory:')) return raw
+  const matched = records.find((record) => record.label === raw)
+  return matched ? `@directory:${matched.id}` : raw
+}
+
+export function canonicalDirectoryFacet(raw: string, records: ReadonlyArray<{ id: string; label: string }>): string {
+  if (!raw) return raw
+  const matched = records.find((record) => raw === `@directory:${record.id}` || raw === record.id || raw === record.label)
+  return matched ? `@directory:${matched.id}` : raw
 }
 
 export type RegistryPage = {
@@ -92,9 +121,11 @@ export function registryPage(
   collapsed: ReadonlySet<string>,
   compare?: (left: Sample, right: Sample) => number,
   typeLabel?: (sample: Sample) => string,
+  stageKey?: (sample: Sample) => string,
+  inspectionKey?: (sample: Sample) => string,
 ): RegistryPage {
-  const { filtered, counts } = filterSamples(records, filters, typeLabel)
-  const ordered = filterSamples(records, emptyRegistryFilters(), typeLabel).filtered
+  const { filtered, counts } = filterSamples(records, filters, typeLabel, stageKey, inspectionKey)
+  const ordered = filterSamples(records, emptyRegistryFilters(), typeLabel, stageKey, inspectionKey).filtered
   if (compare) ordered.sort(compare)
   const roots = buildSampleTree(ordered, filtered)
   const pages = sampleRootPageCount(roots.length, pageSize)
