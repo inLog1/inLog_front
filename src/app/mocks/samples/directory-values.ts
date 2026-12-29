@@ -1,4 +1,9 @@
-import { parseDirectoryRecordRef } from '../../../entities/sample/model/catalog'
+import {
+  parseDirectoryRecordRef,
+  sampleInspectionDirectoryId,
+  sampleStageDirectoryId,
+  sampleTypeDirectoryId,
+} from '../../../entities/sample/model/catalog'
 import type { DirectoryDefinition, DirectoryEntry } from '../../../entities/personnel/model/types'
 import type { SampleEvent } from '../../../entities/sample/model/types'
 import type { MockState } from '../db/types'
@@ -9,9 +14,14 @@ export const UNAVAILABLE_DIRECTORY_VALUE = 'Значение удалено ил
 
 const DIRECTORY_REF_TOKEN = /@directory:[A-Za-z0-9._:-]+/g
 
-function looksLikeDirectoryRecordId(recordId: string): boolean {
-  return recordId.startsWith('de:') || recordId.startsWith('de-')
-}
+const DIRECTORY_HISTORY_FIELDS = [
+  { prefix: 'Тип пробы: ', fieldId: 'sampleType', directoryId: sampleTypeDirectoryId },
+  { prefix: 'Статус пробы: ', fieldId: 'stage', directoryId: sampleStageDirectoryId },
+  { prefix: 'Статус: ', fieldId: 'stage', directoryId: sampleStageDirectoryId },
+  { prefix: 'Входной контроль: ', fieldId: 'inspection', directoryId: sampleInspectionDirectoryId },
+] as const
+
+const REGISTRATION_STATUS_PREFIX = 'Зарегистрировано поступление. Статус: '
 
 function definitionOf(state: MockState, organizationId: number, directoryId: string): DirectoryDefinition | undefined {
   return (state.directoryDefinitions ?? []).find((item) => item.id === directoryId && item.organizationId === organizationId)
@@ -103,15 +113,36 @@ export function sampleFieldHistoryLabel(
   return raw
 }
 
+function displayDirectoryHistoryValue(
+  state: MockState,
+  organizationId: number,
+  fieldId: string,
+  raw: string,
+  directoryId: string,
+): string {
+  if (!raw.includes('@directory:')) return raw
+  return raw.replace(DIRECTORY_REF_TOKEN, (token) => (
+    sampleFieldHistoryLabel(state, organizationId, fieldId, token, directoryId) || UNAVAILABLE_DIRECTORY_VALUE
+  ))
+}
+
 export function displaySampleHistoryText(state: MockState, organizationId: number, text: string): string {
-  return text.replace(DIRECTORY_REF_TOKEN, (token) => {
-    const recordId = parseDirectoryRecordRef(token)
-    if (!recordId) return token
-    const entry = organizationEntry(state, organizationId, recordId)
-    if (entry) return directoryRecordHistoryLabel(state, organizationId, token)
-    if (looksLikeDirectoryRecordId(recordId)) return UNAVAILABLE_DIRECTORY_VALUE
-    return token
-  })
+  if (text.startsWith(REGISTRATION_STATUS_PREFIX)) {
+    const value = text.slice(REGISTRATION_STATUS_PREFIX.length)
+    return `${REGISTRATION_STATUS_PREFIX}${displayDirectoryHistoryValue(state, organizationId, 'stage', value, sampleStageDirectoryId(organizationId))}`
+  }
+  const field = DIRECTORY_HISTORY_FIELDS.find((item) => text.startsWith(item.prefix))
+  if (!field) return text
+  const rest = text.slice(field.prefix.length)
+  const separator = ' → '
+  const index = rest.indexOf(separator)
+  const directoryId = field.directoryId(organizationId)
+  if (index === -1) {
+    return `${field.prefix}${displayDirectoryHistoryValue(state, organizationId, field.fieldId, rest, directoryId)}`
+  }
+  const from = rest.slice(0, index)
+  const to = rest.slice(index + separator.length)
+  return `${field.prefix}${displayDirectoryHistoryValue(state, organizationId, field.fieldId, from, directoryId)}${separator}${displayDirectoryHistoryValue(state, organizationId, field.fieldId, to, directoryId)}`
 }
 
 export function displaySampleHistoryEvents(state: MockState, organizationId: number, events: readonly SampleEvent[]): SampleEvent[] {

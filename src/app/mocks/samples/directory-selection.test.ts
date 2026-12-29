@@ -498,4 +498,200 @@ describe('sample directory selection identity and history', () => {
     expect(historyTexts(missing, token, registered.sample.id).some(text => text.includes('Значение удалено или недоступно'))).toBe(true)
     expect(historyTexts(missing, token, registered.sample.id).some(text => text.includes('de:101:sample-types:missing'))).toBe(false)
   })
+
+  it('rejects foreign, unknown and invented status or inspection ids without a directory prefix', () => {
+    const { state, token } = fixture()
+    const registered = registerStored(state, token)
+    const foreignStage = sampleStageRecordId(102, 'sample-stage-received')
+    const inventedStage = 'not-a-record:sample-stage-received'
+    const foreignInspection = sampleInspectionRecordId(102, 'sample-inspection-pending')
+    const inventedInspection = 'not-a-record:sample-inspection-pending'
+    const storedStage = directoryRecordRef(sampleStageRecordId(101, 'sample-stage-storage'))
+    const storedInspection = directoryRecordRef(sampleInspectionRecordId(101, 'sample-inspection-pending'))
+
+    expect(updateSampleSchema(registered.state, token, {
+      organizationId: 101,
+      sampleId: registered.sample.id,
+      values: { stage: foreignStage },
+      requiredFields: [],
+    }).status).toBe(400)
+    expect(updateSampleSchema(registered.state, token, {
+      organizationId: 101,
+      sampleId: registered.sample.id,
+      values: { stage: inventedStage },
+      requiredFields: [],
+    }).status).toBe(400)
+    expect(updateSampleSchema(registered.state, token, {
+      organizationId: 101,
+      sampleId: registered.sample.id,
+      values: { inspection: foreignInspection },
+      requiredFields: [],
+    }).status).toBe(400)
+    expect(updateSampleSchema(registered.state, token, {
+      organizationId: 101,
+      sampleId: registered.sample.id,
+      values: { inspection: inventedInspection },
+      requiredFields: [],
+    }).status).toBe(400)
+    expect(storedSample(registered.state, registered.sample.id)?.stage).toBe(storedStage)
+    expect(storedSample(registered.state, registered.sample.id)?.inspection).toBe(storedInspection)
+
+    expect(registerSample(registered.state, token, {
+      organizationId: 101,
+      sampleType: 'Керн',
+      field: 'Цех',
+      well: 'Труба-foreign',
+      location: 'Склад',
+      receivedAt: '2026-12-18',
+      stage: foreignStage,
+    }).status).toBe(400)
+    expect(registerSample(registered.state, token, {
+      organizationId: 101,
+      sampleType: 'Керн',
+      field: 'Цех',
+      well: 'Труба-invented',
+      location: 'Склад',
+      receivedAt: '2026-12-18',
+      inspection: inventedInspection,
+    }).status).toBe(400)
+
+    expect(changeSampleStatus(registered.state, token, {
+      organizationId: 101,
+      sampleId: registered.sample.id,
+      stage: foreignStage,
+    }).status).toBe(400)
+    expect(changeSampleStatus(registered.state, token, {
+      organizationId: 101,
+      sampleId: registered.sample.id,
+      stage: inventedStage,
+    }).status).toBe(400)
+    expect(changeSampleInspection(registered.state, token, {
+      organizationId: 101,
+      sampleId: registered.sample.id,
+      inspection: foreignInspection,
+      inspectionNote: '',
+    }).status).toBe(400)
+    expect(changeSampleInspection(registered.state, token, {
+      organizationId: 101,
+      sampleId: registered.sample.id,
+      inspection: inventedInspection,
+      inspectionNote: '',
+    }).status).toBe(400)
+    expect(storedSample(registered.state, registered.sample.id)?.stage).toBe(storedStage)
+    expect(storedSample(registered.state, registered.sample.id)?.inspection).toBe(storedInspection)
+  })
+
+  it('accepts a local record id without the directory prefix and keeps legacy labels', () => {
+    const { state, token } = fixture()
+    const registered = registerStored(state, token, { stage: 'Поступила' })
+    const localId = sampleStageRecordId(101, 'sample-stage-storage')
+    const updated = updateSampleSchema(registered.state, token, {
+      organizationId: 101,
+      sampleId: registered.sample.id,
+      values: { stage: localId },
+      requiredFields: [],
+    })
+    expect(updated.status).toBe(200)
+    expect(storedSample(updated.state, registered.sample.id)?.stage).toBe(directoryRecordRef(localId))
+    const legacy = updateSampleSchema(updated.state, token, {
+      organizationId: 101,
+      sampleId: registered.sample.id,
+      values: { stage: 'На исследовании', inspection: 'Не проведён' },
+      requiredFields: [],
+    })
+    expect(legacy.status).toBe(200)
+    expect(storedSample(legacy.state, registered.sample.id)?.stage).toBe(directoryRecordRef(sampleStageRecordId(101, 'sample-stage-study')))
+    expect(storedSample(legacy.state, registered.sample.id)?.inspection).toBe(directoryRecordRef(sampleInspectionRecordId(101, 'sample-inspection-pending')))
+  })
+
+  it('does not let an invented id select an archived starter record', () => {
+    const { state, token } = fixture()
+    const receivedId = sampleStageRecordId(101, 'sample-stage-received')
+    const received = state.directoryEntries.find(item => item.id === receivedId)!
+    const archived = archiveDirectoryRecord(state, token, sampleStageDirectoryId(101), receivedId, {
+      organizationId: 101,
+      expectedRevision: received.revision,
+      archived: true,
+    })
+    expect(archived.status).toBe(200)
+    expect(registerSample(archived.state, token, {
+      organizationId: 101,
+      sampleType: 'Керн',
+      field: 'Цех',
+      well: 'Труба',
+      location: 'Склад',
+      receivedAt: '2026-12-18',
+      stage: 'not-a-record:sample-stage-received',
+    }).status).toBe(400)
+    expect(registerSample(archived.state, token, {
+      organizationId: 101,
+      sampleType: 'Керн',
+      field: 'Цех',
+      well: 'Труба',
+      location: 'Склад',
+      receivedAt: '2026-12-18',
+      stage: 'Поступила',
+    }).status).toBe(400)
+  })
+
+  it('keeps literal directory-looking text in notes, comments and location history', () => {
+    const { state, token } = fixture()
+    const registered = registerStored(state, token, { sampleType: 'Вода', stage: 'Поступила' })
+    const literal = 'QA literal @directory:de:101:sample-types:sample-type-water'
+    const noted = updateSampleSchema(registered.state, token, {
+      organizationId: 101,
+      sampleId: registered.sample.id,
+      values: { document: literal },
+      requiredFields: [],
+    })
+    expect(noted.status).toBe(200)
+    expect(storedSample(noted.state, registered.sample.id)?.events.at(-1)?.text).toBe(`Примечание: не указано → ${literal}`)
+    expect(historyTexts(noted.state, token, registered.sample.id).some(text => text === `Примечание: не указано → ${literal}`)).toBe(true)
+    expect(historyTexts(noted.state, token, registered.sample.id).some(text => text.includes('QA literal Вода'))).toBe(false)
+
+    const located = updateSampleSchema(noted.state, token, {
+      organizationId: 101,
+      sampleId: registered.sample.id,
+      values: { location: literal, inspectionNote: literal },
+      requiredFields: [],
+    })
+    expect(located.status).toBe(200)
+    const texts = historyTexts(located.state, token, registered.sample.id)
+    expect(texts.some(text => text === `Местонахождение: Склад → ${literal}`)).toBe(true)
+    expect(texts.some(text => text === `Замечание: не указано → ${literal}`)).toBe(true)
+    expect(texts.some(text => text.includes('QA literal Вода'))).toBe(false)
+    expect(storedSample(located.state, registered.sample.id)?.document).toBe(literal)
+  })
+
+  it('shows readable labels for old status and inspection history without rewriting stored events', () => {
+    const { state, token } = fixture()
+    const registered = registerStored(state, token, { stage: 'Поступила' })
+    const received = directoryRecordRef(sampleStageRecordId(101, 'sample-stage-received'))
+    const storage = directoryRecordRef(sampleStageRecordId(101, 'sample-stage-storage'))
+    const pending = directoryRecordRef(sampleInspectionRecordId(101, 'sample-inspection-pending'))
+    const accepted = directoryRecordRef(sampleInspectionRecordId(101, 'sample-inspection-accepted'))
+    const foreign = directoryRecordRef(sampleStageRecordId(102, 'sample-stage-storage'))
+    const legacy = {
+      ...registered.state,
+      samples: registered.state.samples?.map(item => item.id === registered.sample.id ? {
+        ...item,
+        events: [
+          ...item.events,
+          { at: '2026-12-18T10:00:00.000Z', actor: 'Тест', text: `Статус пробы: ${received} → ${storage}` },
+          { at: '2026-12-18T10:01:00.000Z', actor: 'Тест', text: `Статус: ${received} → ${storage}` },
+          { at: '2026-12-18T10:02:00.000Z', actor: 'Тест', text: `Входной контроль: ${pending} → ${accepted}` },
+          { at: '2026-12-18T10:03:00.000Z', actor: 'Тест', text: `Зарегистрировано поступление. Статус: ${received}` },
+          { at: '2026-12-18T10:04:00.000Z', actor: 'Тест', text: `Статус пробы: ${received} → ${foreign}` },
+        ],
+      } : item),
+    }
+    const texts = historyTexts(legacy, token, registered.sample.id)
+    expect(texts.some(text => text === 'Статус пробы: Поступила → На хранении')).toBe(true)
+    expect(texts.some(text => text === 'Статус: Поступила → На хранении')).toBe(true)
+    expect(texts.some(text => text === 'Входной контроль: Не проведён → Соответствует')).toBe(true)
+    expect(texts.some(text => text === 'Зарегистрировано поступление. Статус: Поступила')).toBe(true)
+    expect(texts.some(text => text.includes('Значение удалено или недоступно'))).toBe(true)
+    expect(texts.some(text => text.includes('@directory:'))).toBe(false)
+    expect(storedSample(legacy, registered.sample.id)?.events.some(event => event.text.includes('@directory:'))).toBe(true)
+  })
 })

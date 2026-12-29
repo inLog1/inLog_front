@@ -15,8 +15,6 @@ import {
   sampleStageRecordId,
   sampleStageRoleFieldId,
   sampleStageTitleFieldId,
-  starterSampleInspectionRole,
-  starterSampleStageRole,
   type SampleInspectionRole,
   type SampleStageRole,
 } from '../../../entities/sample/model/catalog'
@@ -39,7 +37,6 @@ const LIST = {
     roleFieldId: sampleStageRoleFieldId,
     recordId: sampleStageRecordId,
     isRole: isSampleStageRole,
-    starterRole: starterSampleStageRole,
   },
   inspection: {
     key: SAMPLE_INSPECTION_DIRECTORY_KEY,
@@ -52,7 +49,6 @@ const LIST = {
     roleFieldId: sampleInspectionRoleFieldId,
     recordId: sampleInspectionRecordId,
     isRole: isSampleInspectionRole,
-    starterRole: starterSampleInspectionRole,
   },
 } as const
 
@@ -126,6 +122,10 @@ function roleOf(kind: ListKind, entry: DirectoryEntry, organizationId: number): 
   return entry.values[LIST[kind].roleFieldId(organizationId)] ?? ''
 }
 
+function looksLikeRecordIdentity(value: string): boolean {
+  return Boolean(parseDirectoryRecordRef(value) || value.startsWith('de:') || value.startsWith('de-'))
+}
+
 function findEntry(state: MockState, kind: ListKind, organizationId: number, raw: string): DirectoryEntry | undefined {
   const value = raw.trim()
   if (!value) return undefined
@@ -134,7 +134,20 @@ function findEntry(state: MockState, kind: ListKind, organizationId: number, raw
   if (recordId) return entries.find((entry) => entry.id === recordId)
   const byId = entries.find((entry) => entry.id === value)
   if (byId) return byId
+  if (looksLikeRecordIdentity(value)) return undefined
   return entries.find((entry) => titleOf(kind, entry, organizationId).toLocaleLowerCase('ru') === value.toLocaleLowerCase('ru'))
+}
+
+function legacyListRole(kind: ListKind, raw: string): string | undefined {
+  const value = raw.trim()
+  return LIST[kind].options.find((item) => item.label === value || item.role === value)?.role
+}
+
+function starterEntryOf(state: MockState, kind: ListKind, organizationId: number, role: string): DirectoryEntry | undefined {
+  const option = LIST[kind].options.find((item) => item.role === role)
+  if (!option) return undefined
+  const recordId = LIST[kind].recordId(organizationId, option.id)
+  return entriesOf(state, kind, organizationId).find((item) => item.id === recordId)
 }
 
 function resolveWrite(
@@ -144,17 +157,10 @@ function resolveWrite(
   raw: string,
   previous?: string,
 ): { value: string; role: string; label: string } | { error: 'invalid' } {
-  const entry = findEntry(state, kind, organizationId, raw)
-  if (!entry) {
-    if (parseDirectoryRecordRef(raw.trim())) return { error: 'invalid' }
-    const starter = LIST[kind].starterRole(raw)
-    if (!starter) return { error: 'invalid' }
-    const option = LIST[kind].options.find((item) => item.role === starter)
-    if (!option) return { error: 'invalid' }
-    const recordId = LIST[kind].recordId(organizationId, option.id)
-    if (!entriesOf(state, kind, organizationId).some((item) => item.id === recordId)) return { error: 'invalid' }
-    return { value: directoryRecordRef(recordId), role: starter, label: option.label }
-  }
+  const found = findEntry(state, kind, organizationId, raw)
+  const legacyRole = found ? undefined : legacyListRole(kind, raw)
+  const entry = found ?? (legacyRole ? starterEntryOf(state, kind, organizationId, legacyRole) : undefined)
+  if (!entry) return { error: 'invalid' }
   const previousId = previous ? parseDirectoryRecordRef(previous) ?? findEntry(state, kind, organizationId, previous)?.id : undefined
   if (entry.archived && entry.id !== previousId) return { error: 'invalid' }
   const role = roleOf(kind, entry, organizationId)
@@ -187,16 +193,14 @@ export function sampleInspectionLabelOf(state: MockState, organizationId: number
 export function sampleStageRoleOf(state: MockState, organizationId: number, stored?: string): SampleStageRole | undefined {
   if (!stored) return undefined
   const entry = findEntry(state, 'stage', organizationId, stored)
-  if (!entry && parseDirectoryRecordRef(stored)) return undefined
-  const role = entry ? roleOf('stage', entry, organizationId) : starterSampleStageRole(stored)
+  const role = entry ? roleOf('stage', entry, organizationId) : legacyListRole('stage', stored)
   return isSampleStageRole(role ?? '') ? role as SampleStageRole : undefined
 }
 
 export function sampleInspectionRoleOf(state: MockState, organizationId: number, stored?: string): SampleInspectionRole | undefined {
   if (!stored) return undefined
   const entry = findEntry(state, 'inspection', organizationId, stored)
-  if (!entry && parseDirectoryRecordRef(stored)) return undefined
-  const role = entry ? roleOf('inspection', entry, organizationId) : starterSampleInspectionRole(stored)
+  const role = entry ? roleOf('inspection', entry, organizationId) : legacyListRole('inspection', stored)
   return isSampleInspectionRole(role ?? '') ? role as SampleInspectionRole : undefined
 }
 

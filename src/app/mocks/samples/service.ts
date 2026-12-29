@@ -278,10 +278,22 @@ function ensureSampleDirectories(state: MockState): MockState {
   return ensureSampleListDirectories(ensureSampleTypeDirectories(state))
 }
 
+function directoryIdentityValue(raw: string): boolean {
+  const value = raw.trim()
+  return Boolean(parseDirectoryRecordRef(value) || value.startsWith('de:') || value.startsWith('de-'))
+}
+
 function persistStageValue(state: MockState, organizationId: number, raw: string | undefined, previous?: string): Sample['stage'] {
   if (!raw) return raw as Sample['stage']
   const resolved = resolveSampleStageWrite(state, organizationId, raw, previous)
   if (!('error' in resolved)) return resolved.value as Sample['stage']
+  if (directoryIdentityValue(raw)) {
+    if (previous) {
+      const kept = resolveSampleStageWrite(state, organizationId, previous, previous)
+      if (!('error' in kept)) return kept.value as Sample['stage']
+    }
+    return raw as Sample['stage']
+  }
   const role = sampleStageRoleOf(state, organizationId, raw)
   if (role && previous && sampleStageRoleOf(state, organizationId, previous) === role) {
     const kept = resolveSampleStageWrite(state, organizationId, previous, previous)
@@ -298,6 +310,13 @@ function persistInspectionValue(state: MockState, organizationId: number, raw: s
   if (!raw) return raw as Sample['inspection']
   const resolved = resolveSampleInspectionWrite(state, organizationId, raw, previous)
   if (!('error' in resolved)) return resolved.value as Sample['inspection']
+  if (directoryIdentityValue(raw)) {
+    if (previous) {
+      const kept = resolveSampleInspectionWrite(state, organizationId, previous, previous)
+      if (!('error' in kept)) return kept.value as Sample['inspection']
+    }
+    return raw as Sample['inspection']
+  }
   const role = sampleInspectionRoleOf(state, organizationId, raw)
   if (role && previous && sampleInspectionRoleOf(state, organizationId, previous) === role) {
     const kept = resolveSampleInspectionWrite(state, organizationId, previous, previous)
