@@ -36,6 +36,7 @@ import {
   sampleTypeOf,
   unlinkSampleAttachment,
   inheritedSampleOrigin,
+  keepInheritedFields,
   type AddSampleDocumentsInput,
   type AttachmentType,
   type ChangeSampleInspectionInput,
@@ -60,7 +61,9 @@ import type { MockOrganization, MockState, MockUser } from '../db/types'
 
 /**
  * Registry access uses samples.read, samples.create and samples.update.
- * Read opens the list and the card. Create registers. Update covers every later change, including removal.
+ * Read opens the list and the card. Create registers a root sample.
+ * Subsample registration requires both samples.read and samples.create in the same organization.
+ * Update covers every later change, including removal.
  * The check is the grant itself. A role display name is not an input.
  * Request grants do not open the registry. A grant on one organization does not open another.
  * corporate_superadmin is included only when the catalog grants that samples action
@@ -272,6 +275,30 @@ function inheritedConflict(state: MockState, parent: Sample, input: RegisterSubs
     [input.collectedAt?.trim() ?? '', origin.collectedAt],
   ]
   return pairs.some(([given, expected]) => given !== '' && given.toLocaleLowerCase('ru') !== expected.trim().toLocaleLowerCase('ru'))
+}
+
+const INHERITED_ORIGIN_KEYS = ['sampleType', 'field', 'well', 'formation', 'interval', 'collectedAt'] as const
+
+function inheritedOriginChanged(state: MockState, current: Sample, patch: Record<string, string>): boolean {
+  for (const key of INHERITED_ORIGIN_KEYS) {
+    if (!(key in patch)) continue
+    const given = patch[key] ?? ''
+    const stored = String(current[key] ?? '').trim()
+    if (!given) {
+      if (stored) return true
+      continue
+    }
+    if (key === 'sampleType') {
+      if (sampleTypeIdentity(state, current.organizationId, given) !== sampleTypeIdentity(state, current.organizationId, current.sampleType)) return true
+      continue
+    }
+    if (key === 'well') {
+      if (displayWell(given) !== displayWell(current.well)) return true
+      continue
+    }
+    if (given !== stored) return true
+  }
+  return false
 }
 
 function ensureSampleDirectories(state: MockState): MockState {
@@ -543,6 +570,7 @@ export function registerSample(state: MockState, token: string | null, input: Re
 export function registerSubsample(state: MockState, token: string | null, input: RegisterSubsampleInput): FlowResult {
   const access = guard(state, token, input.organizationId, 'create')
   if (!access.ok) return access.result
+  if (!allows(state, access.user.id, input.organizationId, 'read')) return problem(state, 403, 'forbidden')
   state = ensureSampleDirectories(state)
   if (!input.parentId.trim()) return problem(state, 400, 'invalid_parent')
   const stageWrite = resolveSampleStageWrite(state, input.organizationId, input.stage?.trim() || 'Поступила')
@@ -801,6 +829,7 @@ export function updateSampleSchema(state: MockState, token: string | null, input
   const allowed = ['sampleType', 'material', 'field', 'well', 'formation', 'interval', 'collectedAt', 'receivedAt', 'stage', 'inspection', 'inspectionNote', 'location', 'supplier', 'container', 'quantity', 'externalCode', 'conditions', 'document', 'subsampleInterval']
   if (Object.keys(input.values).some(key => !allowed.includes(key))) return problem(state, 400, 'invalid_body')
   const patch = Object.fromEntries(Object.entries(input.values).map(([key, value]) => [key, value.trim()]))
+  if (current.parentId && inheritedOriginChanged(state, current, patch)) return problem(state, 400, 'inherited_mismatch')
   const config = registryConfig(state, input.organizationId)
   const customIssue = invalidDirectoryCustomValue(state, input.organizationId, config, input.customValues, current.customValues)
   if (customIssue) return problem(state, 400, 'invalid_sample', { field: customIssue })
@@ -837,10 +866,7 @@ export function updateSampleSchema(state: MockState, token: string | null, input
     if (key === 'sampleType') return sampleTypeIdentity(state, input.organizationId, patch[key]) !== sampleTypeIdentity(state, input.organizationId, current.sampleType)
     return patch[key] !== current[key as keyof Sample]
   })) return problem(state, 400, 'inherited_mismatch')
-  if (current.parentId) {
-    const parent = activeSample(state, input.organizationId, current.parentId)
-    if (parent && inheritedConflict(state, parent, { organizationId: input.organizationId, parentId: parent.id, ...patch })) return problem(state, 400, 'inherited_mismatch')
-  }
+  if (current.parentId) Object.assign(merged, keepInheritedFields(current, merged))
   const fieldDirectoryId = (key: string) => config.fields.find(field => field.id === key)?.directoryId
   const fieldChanged = (key: string) => {
     if (key === 'sampleType') return sampleTypeIdentity(state, input.organizationId, current.sampleType) !== sampleTypeIdentity(state, input.organizationId, merged.sampleType)
