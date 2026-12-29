@@ -3,12 +3,15 @@ import { makeSample } from '../../../../entities/sample/model/fixture'
 import { defaultSampleRegistryConfig, type SampleRegistryField } from './registry-config'
 import { fieldFilterActive, matchesRegistryFieldFilter, registryFilterKind } from './registry-field-filters'
 import { constructorFilterBinding } from './constructor-filter-fields'
-import { setSampleDirectoryLabels } from './catalog-fields'
+import { resetSampleDirectoryCache, setSampleDirectoryLabels } from './catalog-fields'
 
 const fields = defaultSampleRegistryConfig().fields
 const field = (id: string) => fields.find(field => field.id === id)!
 const custom: SampleRegistryField = { ...field('code'), id: 'custom-number', system: false }
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  resetSampleDirectoryCache()
+})
 
 describe('typed registry filters', () => {
   it('filters system numeric ID by inclusive, open and zero ranges', () => {

@@ -16,8 +16,17 @@ import { Card } from '../../../../shared/ui/card'
 import { Input } from '../../../../shared/ui/input'
 import { Label } from '../../../../shared/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../../shared/ui/tabs'
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../../../../shared/ui/alert-dialog'
 import { sampleFailureCode } from '../model/display'
 import { inheritedRegistrationFields, registrationApiKey, registrationFailure, registrationParentKey, resolveRegistrationParentById, type ParentProblem } from '../model/registration'
+import { clearedRegistrationValues } from '../model/registration-clear'
 import { useSampleDirectoryLabels } from '../model/useSampleDirectoryLabels'
 import { initialSchemaValues, sampleCustomSchemaSections, sampleSchemaGroups, schemaCustomValues, schemaRequiredSystemFields, validateSampleSchema, type SampleSchemaValues } from '../model/sample-schema'
 import { useSampleFieldDocuments } from '../model/useSampleFieldDocuments'
@@ -67,6 +76,8 @@ export function RegistrationForm({ organizationId, parentId, suspended, onDirty,
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [attempted, setAttempted] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [clearOpen, setClearOpen] = useState(false)
+  const [draftEpoch, setDraftEpoch] = useState(0)
   const saving = useRef(false)
   const fillBaseline = useRef('')
   const [registeredCount, setRegisteredCount] = useState(0)
@@ -128,6 +139,32 @@ export function RegistrationForm({ organizationId, parentId, suspended, onDirty,
   }, [dispatch, entryNodes.data, fillEnabled, fillSlots, organizationId])
   useEffect(() => onDirty(dirty), [dirty, onDirty])
   const locked = busy || suspended
+  function resetDraft() {
+    documents.reset()
+    setOriginDrafts([])
+    setErrors({})
+    setAttempted(false)
+    setDraftHistory([])
+    lastDocumentSignature.current = '{}'
+    const next = clearedRegistrationValues(inherited)
+    setValues(!subsampleMode && config.constructorRegistration ? { ...next, sampleType: 'Другое' } : next)
+    if (fillSlots.length) {
+      const empty = emptyConstructorFillState(fillSlots, { canCreate: canCreateFill })
+      fillBaseline.current = JSON.stringify(empty)
+      setFillState(empty)
+    } else {
+      setFillState({})
+      fillBaseline.current = ''
+    }
+    if (tabs[0]) setActiveTab(tabs[0].id)
+    setDraftEpoch(value => value + 1)
+    setClearOpen(false)
+  }
+  function requestClear() {
+    if (locked) return
+    if (dirty) setClearOpen(true)
+    else resetDraft()
+  }
   function edit(id: string, value: string) {
     if (inherited && id in inherited && value !== inherited[id as keyof typeof inherited] && !(id === 'sampleType' && value.startsWith('@directory:'))) return
     const field = config.fields.find(item => item.id === id)
@@ -334,7 +371,7 @@ export function RegistrationForm({ organizationId, parentId, suspended, onDirty,
         {fillEnabled && fillSchemaReady && !fillRootId && !fillRootProblem ? <p role="alert" className="mb-4 text-sm text-destructive">{t('samples.constructor-fill.root-unresolved')}</p> : null}
         {(fillConflict || fillRootProblem || (fillEnabled && fillSchemaReady && !fillRootId)) && onOpenSettings ? <p className="mb-4"><Button type="button" variant="outline" size="sm" onClick={onOpenSettings}>{t('samples.constructor-fill.setup-open')}</Button></p> : null}
         {showOriginTools && fillEnabled ? <div className="mb-4"><ConstructorFillOrigin organizationId={organizationId} config={config} disabled={locked} state={fillState} activeTab={visibleTab} showMissing={attempted} onChange={setFillState} onRevealField={revealField} /></div> : null}
-        {showOriginTools && config.constructorEnabled && !config.constructorRegistration && !fillEnabled ? <Card className="mb-4 p-4"><details><summary className="cursor-pointer text-sm font-medium">Выбрать связанные данные из конструктора БД</summary><div className="mt-4"><ConstructorSampleOrigin key={registeredCount} organizationId={organizationId} disabled={locked} drafts={originDrafts} onDrafts={setOriginDrafts} onApply={(custom, origin) => {
+        {showOriginTools && config.constructorEnabled && !config.constructorRegistration && !fillEnabled ? <Card className="mb-4 p-4"><details><summary className="cursor-pointer text-sm font-medium">Выбрать связанные данные из конструктора БД</summary><div className="mt-4"><ConstructorSampleOrigin key={`${registeredCount}:${draftEpoch}`} organizationId={organizationId} disabled={locked} drafts={originDrafts} onDrafts={setOriginDrafts} onApply={(custom, origin) => {
           setValues(previous => ({ ...Object.fromEntries(Object.entries(previous).filter(([key]) => !key.startsWith('custom-constructor-') && !key.startsWith('constructor-'))), ...custom, 'constructor-draft-signature': JSON.stringify(originDrafts), ...origin, sampleType: 'Другое' })); setErrors({}); toast.success('Связанные данные подключены')
         }} /></div></details></Card> : null}
         {tabs.map(tab => (
@@ -353,10 +390,23 @@ export function RegistrationForm({ organizationId, parentId, suspended, onDirty,
     <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border px-6 py-4">
       {subsampleMode ? <span /> : <Button type="button" variant="ghost" disabled={busy} onClick={onBack}>{t('samples.registration.back-choice')}</Button>}
       <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" disabled={locked} onClick={requestClear}>{t('samples.registration.clear')}</Button>
         <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>{registeredCount ? t('samples.registration.finish') : t('samples.registration.cancel')}</Button>
         <Button type="button" variant="outline" disabled={locked || fillBlocked || parentBlocked} onClick={() => void save('continue')}>{t('samples.registration.submit-another')}</Button>
         <Button type="submit" disabled={locked || fillBlocked || parentBlocked}>{busy ? t('samples.registration.saving') : t('samples.registration.submit')}</Button>
       </div>
     </div>
+    <AlertDialog open={clearOpen} onOpenChange={setClearOpen}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t('samples.registration.clear-title')}</AlertDialogTitle>
+          <AlertDialogDescription>{t('samples.registration.clear-body')}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <Button type="button" variant="outline" onClick={() => setClearOpen(false)}>{t('samples.registration.clear-stay')}</Button>
+          <Button type="button" onClick={resetDraft}>{t('samples.registration.clear-confirm')}</Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </form>
 }

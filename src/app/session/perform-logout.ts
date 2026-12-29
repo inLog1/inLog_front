@@ -7,6 +7,7 @@ import type { LogoutRequest } from '../../shared/api/session-events'
 import { clearSession, clearSessionDrafts, readAccessToken } from '../../shared/api/session-storage'
 import { store } from '../store/store'
 import { resetAllApiCaches } from '../store/api-registry'
+import { resetSampleDirectoryCache } from '../../entities/sample/model/catalog-fields'
 
 export async function performLogout(request: LogoutRequest) {
   store.dispatch(sessionActions.advanceGeneration())
@@ -17,6 +18,7 @@ export async function performLogout(request: LogoutRequest) {
   clearSessionDrafts()
   stopNotificationSocket()
   resetAllApiCaches(store.dispatch)
+  resetSampleDirectoryCache()
 
   if (store.getState().session.generation !== generation) return
 

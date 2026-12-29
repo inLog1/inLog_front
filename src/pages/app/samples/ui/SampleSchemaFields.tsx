@@ -105,7 +105,7 @@ function SchemaField({ field, values, organizationId, editable, registration, co
   const value = values[field.id] ?? ''
   useEffect(() => {
     if (!directory.data) return
-    const roleField = directory.data.directory.fields.find(item => item.id.endsWith(':role') || item.label === 'Роль')
+    const roleField = directory.data.directory.fields.find(item => item.id.endsWith(':role'))
     if (roleField) setSampleDirectoryRoles(directoryId, Object.fromEntries(directory.data.records.map(row => [row.id, row.values?.[roleField.id] ?? ''])))
   }, [directory.data, directoryId])
   useEffect(() => {
@@ -129,7 +129,7 @@ function SchemaField({ field, values, organizationId, editable, registration, co
     ...(value && !directory.data?.records.some(row => `@directory:${row.id}` === value || row.label === value) ? [{ value, label: 'Ранее выбранное значение недоступно' }] : []),
     ...(directory.data?.records ?? []).filter(row => !newConstructorEntry || !field.sourceLabel?.endsWith('→ Вид пробы') || row.label === 'Первичная').filter(row => !newConstructorEntry || !field.sourceLabel?.endsWith('→ Тип пробы') || ['Патрубок', 'Фрагмент / темплет', 'Планки'].includes(row.label)).filter(row => {
       if (field.id !== 'stage' || !registration) return true
-      const roleField = directory.data?.directory.fields.find(item => item.id.endsWith(':role') || item.label === 'Роль')
+      const roleField = directory.data?.directory.fields.find(item => item.id.endsWith(':role'))
       const role = (roleField ? row.values?.[roleField.id] : undefined) ?? sampleDirectoryRole(directoryId, '@directory:' + row.id) ?? row.label
       return (SAMPLE_REGISTRATION_STAGE_ROLES as readonly string[]).includes(role)
     }).filter(row => !row.archived || `@directory:${row.id}` === value).map(row => ({ value: `@directory:${row.id}`, label: `${row.label}${row.archived ? ' (архив)' : ''}`, disabled: row.archived })),

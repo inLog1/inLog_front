@@ -20,9 +20,11 @@ import type { DirectoryCatalogSection } from '../../../entities/personnel/model/
 import { initialCatalogSections } from '../model/directory-metadata'
 import { sameSectionSet } from '../model/directory-sections'
 import { DirectoryRecordSelect } from '../../../shared/ui/directory-record-select'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../shared/ui/select'
 import { DirectorySectionsField, DirectoryTypeField } from './directory-meta-fields'
 import { focusFormField } from './focus-form-field'
 import { FieldLabel } from './membership-choices'
+import { directoryHasSystemChoice, systemDirectoryChoice } from '../model/system-directory-fields'
 
 type Draft = {
   name: string
@@ -278,15 +280,47 @@ export function RecordDialog({
                 </div>
               ) : null}
             </>
-          ) : directory.fields.filter((field) => !field.archived).map((field) => (
-            <label key={field.id} className="grid gap-1 text-sm">
-              {field.label}
-              <Input
-                value={draft.values[field.id] ?? ''}
-                onChange={(event) => setDraft({ ...draft, values: { ...draft.values, [field.id]: event.target.value } })}
-              />
-            </label>
-          ))}
+          ) : directory.fields.filter((field) => !field.archived).map((field) => {
+            const choice = systemDirectoryChoice(organizationId, field.id)
+            const current = draft.values[field.id] ?? ''
+            const options = choice
+              ? [...choice.options, ...(current && !(choice.options as readonly string[]).includes(current) ? [current] : [])]
+              : []
+            return (
+              <div key={field.id} className="grid gap-1.5" data-field={field.id}>
+                <FieldLabel htmlFor={`directory-record-${field.id}`} required={field.required}>{field.label}</FieldLabel>
+                {choice ? (
+                  <>
+                    <Select
+                      value={current || undefined}
+                      onValueChange={(value) => setDraft({ ...draft, values: { ...draft.values, [field.id]: value } })}
+                    >
+                      <SelectTrigger id={`directory-record-${field.id}`} aria-required={field.required || undefined}>
+                        <SelectValue placeholder={t('directories.choice-placeholder')} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {options.map((option) => (
+                          <SelectItem key={option} value={option}>{option}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">{t(choice.hintKey)}</p>
+                  </>
+                ) : (
+                  <>
+                    <Input
+                      id={`directory-record-${field.id}`}
+                      value={current}
+                      onChange={(event) => setDraft({ ...draft, values: { ...draft.values, [field.id]: event.target.value } })}
+                    />
+                    {directoryHasSystemChoice(organizationId, directory.fields.map((item) => item.id)) && field.key === 'title' ? (
+                      <p className="text-xs text-muted-foreground">{t('directories.record-title-hint')}</p>
+                    ) : null}
+                  </>
+                )}
+              </div>
+            )
+          })}
           {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
         </div>
         <DialogFooter className="gap-2 sm:gap-0">

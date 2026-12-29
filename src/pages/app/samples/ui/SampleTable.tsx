@@ -14,6 +14,7 @@ import { SampleInspectionBadge, SampleStatusBadge } from './SampleBadges'
 import { SampleRowActionsMenu } from './SampleRowActionsMenu'
 import type { SampleRegistryField } from '../model/registry-config'
 import { registryCellValue, registryCellText, type RegistrySort } from '../model/registry-export'
+import { displaySampleDirectoryValue } from '../model/catalog-fields'
 
 const registryCellPadding = 'px-3'
 const registryIdCellPadding = 'pl-2 pr-2'
@@ -90,8 +91,8 @@ export function SampleTable({
             </div>
           </TableCell>
           if (field.id === 'photo') return <TableCell {...cellProps(field)} key={field.id} className={registryCellPadding}>{value ? <img src={value} alt="Фото пробы" className="h-8 w-8 rounded-md border border-border object-cover" /> : <span role="img" aria-label="Фото не добавлено" title="Фото не добавлено" className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-muted/40 text-muted-foreground"><ImageIcon className="h-4 w-4" aria-hidden="true" /></span>}</TableCell>
-          if (field.id === 'stage') return <TableCell {...cellProps(field)} key={field.id} className={registryCellPadding}><SampleStatusBadge value={displaySampleStage(item.stage)} /></TableCell>
-          if (field.id === 'inspection') return <TableCell {...cellProps(field)} key={field.id} className={registryCellPadding}><SampleInspectionBadge value={item.inspection} /></TableCell>
+          if (field.id === 'stage') return <TableCell {...cellProps(field)} key={field.id} className={registryCellPadding}><SampleStatusBadge value={displaySampleStage(((field.directoryId ? displaySampleDirectoryValue(field.directoryId, item.stage ?? '') : item.stage) || undefined) as Sample['stage'] | undefined)} /></TableCell>
+          if (field.id === 'inspection') return <TableCell {...cellProps(field)} key={field.id} className={registryCellPadding}><SampleInspectionBadge value={(field.directoryId ? displaySampleDirectoryValue(field.directoryId, item.inspection ?? '') : item.inspection) as typeof item.inspection} /></TableCell>
           const display = registryCellText(item, field, t)
           return <TableCell {...cellProps(field)} key={field.id} className={`truncate ${registryCellPadding}`} title={display}>{display}</TableCell>
         })}<TableCell style={actionsCellStyle()} className={`${registryCellPadding} text-right`} onClick={event => event.stopPropagation()}>

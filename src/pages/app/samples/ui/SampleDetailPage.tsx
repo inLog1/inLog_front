@@ -152,7 +152,7 @@ function SampleDesk({ organizationId, sampleId }: { organizationId: number; samp
                           <Link className="font-medium text-primary underline-offset-4 hover:underline" to={hrefFor(child.id)}>{child.code}</Link>
                           <span className="flex items-center gap-2 text-xs text-muted-foreground">
                             {typeLabel(t, child, schema.fields.find(field => field.id === 'sampleType')?.directoryId)}
-                            <SampleStatusBadge value={displaySampleStage(child.stage)} />
+                            <SampleStatusBadge value={displaySampleStage(((schema.fields.find(field => field.id === 'stage')?.directoryId ? displaySampleDirectoryValue(schema.fields.find(field => field.id === 'stage')?.directoryId, child.stage ?? '') : child.stage) || undefined) as Sample['stage'] | undefined)} />
                           </span>
                         </li>
                       ))}
