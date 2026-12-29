@@ -146,6 +146,7 @@ function resolveWrite(
 ): { value: string; role: string; label: string } | { error: 'invalid' } {
   const entry = findEntry(state, kind, organizationId, raw)
   if (!entry) {
+    if (parseDirectoryRecordRef(raw.trim())) return { error: 'invalid' }
     const starter = LIST[kind].starterRole(raw)
     if (!starter) return { error: 'invalid' }
     const option = LIST[kind].options.find((item) => item.role === starter)
@@ -186,6 +187,7 @@ export function sampleInspectionLabelOf(state: MockState, organizationId: number
 export function sampleStageRoleOf(state: MockState, organizationId: number, stored?: string): SampleStageRole | undefined {
   if (!stored) return undefined
   const entry = findEntry(state, 'stage', organizationId, stored)
+  if (!entry && parseDirectoryRecordRef(stored)) return undefined
   const role = entry ? roleOf('stage', entry, organizationId) : starterSampleStageRole(stored)
   return isSampleStageRole(role ?? '') ? role as SampleStageRole : undefined
 }
@@ -193,6 +195,7 @@ export function sampleStageRoleOf(state: MockState, organizationId: number, stor
 export function sampleInspectionRoleOf(state: MockState, organizationId: number, stored?: string): SampleInspectionRole | undefined {
   if (!stored) return undefined
   const entry = findEntry(state, 'inspection', organizationId, stored)
+  if (!entry && parseDirectoryRecordRef(stored)) return undefined
   const role = entry ? roleOf('inspection', entry, organizationId) : starterSampleInspectionRole(stored)
   return isSampleInspectionRole(role ?? '') ? role as SampleInspectionRole : undefined
 }

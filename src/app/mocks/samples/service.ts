@@ -3,6 +3,16 @@ import { validateSampleSchema } from '../../../entities/sample/model/sample-sche
 import { registryConfig } from './registry-settings'
 import { ensureSampleTypeDirectories, resolveSampleTypeWrite, sampleTypeLabelOf } from './sample-type-directory'
 import { ensureSampleListDirectories, projectSampleListLabels, resolveSampleInspectionWrite, resolveSampleStageWrite, sampleInspectionRoleOf, sampleStageRoleOf } from './sample-list-directories'
+import {
+  displaySampleHistoryEvents,
+  registrationHistoryText,
+  sampleFieldHistoryLabel,
+  sampleInspectionHistoryLabel,
+  sampleInspectionIdentity,
+  sampleStageHistoryLabel,
+  sampleStageIdentity,
+  sampleTypeIdentity,
+} from './directory-values'
 import { parseDirectoryRecordRef } from '../../../entities/sample/model/catalog'
 import { registerConstructorSample } from './constructor-bridge'
 import { constructorFillRequired, validateConstructorFillOrigin } from './constructor-fill'
@@ -233,9 +243,7 @@ function withSaved(
 }
 
 function registrationText(stage: SampleStage): string {
-  return stage === 'Запланирован отбор'
-    ? 'Запланирован отбор'
-    : `Зарегистрировано поступление. Статус: ${stage}`
+  return registrationHistoryText(stage, stage)
 }
 
 function parentChainCycles(records: readonly Sample[], parentId: string, childId: string, organizationId: number): boolean {
@@ -419,7 +427,7 @@ export function readSampleHistory(state: MockState, token: string | null, organi
   const opened = readSample(state, token, organizationId, sampleId)
   if (opened.status !== 200) return opened
   const sample = (opened.body as { sample: Sample }).sample
-  return done(state, 200, { events: sample.events })
+  return done(state, 200, { events: displaySampleHistoryEvents(state, organizationId, sample.events) })
 }
 
 export function registerSample(state: MockState, token: string | null, input: RegisterSampleInput): FlowResult {
@@ -481,6 +489,7 @@ export function registerSample(state: MockState, token: string | null, input: Re
   item.inspectionNote = input.inspectionNote?.trim() ?? ''
   item.stage = stageWrite.value as Sample['stage']
   item.inspection = inspectionWrite.value as Sample['inspection']
+  item.events = [{ at, actor, text: registrationHistoryText(stageWrite.label, stageWrite.role) }, ...item.events.slice(1)]
   if (input.photo !== undefined) {
     if (!validSamplePhoto(input.photo)) return problem(state, 400, 'invalid_sample', { field: 'photo' })
     item.photo = input.photo
@@ -570,6 +579,7 @@ export function registerSubsample(state: MockState, token: string | null, input:
   item.inspectionNote = input.inspectionNote?.trim() ?? ''
   item.stage = stageWrite.value as Sample['stage']
   item.inspection = inspectionWrite.value as Sample['inspection']
+  item.events = [{ at, actor, text: registrationHistoryText(stageWrite.label, stageWrite.role) }, ...item.events.slice(1)]
   const saved = saveItems(state, input.organizationId, actor, at, [item])
   if (saved.status !== 201) return saved
   const sample = (saved.body as { samples: Sample[] }).samples[0]
@@ -614,6 +624,37 @@ export function registerSampleBatch(state: MockState, token: string | null, inpu
   }
 }
 
+function controlHistoryEvents(
+  state: MockState,
+  organizationId: number,
+  previous: Sample,
+  next: Sample,
+  at: string,
+  actor: string,
+): Sample['events'] {
+  const events = [...previous.events]
+  const generated = next.events.slice(previous.events.length)
+  if (sampleInspectionIdentity(state, organizationId, previous.inspection) !== sampleInspectionIdentity(state, organizationId, next.inspection)) {
+    events.push({
+      at,
+      actor,
+      text: `Входной контроль: ${sampleInspectionHistoryLabel(state, organizationId, previous.inspection)} → ${sampleInspectionHistoryLabel(state, organizationId, next.inspection)}`,
+    })
+  }
+  for (const event of generated) {
+    if (event.text.startsWith('Статус:') || event.text.startsWith('Входной контроль:')) continue
+    events.push(event)
+  }
+  if (sampleStageIdentity(state, organizationId, previous.stage) !== sampleStageIdentity(state, organizationId, next.stage)) {
+    events.push({
+      at,
+      actor,
+      text: `Статус: ${sampleStageHistoryLabel(state, organizationId, previous.stage)} → ${sampleStageHistoryLabel(state, organizationId, next.stage)}`,
+    })
+  }
+  return events
+}
+
 function applyControl(
   state: MockState,
   token: string | null,
@@ -637,10 +678,12 @@ function applyControl(
   try {
     const samples = run(current, at, actor).map((item) => {
       const previous = samplesOf(state).find((sample) => sample.id === item.id && sample.organizationId === item.organizationId)
-      return persistListRefs(state, item, item.id === sampleId ? {
+      const persisted = persistListRefs(state, item, item.id === sampleId ? {
         stage: preferred?.stage ?? stored.stage,
         inspection: preferred?.inspection ?? stored.inspection,
       } : previous ? { stage: previous.stage, inspection: previous.inspection } : undefined)
+      if (item.id !== sampleId || !previous) return persisted
+      return { ...persisted, events: controlHistoryEvents(state, organizationId, previous, persisted, at, actor) }
     })
     const sample = samples.find((item) => item.id === sampleId && item.organizationId === organizationId)
     if (!sample) return problem(state, 404, 'not_found')
@@ -714,11 +757,7 @@ export function updateSampleSchema(state: MockState, token: string | null, input
   state = ensureSampleDirectories(state)
   const stored = activeSample(state, input.organizationId, input.sampleId)
   if (!stored) return problem(state, 404, 'not_found')
-  const current = {
-    ...stored,
-    stage: (sampleStageRoleOf(state, input.organizationId, stored.stage) ?? stored.stage) as Sample['stage'],
-    inspection: (sampleInspectionRoleOf(state, input.organizationId, stored.inspection) ?? stored.inspection) as Sample['inspection'],
-  }
+  const current = stored
   if (input.photo !== undefined && !validSamplePhoto(input.photo) || input.previousPhoto !== undefined && !validSamplePhoto(input.previousPhoto)) return problem(state, 400, 'invalid_sample', { field: 'photo' })
   const previousPhoto = current.photo ?? ''
   const photoChanged = input.photo !== undefined && input.photo !== previousPhoto
@@ -733,8 +772,10 @@ export function updateSampleSchema(state: MockState, token: string | null, input
   const inspectionWrite = patch.inspection != null ? resolveSampleInspectionWrite(state, input.organizationId, patch.inspection, stored.inspection) : undefined
   if (stageWrite && 'error' in stageWrite) return problem(state, 400, 'invalid_stage')
   if (inspectionWrite && 'error' in inspectionWrite) return problem(state, 400, 'invalid_inspection')
-  if (stageWrite && !('error' in stageWrite)) patch.stage = stageWrite.role
-  if (inspectionWrite && !('error' in inspectionWrite)) patch.inspection = inspectionWrite.role
+  const nextStage = stageWrite && !('error' in stageWrite) ? stageWrite.value : stored.stage
+  const nextInspection = inspectionWrite && !('error' in inspectionWrite) ? inspectionWrite.value : stored.inspection
+  const nextStageRole = sampleStageRoleOf(state, input.organizationId, nextStage)
+  const nextInspectionRole = sampleInspectionRoleOf(state, input.organizationId, nextInspection)
   const systemIssue = invalidDirectorySystemValue(state, input.organizationId, config, { ...stored, ...input.values }, stored)
   if (systemIssue) return problem(state, 400, 'invalid_sample', { field: systemIssue })
   const customValues = {...current.customValues, ...cleanCustomValues(config, input.customValues)}
@@ -746,25 +787,38 @@ export function updateSampleSchema(state: MockState, token: string | null, input
     merged.sampleType = resolvedType.value
     merged.kind = resolvedType.kind
   }
-  if (merged.stage !== current.stage && !sampleStageRoleOf(state, input.organizationId, merged.stage ?? '')) return problem(state, 400, 'invalid_stage')
-  if (!sampleInspectionRoleOf(state, input.organizationId, merged.inspection)) return problem(state, 400, 'invalid_inspection')
+  merged.stage = nextStage as Sample['stage']
+  merged.inspection = nextInspection as Sample['inspection']
+  if (patch.stage != null && !nextStageRole) return problem(state, 400, 'invalid_stage')
+  if (!nextInspectionRole) return problem(state, 400, 'invalid_inspection')
   if (optionalDate(merged.receivedAt) === 'invalid' || optionalDate(merged.collectedAt) === 'invalid') return problem(state, 400, 'invalid_date')
-  for (const key of config.fields.filter(f => f.system && (f.requiredOverride ?? f.required) && f.type !== 'document' && !(merged.stage === 'Запланирован отбор' && ['receivedAt','location'].includes(f.id))).map(f => f.id)) {
+  for (const key of config.fields.filter(f => f.system && (f.requiredOverride ?? f.required) && f.type !== 'document' && !(nextStageRole === 'Запланирован отбор' && ['receivedAt','location'].includes(f.id))).map(f => f.id)) {
     if (allowed.includes(key) && !String(merged[key as keyof Sample] ?? '').trim()) return problem(state, 400, 'invalid_sample', { field: key })
   }
-  if (['С ограничениями', 'Не соответствует'].includes(merged.inspection) && !merged.inspectionNote.trim()) return problem(state, 400, 'note_required', { field: 'inspectionNote' })
-  if (current.constructorBinding && Object.keys(patch).some(key => ['sampleType','field','well','formation','interval','collectedAt','material'].includes(key) && patch[key] !== current[key as keyof Sample])) return problem(state, 400, 'inherited_mismatch')
+  if (['С ограничениями', 'Не соответствует'].includes(nextInspectionRole) && !merged.inspectionNote.trim()) return problem(state, 400, 'note_required', { field: 'inspectionNote' })
+  if (current.constructorBinding && Object.keys(patch).some(key => {
+    if (!['sampleType','field','well','formation','interval','collectedAt','material'].includes(key)) return false
+    if (key === 'sampleType') return sampleTypeIdentity(state, input.organizationId, patch[key]) !== sampleTypeIdentity(state, input.organizationId, current.sampleType)
+    return patch[key] !== current[key as keyof Sample]
+  })) return problem(state, 400, 'inherited_mismatch')
   if (current.parentId) {
     const parent = activeSample(state, input.organizationId, current.parentId)
     if (parent && inheritedConflict(state, parent, { organizationId: input.organizationId, parentId: parent.id, ...patch })) return problem(state, 400, 'inherited_mismatch')
   }
-  const changed = Object.keys(patch).filter(key => String(current[key as keyof Sample] ?? '') !== String(merged[key as keyof Sample] ?? ''))
+  const fieldDirectoryId = (key: string) => config.fields.find(field => field.id === key)?.directoryId
+  const fieldChanged = (key: string) => {
+    if (key === 'sampleType') return sampleTypeIdentity(state, input.organizationId, current.sampleType) !== sampleTypeIdentity(state, input.organizationId, merged.sampleType)
+    if (key === 'stage') return sampleStageIdentity(state, input.organizationId, current.stage) !== sampleStageIdentity(state, input.organizationId, merged.stage)
+    if (key === 'inspection') return sampleInspectionIdentity(state, input.organizationId, current.inspection) !== sampleInspectionIdentity(state, input.organizationId, merged.inspection)
+    return String(current[key as keyof Sample] ?? '') !== String(merged[key as keyof Sample] ?? '')
+  }
+  const changed = Object.keys(patch).filter(fieldChanged)
   if (!changed.length && !photoChanged && !photoWrite && !customChanged && !input.documentFields?.some(group => group.files.length) && !input.removeDocumentIds?.length) return done(state, 200, { sample: sampleProjection(state, token, input.organizationId, [stored])[0] })
   const at = new Date().toISOString()
   const labels: Record<string, string> = { sampleType: 'Тип пробы', material: 'Материал', field: 'Место отбора', well: 'Объект отбора', formation: 'Материал / марка', interval: 'Интервал / размер', collectedAt: 'Дата отбора', receivedAt: 'Дата поступления', stage: 'Статус пробы', inspection: 'Входной контроль', inspectionNote: 'Замечание', location: 'Местонахождение', supplier: 'Передающая сторона', container: 'Тара и её номер', quantity: 'Количество / объём', externalCode: 'Исходная маркировка', conditions: 'Условия отбора', document: 'Примечание', subsampleInterval: 'Интервал подпробы' }
-  const sample = persistListRefs(state, { ...merged, events: [...current.events, ...(customChanged ? [{at, actor: personName(access.user), text: 'Изменены дополнительные поля'}] : []), ...(photoChanged ? [{ at, actor: personName(access.user), text: input.photo ? previousPhoto ? 'Заменено фото пробы' : 'Добавлено фото пробы' : 'Удалено фото пробы' }] : []), ...changed.map(key => ({ at, actor: personName(access.user), text: `${labels[key]}: ${current[key as keyof Sample] || 'не указано'} → ${merged[key as keyof Sample] || 'не указано'}` }))] }, {
-    stage: stageWrite && !('error' in stageWrite) ? stageWrite.value : stored.stage,
-    inspection: inspectionWrite && !('error' in inspectionWrite) ? inspectionWrite.value : stored.inspection,
+  const sample = persistListRefs(state, { ...merged, events: [...current.events, ...(customChanged ? [{at, actor: personName(access.user), text: 'Изменены дополнительные поля'}] : []), ...(photoChanged ? [{ at, actor: personName(access.user), text: input.photo ? previousPhoto ? 'Заменено фото пробы' : 'Добавлено фото пробы' : 'Удалено фото пробы' }] : []), ...changed.map(key => ({ at, actor: personName(access.user), text: `${labels[key]}: ${sampleFieldHistoryLabel(state, input.organizationId, key, String(current[key as keyof Sample] ?? ''), fieldDirectoryId(key))} → ${sampleFieldHistoryLabel(state, input.organizationId, key, String(merged[key as keyof Sample] ?? ''), fieldDirectoryId(key))}` }))] }, {
+    stage: nextStage,
+    inspection: nextInspection,
   })
   try {
     const next = applySchemaDocuments({ ...state, samples: samplesOf(state).map(item => item.id === sample.id ? sample : item) }, input.organizationId, sample.id, personName(access.user), at, input.documentFields, input.removeDocumentIds)
@@ -776,8 +830,9 @@ export function updateSampleSchema(state: MockState, token: string | null, input
 
 export function changeSampleStatus(state: MockState, token: string | null, input: ChangeSampleStatusInput): FlowResult {
   return applyControl(state, token, input.organizationId, input.sampleId, (sample, at, actor) => {
-    const stageRole = sampleStageRoleOf(state, input.organizationId, input.stage)
-    if (!stageRole) throw new Error('stage')
+    const stored = activeSample(state, input.organizationId, input.sampleId)
+    const stageWrite = resolveSampleStageWrite(state, input.organizationId, input.stage, stored?.stage)
+    if ('error' in stageWrite) throw new Error('stage')
     if (optionalDate(input.receivedAt) === 'invalid') throw new Error('invalid-date')
     return changeControl(
       roleSamples(state),
@@ -787,7 +842,7 @@ export function changeSampleStatus(state: MockState, token: string | null, input
       sample.inspectionNote,
       input.location ?? sample.location,
       at,
-      { stage: stageRole, actor, receivedAt: input.receivedAt ?? sample.receivedAt },
+      { stage: stageWrite.role, actor, receivedAt: input.receivedAt ?? sample.receivedAt },
     )
   }, (() => {
     const stored = activeSample(state, input.organizationId, input.sampleId)
@@ -798,14 +853,15 @@ export function changeSampleStatus(state: MockState, token: string | null, input
 
 export function changeSampleInspection(state: MockState, token: string | null, input: ChangeSampleInspectionInput): FlowResult {
   return applyControl(state, token, input.organizationId, input.sampleId, (sample, at, actor) => {
-    const inspectionRole = sampleInspectionRoleOf(state, input.organizationId, input.inspection)
-    if (!inspectionRole) throw new Error('invalid-inspection')
+    const stored = activeSample(state, input.organizationId, input.sampleId)
+    const inspectionWrite = resolveSampleInspectionWrite(state, input.organizationId, input.inspection, stored?.inspection)
+    if ('error' in inspectionWrite) throw new Error('invalid-inspection')
     if (typeof input.inspectionNote !== 'string') throw new Error('invalid-body')
     return changeControl(
       roleSamples(state),
       sample.id,
       input.organizationId,
-      inspectionRole,
+      inspectionWrite.role,
       input.inspectionNote,
       sample.location,
       at,
