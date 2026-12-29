@@ -8,7 +8,6 @@ import {
   directoryQueryHttpStatus,
   isDirectoryQueryAccessDenied,
   isDirectoryQueryDenied,
-  observeDirectoryQueryAccess,
   subscribeDirectoryQueryAccessDenied,
 } from '../../../../entities/personnel/model/directory-query'
 import {
@@ -43,7 +42,8 @@ export function applySampleDirectoryPayload(
   data: DirectoryDetailResponse,
 ): boolean {
   if (!sampleDirectoryWriteCurrent(organizationId, sessionKey, epoch)) return false
-  observeDirectoryQueryAccess({ organizationId, directoryId, sessionKey }, { data, isError: false, isSuccess: true })
+  bindDirectoryQuerySession(sessionKey)
+  if (isDirectoryQueryAccessDenied({ organizationId, directoryId, sessionKey })) return false
   let changed = setSampleDirectoryLabels(directoryId, sampleDirectoryRecordLabels(data.records, data.directory.archived))
   const roleId = roleFieldId(organizationId, data.directory.fields)
   if (roleId) changed = setSampleDirectoryRoles(directoryId, Object.fromEntries(data.records.map(row => [row.id, row.values?.[roleId] ?? '']))) || changed
@@ -58,7 +58,7 @@ export function seedSampleDirectoryFromQuery(
   cached: { data?: DirectoryDetailResponse; currentData?: DirectoryDetailResponse; isError: boolean; error?: unknown; isFetching?: boolean; isLoading?: boolean; isSuccess?: boolean; status?: string },
 ): boolean {
   const identity = { organizationId, directoryId, sessionKey }
-  observeDirectoryQueryAccess(identity, cached)
+  bindDirectoryQuerySession(sessionKey)
   if (isDirectoryQueryAccessDenied(identity) || (cached.isError && isDirectoryQueryDenied(cached.error))) {
     return markSampleDirectoryUnavailable(directoryId, organizationId)
   }
@@ -74,7 +74,7 @@ export function applySampleDirectoryQueryFailure(
   sessionKey = '',
 ): boolean {
   const identity = { organizationId, directoryId, sessionKey }
-  observeDirectoryQueryAccess(identity, { isError: true, error: reason })
+  if (sessionKey) bindDirectoryQuerySession(sessionKey)
   const status = directoryQueryHttpStatus(reason)
   if (status === 401 || status === 403 || status === 404 || isDirectoryQueryAccessDenied(identity)) {
     return markSampleDirectoryUnavailable(directoryId, organizationId)

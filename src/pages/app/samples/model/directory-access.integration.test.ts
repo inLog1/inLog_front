@@ -50,7 +50,9 @@ let mockState = createSeed()
 let ownerToken = ''
 let readerToken = ''
 let directoryMode: 'owner' | 'denied' | 'network' | 'unavailable' = 'owner'
+let directoryModes = new Map<string, 'owner' | 'denied' | 'network' | 'unavailable'>()
 let holdRequests = false
+let heldDirectories = new Set<string>()
 let releaseHolds: Array<() => void> = []
 
 function login(email: string, state = createSeed()) {
@@ -65,15 +67,16 @@ function directoryIdFromUrl(url: string): string {
 
 const server = setupServer(
   http.get(/\/directories\/[^/?]+\/?(?:\?|$)/, async ({ request }) => {
-    if (directoryMode === 'network') return HttpResponse.error()
-    if (directoryMode === 'unavailable') return HttpResponse.json({ code: 'unavailable' }, { status: 503 })
-    if (holdRequests) {
+    const directoryId = directoryIdFromUrl(request.url)
+    const mode = directoryModes.get(directoryId) ?? directoryMode
+    if (mode === 'network') return HttpResponse.error()
+    if (mode === 'unavailable') return HttpResponse.json({ code: 'unavailable' }, { status: 503 })
+    if (holdRequests || heldDirectories.has(directoryId)) {
       await new Promise<void>((resolve) => {
         releaseHolds.push(resolve)
       })
     }
-    const directoryId = directoryIdFromUrl(request.url)
-    const token = directoryMode === 'denied' ? readerToken : ownerToken
+    const token = mode === 'denied' ? readerToken : ownerToken
     const result = readDirectory(mockState, token, organizationId, directoryId)
     return HttpResponse.json(result.body as object, { status: result.status })
   }),
@@ -105,7 +108,9 @@ afterEach(() => {
   releaseHeldRequests()
   server.resetHandlers()
   directoryMode = 'owner'
+  directoryModes = new Map()
   holdRequests = false
+  heldDirectories = new Set()
   resetSampleDirectoryCache()
   resetDirectoryQueryAccess()
 })
@@ -400,6 +405,99 @@ describe('sample directory identity and revoked access via mock service and RTK 
     expect(isDirectoryQueryAccessDenied({ organizationId, directoryId, sessionKey: nextSession })).toBe(false)
 
     next.unsubscribe()
+    store.dispatch(platformApi.util.resetApiState())
+  })
+
+  it('AC-01 AC-02: a stale successful directory payload does not restore access after a newer 403 while another directory is still loading', async () => {
+    const owner = login('owner@example.test')
+    const reader = login('constructor.reader@example.test', owner.state)
+    mockState = reader.state
+    ownerToken = owner.token
+    readerToken = reader.token
+    const directoryA = sampleInspectionDirectoryId(organizationId)
+    const directoryB = sampleStageDirectoryId(organizationId)
+    const createdA = createDirectoryRecord(mockState, ownerToken, directoryA, {
+      organizationId,
+      values: {
+        [sampleInspectionTitleFieldId(organizationId)]: 'Карантин лаборатории',
+        [sampleInspectionRoleFieldId(organizationId)]: 'Соответствует',
+      },
+    })
+    expect(createdA.status).toBe(201)
+    mockState = createdA.state
+    const createdB = createDirectoryRecord(mockState, ownerToken, directoryB, {
+      organizationId,
+      values: {
+        [sampleStageTitleFieldId(organizationId)]: 'На хранении',
+        [sampleStageRoleFieldId(organizationId)]: 'На хранении',
+      },
+    })
+    expect(createdB.status).toBe(201)
+    mockState = createdB.state
+    const recordA = (createdA.body as { id: string }).id
+    const rawA = directoryRecordRef(recordA)
+    const identityA = { organizationId, directoryId: directoryA, sessionKey }
+
+    const store = createStore()
+    bindSampleDirectoryCache(organizationId, sessionKey)
+    bindDirectoryQuerySession(sessionKey)
+    const epoch = sampleDirectoryCacheEpoch()
+
+    const firstA = store.dispatch(personnelApi.endpoints.getDirectory.initiate({ organizationId, directoryId: directoryA }))
+    const firstB = store.dispatch(personnelApi.endpoints.getDirectory.initiate({ organizationId, directoryId: directoryB }))
+    await firstA.unwrap()
+    await firstB.unwrap()
+    expect(seedSampleDirectoryFromQuery(directoryA, organizationId, sessionKey, epoch, cachedDirectory(store, directoryA))).toBe(true)
+    expect(seedSampleDirectoryFromQuery(directoryB, organizationId, sessionKey, epoch, cachedDirectory(store, directoryB))).toBe(true)
+    expect(displaySampleDirectoryValue(directoryA, rawA)).toBe('Карантин лаборатории')
+    expect(sampleDirectoryRole(directoryA, rawA)).toBe('Соответствует')
+
+    heldDirectories.add(directoryB)
+    const refreshA = store.dispatch(personnelApi.endpoints.getDirectory.initiate({ organizationId, directoryId: directoryA }, { forceRefetch: true }))
+    const refreshB = store.dispatch(personnelApi.endpoints.getDirectory.initiate({ organizationId, directoryId: directoryB }, { forceRefetch: true }))
+    const pendingBatch = Promise.allSettled([refreshA.unwrap(), refreshB.unwrap()])
+    const stalePayloadA = await refreshA.unwrap()
+    expect(stalePayloadA.records.some((row) => row.id === recordA)).toBe(true)
+    applySampleDirectoryPayload(directoryA, organizationId, sessionKey, epoch, stalePayloadA)
+    expect(displaySampleDirectoryValue(directoryA, rawA)).toBe('Карантин лаборатории')
+
+    directoryModes.set(directoryA, 'denied')
+    const deniedA = store.dispatch(personnelApi.endpoints.getDirectory.initiate({ organizationId, directoryId: directoryA }, { forceRefetch: true }))
+    await expect(deniedA.unwrap()).rejects.toMatchObject({ status: 403 })
+    applySampleDirectoryQueryFailure(directoryA, organizationId, cachedDirectory(store, directoryA).error, sessionKey)
+    expect(isDirectoryQueryAccessDenied(identityA)).toBe(true)
+    expect(displaySampleDirectoryValue(directoryA, rawA)).toBe(SAMPLE_DIRECTORY_UNAVAILABLE)
+    expect(sampleDirectoryRole(directoryA, rawA)).toBeUndefined()
+
+    heldDirectories.delete(directoryB)
+    releaseHeldRequests()
+    const batch = await pendingBatch
+    expect(batch[0]?.status).toBe('fulfilled')
+    expect(batch[1]?.status).toBe('fulfilled')
+    if (batch[0]?.status === 'fulfilled') {
+      applySampleDirectoryPayload(directoryA, organizationId, sessionKey, epoch, batch[0].value)
+    }
+    if (batch[1]?.status === 'fulfilled') {
+      applySampleDirectoryPayload(directoryB, organizationId, sessionKey, epoch, batch[1].value)
+    }
+    expect(isDirectoryQueryAccessDenied(identityA)).toBe(true)
+    expect(allowedDirectoryQueryData(cachedDirectory(store, directoryA), identityA)).toBeUndefined()
+    expect(displaySampleDirectoryValue(directoryA, rawA)).toBe(SAMPLE_DIRECTORY_UNAVAILABLE)
+    expect(sampleDirectoryRole(directoryA, rawA)).toBeUndefined()
+    expect(seedSampleDirectoryFromQuery(directoryA, organizationId, sessionKey, epoch, {
+      data: stalePayloadA,
+      currentData: stalePayloadA,
+      isError: false,
+      isSuccess: true,
+    })).toBe(false)
+    expect(displaySampleDirectoryValue(directoryA, rawA)).toBe(SAMPLE_DIRECTORY_UNAVAILABLE)
+    expect(sampleDirectoryRole(directoryA, rawA)).toBeUndefined()
+
+    firstA.unsubscribe()
+    firstB.unsubscribe()
+    refreshA.unsubscribe()
+    refreshB.unsubscribe()
+    deniedA.unsubscribe()
     store.dispatch(platformApi.util.resetApiState())
   })
 
