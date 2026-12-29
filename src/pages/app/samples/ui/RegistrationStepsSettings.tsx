@@ -64,7 +64,7 @@ export function RegistrationStepsSettings({ config, onChange }: { config: Sample
         </TableBody>
       </Table>
     </div>
-    <div className="flex gap-2"><Input aria-label={t('samples.settings.new-group')} placeholder={t('samples.settings.new-group')} value={newGroup} onChange={event => setNewGroup(event.target.value)} /><Button type="button" variant="outline" disabled={!newGroup.trim()} onClick={() => { onChange(addRegistryGroup(config, newGroup)); setNewGroup('') }}>{t('samples.settings.add-group')}</Button></div>
+    <div className="flex gap-2"><Input aria-label={t('samples.settings.new-group')} placeholder={t('samples.settings.new-group')} value={newGroup} onChange={event => setNewGroup(event.target.value)} onKeyDown={event => { if (event.key !== 'Enter' || event.nativeEvent.isComposing) return; event.preventDefault(); if (!newGroup.trim()) return; onChange(addRegistryGroup(config, newGroup)); setNewGroup('') }} /><Button type="button" variant="outline" disabled={!newGroup.trim()} onClick={() => { onChange(addRegistryGroup(config, newGroup)); setNewGroup('') }}>{t('samples.settings.add-group')}</Button></div>
     <RegistryGroupDeleteDialog
       config={config}
       pendingDelete={pendingDelete}

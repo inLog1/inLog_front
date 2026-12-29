@@ -27,7 +27,6 @@ export function SampleFieldEditorDialog({
   onSave: (field: SampleRegistryField) => void
 }) {
   const { t } = useTranslation()
-  if (!open) return null
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[min(90dvh,52rem)] w-[calc(100%-1rem)] max-w-3xl flex-col gap-0 overflow-hidden p-0">
@@ -36,8 +35,8 @@ export function SampleFieldEditorDialog({
           <DialogDescription>{t('samples.settings.field-editor-lead')}</DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 md:px-6">
-          <SampleFieldSourceForm
-            key={existing?.id ?? 'new'}
+          {open ? <SampleFieldSourceForm
+            key={`${fixedSection ?? 'any'}:${existing?.id ?? 'new'}`}
             organizationId={organizationId}
             config={config}
             existing={existing}
@@ -51,7 +50,7 @@ export function SampleFieldEditorDialog({
               onSave(field)
               onOpenChange(false)
             }}
-          />
+          /> : null}
         </div>
       </DialogContent>
     </Dialog>

@@ -12,8 +12,6 @@ import { routes } from '../../../../shared/lib/routes'
 import { RegistryColumnSettings } from './RegistryColumnSettings'
 import { useGetSampleRegistryConfigQuery, useSaveSampleRegistryConfigMutation } from '../../../../entities/sample/model/sampleApi'
 import { toast } from 'sonner'
-import { ConstructorEntrySettings } from './ConstructorEntrySettings'
-import { ConstructorRootSettings } from './ConstructorRootSettings'
 import { SampleSchemaSettings } from './SampleSchemaSettings'
 import { RegistrationStepsSettings } from './RegistrationStepsSettings'
 import { CustomRegistrySectionSettings } from './CustomRegistrySectionSettings'
@@ -22,7 +20,7 @@ import { customSampleSections, type SampleRegistryConfig, type SampleRegistryFie
 import { addCustomRegistrySection } from '../model/registry-custom-sections'
 import { sampleFailureCode } from '../model/display'
 
-type BuiltinSection = 'fields' | 'view' | 'registration' | 'constructor'
+type BuiltinSection = 'fields' | 'view' | 'registration'
 type SettingsSection = BuiltinSection | `custom:${string}`
 type Props = { organizationId: number; initialSection?: BuiltinSection }
 
@@ -34,7 +32,7 @@ function RequiredMark({ label }: { label: string }) {
 }
 
 function parseSection(value: string | null, fallback: BuiltinSection): SettingsSection {
-  if (value === 'fields' || value === 'view' || value === 'registration' || value === 'constructor') return value
+  if (value === 'fields' || value === 'view' || value === 'registration') return value
   if (value?.startsWith('custom:')) return value as SettingsSection
   return fallback
 }
@@ -81,9 +79,7 @@ function SampleRegistrySettingsEditor({ organizationId, initialSection = 'fields
   const customSectionId = section.startsWith('custom:') ? section.slice('custom:'.length) : ''
   const visibleSection = customSectionId && !customSections.some(item => item.id === customSectionId)
     ? 'fields'
-    : section === 'constructor' && !config.constructorEnabled
-      ? 'fields'
-      : section
+    : section
   const visibleCustomSectionId = visibleSection.startsWith('custom:') ? visibleSection.slice('custom:'.length) : ''
   const draftOpen = fieldFormOpen || customDraftOpen || columnDraftOpen
   const unsaved = dirty || draftOpen || addingSection
@@ -162,6 +158,16 @@ function SampleRegistrySettingsEditor({ organizationId, initialSection = 'fields
     setFieldFormOpen(false)
   }
 
+  const createSection = () => {
+    if (!newSection.trim()) return
+    const next = addCustomRegistrySection(config, newSection)
+    const created = customSampleSections(next).at(-1)
+    setConfig(next)
+    setNewSection('')
+    setAddingSection(false)
+    if (created) changeSection(`custom:${created.id}`)
+  }
+
   return <>
     <WorkPage>
       <PageHeader
@@ -176,23 +182,18 @@ function SampleRegistrySettingsEditor({ organizationId, initialSection = 'fields
             <Button type="button" aria-current={visibleSection === 'fields' ? 'page' : undefined} variant={visibleSection === 'fields' ? 'secondary' : 'ghost'} className="h-auto min-h-9 justify-start whitespace-normal text-left" onClick={() => changeSection('fields')}>{t('samples.settings.card')}<RequiredMark label={t('samples.settings.required-section')} /></Button>
             <Button type="button" aria-current={visibleSection === 'view' ? 'page' : undefined} variant={visibleSection === 'view' ? 'secondary' : 'ghost'} className="h-auto min-h-9 justify-start whitespace-normal text-left" onClick={() => changeSection('view')}>{t('samples.settings.registry')}<RequiredMark label={t('samples.settings.required-section')} /></Button>
             <Button type="button" aria-current={visibleSection === 'registration' ? 'page' : undefined} variant={visibleSection === 'registration' ? 'secondary' : 'ghost'} className="h-auto min-h-9 justify-start whitespace-normal text-left" onClick={() => changeSection('registration')}>{t('samples.settings.registration')}<RequiredMark label={t('samples.settings.required-section')} /></Button>
-            {config.constructorEnabled ? <Button type="button" aria-current={visibleSection === 'constructor' ? 'page' : undefined} variant={visibleSection === 'constructor' ? 'secondary' : 'ghost'} className="h-auto min-h-9 justify-start whitespace-normal text-left" onClick={() => changeSection('constructor')}>{t('samples.settings.constructor')}</Button> : null}
             {customSections.map(item => <Button key={item.id} type="button" aria-current={visibleSection === `custom:${item.id}` ? 'page' : undefined} variant={visibleSection === `custom:${item.id}` ? 'secondary' : 'ghost'} className="h-auto min-h-9 justify-start whitespace-normal text-left" onClick={() => changeSection(`custom:${item.id}`)}>{item.label.trim() || t('samples.settings.new-section')}</Button>)}
           </div>
           {addingSection ? <div className="flex flex-col gap-2">
-            <Input aria-label={t('samples.settings.new-section-name')} placeholder={t('samples.settings.new-section-name')} value={newSection} onChange={event => setNewSection(event.target.value)} />
+            <Input autoFocus aria-label={t('samples.settings.new-section-name')} placeholder={t('samples.settings.new-section-name')} value={newSection} onChange={event => setNewSection(event.target.value)} onKeyDown={event => { if (event.key !== 'Enter' || event.nativeEvent.isComposing) return; event.preventDefault(); createSection() }} />
             <div className="flex gap-2">
-              <Button type="button" size="sm" disabled={!newSection.trim()} onClick={() => { const next = addCustomRegistrySection(config, newSection); const created = customSampleSections(next).at(-1); setConfig(next); setNewSection(''); setAddingSection(false); if (created) changeSection(`custom:${created.id}`) }}>{t('samples.settings.add-section')}</Button>
+              <Button type="button" size="sm" disabled={!newSection.trim()} onClick={createSection}>{t('samples.settings.add-section')}</Button>
               <Button type="button" size="sm" variant="ghost" onClick={() => { setAddingSection(false); setNewSection('') }}>{t('samples.settings.cancel')}</Button>
             </div>
           </div> : <Button type="button" size="sm" variant="outline" className="justify-start" onClick={() => setAddingSection(true)}><Plus className="mr-1.5 h-4 w-4" />{t('samples.settings.add-section')}</Button>}
         </nav>
         <div key={visibleSection} role="region" aria-label={t('samples.settings.content')} tabIndex={0} className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 md:p-5">
-          {visibleCustomSectionId ? <CustomRegistrySectionSettings organizationId={organizationId} config={config} sectionId={visibleCustomSectionId} onChange={setConfig} onDraftOpenChange={setCustomDraftOpen} onRemoved={() => changeSection('fields')} /> : visibleSection === 'registration' ? <RegistrationStepsSettings config={config} onChange={setConfig} /> : visibleSection === 'constructor' ? <>
-            <div className="mb-4"><h3 className="text-sm font-semibold">{t('samples.settings.constructor')}</h3><p className="mt-1 text-sm text-muted-foreground">{t('samples.settings.constructor-lead')}</p></div>
-            <ConstructorEntrySettings organizationId={organizationId} config={config} onChange={setConfig} />
-            <ConstructorRootSettings organizationId={organizationId} config={config} onChange={setConfig} />
-          </> : visibleSection === 'fields' ? <>
+          {visibleCustomSectionId ? <CustomRegistrySectionSettings organizationId={organizationId} config={config} sectionId={visibleCustomSectionId} onChange={setConfig} onDraftOpenChange={setCustomDraftOpen} onRemoved={() => changeSection('fields')} /> : visibleSection === 'registration' ? <RegistrationStepsSettings config={config} onChange={setConfig} /> : visibleSection === 'fields' ? <>
             <div className="mb-4 flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-sm font-semibold">{t('samples.settings.card')}</h3><p className="mt-1 text-sm text-muted-foreground">{t('samples.settings.card-lead')}</p></div><Button type="button" size="sm" variant="outline" onClick={() => { setEditing(undefined); setFieldFormOpen(true) }}><Plus className="mr-1.5 h-4 w-4" />{t('samples.settings.add-field')}</Button></div>
             <SampleSchemaSettings config={config} onChange={setConfig} onEditSource={field => { setEditing(field); setFieldFormOpen(true) }} />
           </> : <RegistryColumnSettings organizationId={organizationId} config={config} onChange={setConfig} onDraftOpenChange={setColumnDraftOpen} onEditField={field => { setEditing(field); setFieldFormOpen(true) }} />}

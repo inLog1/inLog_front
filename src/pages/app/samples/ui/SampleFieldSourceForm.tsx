@@ -151,11 +151,17 @@ export function SampleFieldSourceForm({ organizationId, config, existing, onSave
   )
 
   const newFieldInputs = <div className="grid gap-3 sm:grid-cols-2">
-    <label className="grid gap-1.5 text-sm font-medium">{tr('name')}<Input aria-label={tr('name')} aria-required="true" autoFocus={creatingCatalogField} maxLength={200} value={label} onChange={event => setLabel(event.target.value)} /></label>
+    <label className="grid gap-1.5 text-sm font-medium">{tr('name')}<Input aria-label={tr('name')} aria-required="true" autoFocus={creatingCatalogField || !existing} maxLength={200} value={label} onChange={event => setLabel(event.target.value)} /></label>
     <label className="grid gap-1.5 text-sm font-medium">{tr('type')}<SampleSelect aria-label={tr('type')} value={type} disabled={typeLocked} options={(['text', 'textarea', 'number', 'date', 'checkbox', 'file', 'phone', 'email', 'select'] as const).map(value => ({ value, label: tr('type-' + value) }))} onChange={changeType} /></label>
   </div>
 
-  return <fieldset className={embedded ? 'space-y-4' : 'mb-5 space-y-4 rounded-lg border border-border bg-muted/20 p-4'}>
+  return <form onSubmit={event => { event.preventDefault(); if (canSave) save() }} onKeyDown={event => {
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+    if (!(event.target instanceof HTMLInputElement)) return
+    event.preventDefault()
+    if (canSave) save()
+  }}>
+  <fieldset className={embedded ? 'space-y-4' : 'mb-5 space-y-4 rounded-lg border border-border bg-muted/20 p-4'}>
     {embedded ? null : <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="text-sm font-semibold">{tr(existing ? 'edit' : 'add')}</h3>
     </div>}
@@ -248,6 +254,7 @@ export function SampleFieldSourceForm({ organizationId, config, existing, onSave
       </div>}
     </div>}
     {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-    <div className="flex flex-wrap gap-2"><Button type="button" size="sm" disabled={!canSave} onClick={save}>{tr(existing ? 'save' : catalogMode && !catalogCreate && allowVisibility ? 'show-existing' : 'add')}</Button>{onCancel ? <Button type="button" variant="outline" size="sm" onClick={onCancel}>{t('samples.settings.cancel')}</Button> : null}</div>
+    <div className="flex flex-wrap gap-2"><Button type="submit" size="sm" disabled={!canSave}>{tr(existing ? 'save' : catalogMode && !catalogCreate && allowVisibility ? 'show-existing' : 'add')}</Button>{onCancel ? <Button type="button" variant="outline" size="sm" onClick={onCancel}>{t('samples.settings.cancel')}</Button> : null}</div>
   </fieldset>
+  </form>
 }

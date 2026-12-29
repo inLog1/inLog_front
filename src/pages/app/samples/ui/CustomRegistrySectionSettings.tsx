@@ -26,6 +26,8 @@ import { RegistryFieldActionsMenu } from './RegistryFieldActionsMenu'
 import { RegistryFieldTypeLabel } from './RegistryFieldTypeLabel'
 import { settingsCardTableClass, settingsCompactHeadLabelClass, settingsCustomFieldHeadClass, settingsCustomGroupHeadClass, settingsCustomTypeHeadClass, settingsDeleteCellClass, settingsDeleteHeadClass, settingsDragHeadClass, settingsFieldCellClass, settingsSelectCellClass, settingsSelectClass, settingsTableContainerClass, settingsTableWrapClass, settingsTypeCellClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
 
+type ConfigChange = SampleRegistryConfig | ((current: SampleRegistryConfig) => SampleRegistryConfig)
+
 export function CustomRegistrySectionSettings({
   organizationId,
   config,
@@ -37,7 +39,7 @@ export function CustomRegistrySectionSettings({
   organizationId: number
   config: SampleRegistryConfig
   sectionId: string
-  onChange: (config: SampleRegistryConfig) => void
+  onChange: (next: ConfigChange) => void
   onDraftOpenChange: (open: boolean) => void
   onRemoved: () => void
 }) {
@@ -54,18 +56,27 @@ export function CustomRegistrySectionSettings({
   if (!section || !stored) return <p className="text-sm text-muted-foreground">{t('samples.settings.section-missing')}</p>
 
   const subsectionOptions = section.subsections.map(item => ({ value: item.id, label: item.label }))
-  const update = (id: string, patch: Partial<SampleRegistryField>) => onChange({ ...config, fields: config.fields.map(field => field.id === id ? { ...field, ...patch } : field) })
+  const editorSection = addingFor ?? editing?.section
+  const update = (id: string, patch: Partial<SampleRegistryField>) => onChange(current => ({ ...current, fields: current.fields.map(field => field.id === id ? { ...field, ...patch } : field) }))
   function dragFields(subsectionId: string, { active, over }: DragEndEvent) {
     if (!over || active.id === over.id) return
-    onChange({ ...config, fields: reorderGroupFields(config.fields, subsectionId, String(active.id), String(over.id)) })
+    onChange(current => ({ ...current, fields: reorderGroupFields(current.fields, subsectionId, String(active.id), String(over.id)) }))
   }
   function openAdd(subsectionId: string) {
+    setEditing(null)
     setAddingFor(subsectionId)
     onDraftOpenChange(true)
   }
-  function closeAdd() {
+  function closeEditor() {
     setAddingFor(null)
+    setEditing(null)
     onDraftOpenChange(false)
+  }
+  function createSubsection() {
+    const label = newSubsection.trim()
+    if (!label || !section) return
+    onChange(current => addCustomRegistrySubsection(current, section.id, label))
+    setNewSubsection('')
   }
 
   return <div className="space-y-5">
@@ -76,8 +87,8 @@ export function CustomRegistrySectionSettings({
           aria-label={t('samples.settings.section-name')}
           className="h-9 max-w-md"
           value={stored.label}
-          onChange={event => onChange(renameCustomRegistrySection(config, section.id, event.target.value))}
-          onBlur={() => { if (!stored.label.trim()) onChange(renameCustomRegistrySection(config, section.id, section.label)) }}
+          onChange={event => onChange(current => renameCustomRegistrySection(current, section.id, event.target.value))}
+          onBlur={() => { if (!stored.label.trim()) onChange(current => renameCustomRegistrySection(current, section.id, section.label)) }}
         />
         <p className="text-sm text-muted-foreground">{t('samples.settings.custom-section-lead')}</p>
       </div>
@@ -90,17 +101,15 @@ export function CustomRegistrySectionSettings({
             className="h-9 min-w-40 flex-1"
             aria-label={t('samples.settings.subsection-name', { name: subsection.label })}
             value={subsection.label}
-            onChange={event => onChange(renameCustomRegistrySubsection(config, subsection.id, event.target.value))}
-            onBlur={() => { if (!subsection.label.trim()) onChange(renameCustomRegistrySubsection(config, subsection.id, t('samples.settings.new-subsection'))) }}
+            onChange={event => onChange(current => renameCustomRegistrySubsection(current, subsection.id, event.target.value))}
+            onBlur={() => { if (!subsection.label.trim()) onChange(current => renameCustomRegistrySubsection(current, subsection.id, t('samples.settings.new-subsection'))) }}
           />
           <span className="text-sm text-muted-foreground">{subsection.fields.length}</span>
-          <Button type="button" size="sm" variant="outline" aria-expanded={addingFor === subsection.id} onClick={() => addingFor === subsection.id ? closeAdd() : openAdd(subsection.id)}>
+          <Button type="button" size="sm" variant="outline" aria-expanded={addingFor === subsection.id} onClick={() => addingFor === subsection.id ? closeEditor() : openAdd(subsection.id)}>
             <Plus className="mr-1.5 h-4 w-4" />{t('samples.settings.add-field')}
           </Button>
           <RegistrySettingsDeleteButton label={t('samples.settings.subsection-delete-label', { name: subsection.label })} onClick={() => setPendingSubsection(subsection.id)} />
         </div>
-        <SampleFieldEditorDialog open={addingFor === subsection.id} organizationId={organizationId} config={config} fixedSection={subsection.id} hideRequired onOpenChange={open => { if (!open) closeAdd() }} onSave={field => { onChange({ ...config, fields: [...config.fields, field], columnOrder: [...(config.columnOrder ?? config.fields.map(item => item.id)), field.id] }); closeAdd() }} />
-        <SampleFieldEditorDialog open={Boolean(editing && editing.section === subsection.id)} organizationId={organizationId} config={config} existing={editing ?? undefined} fixedSection={subsection.id} hideRequired onOpenChange={open => { if (!open) { setEditing(null); onDraftOpenChange(false) } }} onSave={field => { onChange({ ...config, fields: config.fields.map(item => item.id === field.id ? field : item) }); setEditing(null); onDraftOpenChange(false) }} />
         {subsection.fields.length ? <div className={settingsTableWrapClass}>
           <Table className={settingsCardTableClass} wrapperClassName={settingsTableContainerClass}>
             <TableHeader>
@@ -124,7 +133,7 @@ export function CustomRegistrySectionSettings({
                       <SampleSelect className={settingsSelectClass} aria-label={t('samples.settings.field-subsection', { name: field.label })} value={field.section} options={subsectionOptions} onChange={nextSection => update(field.id, { section: nextSection })} />
                     </TableCell>
                     <TableCell className={settingsDeleteCellClass}>
-                      <RegistryFieldActionsMenu fieldName={field.label} onEdit={() => { setEditing(field); onDraftOpenChange(true) }} onDelete={() => setPendingField(field)} />
+                      <RegistryFieldActionsMenu fieldName={field.label} onEdit={() => { setAddingFor(null); setEditing(field); onDraftOpenChange(true) }} onDelete={() => setPendingField(field)} />
                     </TableCell>
                   </SortableSettingsRow>)}
                 </SortableContext>
@@ -136,9 +145,30 @@ export function CustomRegistrySectionSettings({
     ))}
     {!section.subsections.length ? <p className="text-sm text-muted-foreground">{t('samples.settings.section-empty')}</p> : null}
     <div className="flex gap-2">
-      <Input aria-label={t('samples.settings.new-subsection-name')} placeholder={t('samples.settings.new-subsection-name')} value={newSubsection} onChange={event => setNewSubsection(event.target.value)} />
-      <Button type="button" variant="outline" disabled={!newSubsection.trim()} onClick={() => { onChange(addCustomRegistrySubsection(config, section.id, newSubsection)); setNewSubsection('') }}>{t('samples.settings.add-subsection')}</Button>
+      <Input
+        aria-label={t('samples.settings.new-subsection-name')}
+        placeholder={t('samples.settings.new-subsection-name')}
+        value={newSubsection}
+        onChange={event => setNewSubsection(event.target.value)}
+        onKeyDown={event => { if (event.key !== 'Enter' || event.nativeEvent.isComposing) return; event.preventDefault(); createSubsection() }}
+      />
+      <Button type="button" variant="outline" disabled={!newSubsection.trim()} onClick={createSubsection}>{t('samples.settings.add-subsection')}</Button>
     </div>
+    <SampleFieldEditorDialog
+      open={Boolean(editorSection)}
+      organizationId={organizationId}
+      config={config}
+      existing={editing ?? undefined}
+      fixedSection={editorSection}
+      hideRequired
+      onOpenChange={open => { if (!open) closeEditor() }}
+      onSave={field => {
+        onChange(current => editing
+          ? { ...current, fields: current.fields.map(item => item.id === field.id ? field : item) }
+          : { ...current, fields: [...current.fields, field], columnOrder: [...(current.columnOrder ?? current.fields.map(item => item.id)), field.id] })
+        closeEditor()
+      }}
+    />
     <AlertDialog open={pendingField != null} onOpenChange={open => { if (!open) setPendingField(null) }}>
       <AlertDialogContent className="z-[70]">
         <AlertDialogHeader>
@@ -147,7 +177,7 @@ export function CustomRegistrySectionSettings({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{t('samples.settings.cancel')}</AlertDialogCancel>
-          <Button type="button" variant="destructive" onClick={() => { if (!pendingField) return; onChange(removeRegistryField(config, pendingField.id)); setPendingField(null) }}>{t('samples.settings.delete')}</Button>
+          <Button type="button" variant="destructive" onClick={() => { if (!pendingField) return; onChange(current => removeRegistryField(current, pendingField.id)); setPendingField(null) }}>{t('samples.settings.delete')}</Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -159,7 +189,7 @@ export function CustomRegistrySectionSettings({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{t('samples.settings.cancel')}</AlertDialogCancel>
-          <Button type="button" variant="destructive" onClick={() => { if (!pendingSubsection) return; onChange(removeCustomRegistrySubsection(config, pendingSubsection)); setPendingSubsection(null); closeAdd() }}>{t('samples.settings.delete')}</Button>
+          <Button type="button" variant="destructive" onClick={() => { if (!pendingSubsection) return; onChange(current => removeCustomRegistrySubsection(current, pendingSubsection)); setPendingSubsection(null); closeEditor() }}>{t('samples.settings.delete')}</Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -171,7 +201,7 @@ export function CustomRegistrySectionSettings({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{t('samples.settings.cancel')}</AlertDialogCancel>
-          <Button type="button" variant="destructive" onClick={() => { onChange(removeCustomRegistrySection(config, section.id)); setPendingSection(false); closeAdd(); onRemoved() }}>{t('samples.settings.delete')}</Button>
+          <Button type="button" variant="destructive" onClick={() => { onChange(current => removeCustomRegistrySection(current, section.id)); setPendingSection(false); closeEditor(); onRemoved() }}>{t('samples.settings.delete')}</Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
