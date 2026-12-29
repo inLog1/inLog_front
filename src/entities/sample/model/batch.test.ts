@@ -121,4 +121,24 @@ describe('sample CSV batch', () => {
     expect(inspectBatchFileSize(MAX_BATCH_BYTES)).toBe('ok')
     expect(inspectBatchFileSize(MAX_BATCH_BYTES + 1)).toBe('file-size')
   })
+
+  it('rejects a disposed parent stored as a directory role and an ambiguous type label', () => {
+    const disposed = makeSample({ code: 'PRB-2026-000099', stage: 'Утилизирована' })
+    expect(parseSampleBatch(csv(line('SUB', { parentCode: disposed.code, kind: '', field: '', well: '' })), [disposed], 101).rows[0].errors.join(' ')).toContain('Родительская проба')
+    const config = {
+      fields: [{ id: 'sampleType', label: 'Тип пробы', type: 'select' as const, section: 'origin', source: 'directory' as const, directoryId: 'dir:101:sample-types', visible: true, filterable: true, sortable: true, required: true }],
+      stages: [],
+    }
+    const ambiguous = parseSampleBatch(csv(line('AMB', { kind: 'Вода' })), [], 101, {
+      config,
+      directories: { 'dir:101:sample-types': [{ id: 'a', label: 'Вода' }, { id: 'b', label: 'Вода' }] },
+    })
+    expect(ambiguous.rows[0].errors.join(' ')).toContain('неоднозначна')
+    const chosen = parseSampleBatch(csv(line('AMB', { kind: '@directory:b' })), [], 101, {
+      config,
+      directories: { 'dir:101:sample-types': [{ id: 'a', label: 'Вода' }, { id: 'b', label: 'Вода' }] },
+    })
+    expect(chosen.rows[0].errors).toEqual([])
+    expect(chosen.rows[0].fields.kind).toBe('@directory:b')
+  })
 })

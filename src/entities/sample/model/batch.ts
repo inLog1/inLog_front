@@ -1,9 +1,13 @@
 import type { SampleType } from './catalog'
+import { parseDirectoryRecordRef } from './catalog'
 import { findRegistrationDuplicates } from './duplicates'
-import { displayWell, inheritedSampleOrigin, sampleTypeOf } from './origin'
+import { displayWell, inheritedSampleOrigin, sampleStageIsDisposed, sampleTypeOf } from './origin'
+import { isActiveSampleField } from './section-schema'
+import { schemaFieldRequired } from './sample-schema'
+import type { SampleRegistryConfig, SampleRegistryField } from './registry-config'
 import type { Sample, SampleKind } from './types'
 
-/** XLSX parsing and formula rejection stay on the workbook stage. This module reads CSV text only. */
+/** CSV parsing stays here. XLSX is read with exceljs on the workbook stage and then validated as rows. */
 export const MAX_BATCH_BYTES = 2 * 1024 * 1024
 export const MAX_BATCH_ROWS = 1000
 
@@ -28,7 +32,18 @@ export const SAMPLE_BATCH_COLUMNS = [
 ] as const
 
 type ColumnKey = (typeof SAMPLE_BATCH_COLUMNS)[number][0]
-type BatchFields = Record<ColumnKey, string>
+type BatchFields = Record<ColumnKey, string> & Record<string, string>
+
+export type SampleBatchDirectoryRecord = {
+  id: string
+  label: string
+  archived?: boolean
+}
+
+export type SampleBatchContext = {
+  config?: SampleRegistryConfig
+  directories?: Record<string, readonly SampleBatchDirectoryRecord[]>
+}
 
 export type SampleBatchRow = {
   line: number
@@ -47,6 +62,9 @@ export type SampleBatchInputRow = {
   errors?: string[]
 }
 
+const SYSTEM_COLUMN_IDS = new Set<string>(SAMPLE_BATCH_COLUMNS.map(([key]) => key === 'kind' ? 'sampleType' : key === 'code' ? 'externalCode' : key))
+const SKIP_IMPORT_FIELDS = new Set(['code', 'photo', 'sampleDocuments', 'inspectionNote'])
+
 export function inspectBatchFileSize(size: number): 'ok' | 'file-size' {
   return size > MAX_BATCH_BYTES ? 'file-size' : 'ok'
 }
@@ -62,13 +80,26 @@ export function countKnownMarkings(rows: readonly SampleBatchRow[], current: rea
   return rows.filter((row) => row.fields.code.trim() && known.has(normalize(row.fields.code))).length
 }
 
-function sameBatchSampleType(given: string, expected: string): boolean {
+export function sampleBatchImportFields(config?: SampleRegistryConfig): SampleRegistryField[] {
+  if (!config) return []
+  return config.fields.filter((field) => {
+    if (!isActiveSampleField(field) || field.constructorRead || field.constructorFieldId || field.type === 'document') return false
+    if (SKIP_IMPORT_FIELDS.has(field.id) || SYSTEM_COLUMN_IDS.has(field.id)) return false
+    return true
+  })
+}
+
+function sameBatchSampleType(given: string, expected: string, expectedLabel?: string): boolean {
   if (given === expected) return true
   if (given.toLocaleLowerCase('ru') === expected.toLocaleLowerCase('ru')) return true
+  if (expectedLabel && given.toLocaleLowerCase('ru') === expectedLabel.toLocaleLowerCase('ru')) return true
+  const givenId = parseDirectoryRecordRef(given)
+  const expectedId = parseDirectoryRecordRef(expected)
+  if (givenId && expectedId) return givenId === expectedId
   return given.startsWith('@directory:') !== expected.startsWith('@directory:')
 }
 
-function parseCsv(text: string): SampleBatchInputRow[] {
+export function parseSampleBatchCsv(text: string): SampleBatchInputRow[] {
   const input = text.replace(/^\uFEFF/, '')
   const firstLine = input.split(/\r?\n/, 1)[0] ?? ''
   const separator = firstLine.includes(';') ? ';' : ','
@@ -145,17 +176,63 @@ function columnLabel(key: ColumnKey): string {
   return SAMPLE_BATCH_COLUMNS.find(([column]) => column === key)?.[1] ?? key
 }
 
-export function parseSampleBatch(text: string, current: readonly Sample[], organizationId: number): SampleBatchResult {
+function directoryRecords(context: SampleBatchContext | undefined, directoryId: string | undefined): readonly SampleBatchDirectoryRecord[] | undefined {
+  if (!directoryId || !context?.directories) return undefined
+  return context.directories[directoryId]
+}
+
+function resolveDirectoryValue(
+  raw: string,
+  records: readonly SampleBatchDirectoryRecord[] | undefined,
+  label: string,
+): { value: string } | { error: string } {
+  const value = raw.trim()
+  if (!value) return { value: '' }
+  if (!records) return { value }
+  const recordId = parseDirectoryRecordRef(value) ?? (records.some((item) => item.id === value) ? value : undefined)
+  if (recordId) {
+    const entry = records.find((item) => item.id === recordId)
+    if (!entry) return { error: `${label}: запись справочника недоступна` }
+    if (entry.archived) return { error: `${label}: архивная запись справочника недоступна для новой регистрации` }
+    return { value: `@directory:${entry.id}` }
+  }
+  const matches = records.filter((item) => item.label.toLocaleLowerCase('ru') === value.toLocaleLowerCase('ru'))
+  if (matches.length > 1) return { error: `${label}: подпись неоднозначна, укажите ID записи справочника` }
+  if (matches.length === 1) {
+    if (matches[0].archived) return { error: `${label}: архивная запись справочника недоступна для новой регистрации` }
+    return { value: `@directory:${matches[0].id}` }
+  }
+  return { error: `${label}: значение отсутствует в справочнике организации` }
+}
+
+function fieldByColumn(config: SampleRegistryConfig | undefined, key: string): SampleRegistryField | undefined {
+  if (!config) return undefined
+  const id = key === 'kind' ? 'sampleType' : key === 'code' ? 'externalCode' : key
+  return config.fields.find((field) => field.id === id)
+}
+
+function requiredImportKeys(config: SampleRegistryConfig | undefined, legacy: boolean, parent: boolean): string[] {
+  if (!config) {
+    if (parent) return ['receivedAt', 'location']
+    return legacy ? ['material', 'field', 'well', 'receivedAt', 'location'] : ['field', 'well', 'receivedAt', 'location']
+  }
+  return config.fields
+    .filter((field) => schemaFieldRequired(field, { stage: 'Поступила', inspection: 'Не проведён' }))
+    .filter((field) => !(parent && ['sampleType', 'field', 'well', 'formation', 'interval', 'collectedAt'].includes(field.id)))
+    .map((field) => field.id === 'sampleType' ? 'kind' : field.id === 'externalCode' ? 'code' : field.id)
+}
+
+export function parseSampleBatch(text: string, current: readonly Sample[], organizationId: number, context?: SampleBatchContext): SampleBatchResult {
   let data: SampleBatchInputRow[]
   try {
-    data = parseCsv(text)
+    data = parseSampleBatchCsv(text)
   } catch (error) {
     return { rows: [], error: error instanceof Error ? error.message : 'Не удалось прочитать файл.' }
   }
-  return validateSampleBatchRows(data, current, organizationId)
+  return validateSampleBatchRows(data, current, organizationId, context)
 }
 
-export function validateSampleBatchRows(data: readonly SampleBatchInputRow[], current: readonly Sample[], organizationId: number): SampleBatchResult {
+export function validateSampleBatchRows(data: readonly SampleBatchInputRow[], current: readonly Sample[], organizationId: number, context?: SampleBatchContext): SampleBatchResult {
   if (!data.length) return { rows: [], error: 'Файл пуст.' }
   const header = data[0].cells
   const legacy = header.includes('Тип пробы') && header.includes('Материал') && !header.includes('Уточнение типа') && !header.includes('Уточнение вида')
@@ -167,8 +244,12 @@ export function validateSampleBatchRows(data: readonly SampleBatchInputRow[], cu
     if (legacy && key === 'material') return 'Материал'
     if (key === 'material' && !header.includes(label) && header.includes('Уточнение вида')) return 'Уточнение вида'
     if (key === 'interval' && !header.includes(label) && header.includes('Интервал или глубина, м')) return 'Интервал или глубина, м'
+    const field = fieldByColumn(context?.config, key)
+    if (field && !header.includes(label) && header.includes(field.label)) return field.label
     return label
   }
+  const extraFields = sampleBatchImportFields(context?.config)
+  const extraHeader = (field: SampleRegistryField) => header.includes(field.label) ? field.label : header.includes(field.id) ? field.id : ''
   const missing = SAMPLE_BATCH_COLUMNS
     .filter(([key, label]) => key !== 'code' && key !== 'parentCode' && key !== 'subsampleInterval' && !header.includes(headerFor(key, label)))
     .map(([, label]) => label)
@@ -181,16 +262,45 @@ export function validateSampleBatchRows(data: readonly SampleBatchInputRow[], cu
   if (inputRows.length > MAX_BATCH_ROWS) return { rows: [], error: 'За один раз можно загрузить не более 1000 проб.' }
   const rows = inputRows.map((row) => {
     const fields = Object.fromEntries(SAMPLE_BATCH_COLUMNS.map(([key, label]) => [key, row.cells[header.indexOf(headerFor(key, label))] ?? ''])) as BatchFields
+    for (const field of extraFields) {
+      const name = extraHeader(field)
+      fields[field.id] = name ? (row.cells[header.indexOf(name)] ?? '') : (fields[field.id] ?? '')
+    }
     const errors = [...(row.errors ?? [])]
     if (row.cells.length > header.length) errors.push('Лишние значения в строке')
     const parent = fields.parentCode
-      ? current.find((item) => item.organizationId === organizationId && !item.deletedAt && item.stage !== 'Утилизирована' && item.code.toLocaleLowerCase('ru') === fields.parentCode.trim().toLocaleLowerCase('ru'))
+      ? current.find((item) => item.organizationId === organizationId && !item.deletedAt && !sampleStageIsDisposed(item.stage) && item.code.toLocaleLowerCase('ru') === fields.parentCode.trim().toLocaleLowerCase('ru'))
       : undefined
     if (fields.subsampleInterval && !fields.parentCode) errors.push('Интервал подпробы указывается только для подпробы')
     for (const key of ['collectedAt', 'receivedAt'] as const) {
       const normalized = dateValue(fields[key])
       if (normalized === null) errors.push(`${key === 'collectedAt' ? 'Дата отбора' : 'Дата поступления'}: укажите ДД.ММ.ГГГГ или ГГГГ-ММ-ДД`)
       else fields[key] = normalized
+    }
+    const typeField = fieldByColumn(context?.config, 'kind')
+    if (fields.kind) {
+      const resolved = resolveDirectoryValue(fields.kind, directoryRecords(context, typeField?.directoryId), 'Тип пробы')
+      if ('error' in resolved) errors.push(resolved.error)
+      else fields.kind = resolved.value || fields.kind
+    }
+    for (const key of ['stage', 'inspection'] as const) {
+      const field = fieldByColumn(context?.config, key)
+      if (!fields[key] || !field?.directoryId) continue
+      const resolved = resolveDirectoryValue(fields[key], directoryRecords(context, field.directoryId), field.label)
+      if ('error' in resolved) errors.push(resolved.error)
+      else fields[key] = resolved.value
+    }
+    for (const field of extraFields) {
+      if (field.type === 'date' && fields[field.id]) {
+        const normalized = dateValue(fields[field.id])
+        if (normalized === null) errors.push(`${field.label}: укажите ДД.ММ.ГГГГ или ГГГГ-ММ-ДД`)
+        else fields[field.id] = normalized
+      }
+      if (field.directoryId && fields[field.id]) {
+        const resolved = resolveDirectoryValue(fields[field.id], directoryRecords(context, field.directoryId), field.label)
+        if ('error' in resolved) errors.push(resolved.error)
+        else fields[field.id] = resolved.value
+      }
     }
     if (parent) {
       const origin = inheritedSampleOrigin(parent)
@@ -203,13 +313,23 @@ export function validateSampleBatchRows(data: readonly SampleBatchInputRow[], cu
         fields[key] = origin[key]
       }
     }
-    const requiredKeys = (legacy ? ['material', 'field', 'well', 'receivedAt', 'location'] : ['field', 'well', 'receivedAt', 'location']) as ColumnKey[]
+    const requiredKeys = requiredImportKeys(context?.config, legacy, Boolean(parent))
     for (const key of requiredKeys) {
-      if (!fields[key]) errors.push(`Не заполнено: ${columnLabel(key)}`)
+      if (key === 'kind' && parent) continue
+      if (!fields[key]) errors.push(`Не заполнено: ${key === 'kind' ? 'Тип пробы' : (fieldByColumn(context?.config, key)?.label ?? extraFields.find((field) => field.id === key)?.label ?? columnLabel(key as ColumnKey))}`)
     }
-    if (!fields.kind && !parent) errors.push('Не заполнено: Тип пробы')
+    if (!context?.config) {
+      for (const key of (legacy ? ['material', 'field', 'well', 'receivedAt', 'location'] : ['field', 'well', 'receivedAt', 'location']) as ColumnKey[]) {
+        if (!fields[key] && !errors.some((item) => item.includes(columnLabel(key)))) errors.push(`Не заполнено: ${columnLabel(key)}`)
+      }
+    }
+    if (!fields.kind && !parent && !errors.some((item) => item.includes('Тип пробы'))) errors.push('Не заполнено: Тип пробы')
     if (parent && sampleTypeOf(parent) === 'Не указан') errors.push('Тип родительской пробы не указан')
-    if (parent && fields.kind && !sameBatchSampleType(fields.kind, sampleTypeOf(parent))) errors.push('Тип подпробы должен совпадать с типом родительской пробы; оставьте поле пустым')
+    const parentType = parent ? sampleTypeOf(parent) : ''
+    const parentLabel = parent && typeField?.directoryId
+      ? directoryRecords(context, typeField.directoryId)?.find((item) => item.id === (parseDirectoryRecordRef(parentType) ?? parentType))?.label
+      : undefined
+    if (parent && fields.kind && !sameBatchSampleType(fields.kind, parentType, parentLabel)) errors.push('Тип подпробы должен совпадать с типом родительской пробы; оставьте поле пустым')
     if (parent && sampleTypeOf(parent) !== 'Не указан' && !fields.kind) fields.kind = sampleTypeOf(parent)
     if (fields.kind && fields.kind === 'Флюид' && !legacy) {
       errors.push('Тип пробы: выберите значение из списка в шаблоне')
@@ -238,13 +358,16 @@ export function batchSamples(
       ? current.find((item) => item.organizationId === organizationId && !item.deletedAt && item.code.toLocaleLowerCase('ru') === fields.parentCode.trim().toLocaleLowerCase('ru'))
       : undefined
     if (fields.parentCode && !parent) throw new Error('invalid-parent')
-    const kind: SampleKind = parent?.kind ?? (fields.kind === 'Керн' ? 'Керн' : 'Флюид')
+    const directoryType = parseDirectoryRecordRef(fields.kind)
+    const kind: SampleKind = parent?.kind ?? (fields.kind === 'Керн' || directoryType?.endsWith('sample-type-core') ? 'Керн' : 'Флюид')
     const material = fields.material || fields.kind || (parent ? sampleTypeOf(parent) : '')
     const type: SampleType | 'Не указан' = parent
       ? sampleTypeOf(parent)
-      : fields.kind === 'Флюид'
-        ? sampleTypeOf({ kind, material })
-        : fields.kind as SampleType
+      : directoryType
+        ? fields.kind
+        : fields.kind === 'Флюид'
+          ? sampleTypeOf({ kind, material })
+          : fields.kind as SampleType
     const origin = parent ? inheritedSampleOrigin(parent) : undefined
     return {
       id: crypto.randomUUID(),
@@ -268,14 +391,18 @@ export function batchSamples(
       document: fields.document,
       conditions: fields.conditions,
       location: fields.location,
-      inspection: 'Не проведён',
+      inspection: (fields.inspection || 'Не проведён') as Sample['inspection'],
       inspectionNote: '',
-      stage: 'Поступила',
+      stage: (fields.stage || 'Поступила') as Sample['stage'],
       events: [{ at, actor: actor?.trim() || undefined, text: 'Зарегистрировано поступление. Статус: Поступила' }],
     }
   })
 }
 
-export function sampleBatchTemplateCsv(): string {
-  return `\uFEFF${SAMPLE_BATCH_COLUMNS.map(([, label]) => label).join(';')}\r\n`
+export function sampleBatchTemplateCsv(extraLabels: readonly string[] = []): string {
+  return `\uFEFF${[...SAMPLE_BATCH_COLUMNS.map(([, label]) => label), ...extraLabels].join(';')}\r\n`
+}
+
+export function sampleBatchTemplateRows(extraLabels: readonly string[] = []): string[][] {
+  return [[...SAMPLE_BATCH_COLUMNS.map(([, label]) => label), ...extraLabels]]
 }

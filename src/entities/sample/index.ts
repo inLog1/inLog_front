@@ -87,7 +87,7 @@ export {
   findSafeDuplicateIds,
   sampleFingerprint,
 } from './model/duplicates'
-export type { SampleBatchInputRow, SampleBatchResult, SampleBatchRow } from './model/batch'
+export type { SampleBatchContext, SampleBatchDirectoryRecord, SampleBatchInputRow, SampleBatchResult, SampleBatchRow } from './model/batch'
 export {
   MAX_BATCH_BYTES,
   MAX_BATCH_ROWS,
@@ -96,7 +96,10 @@ export {
   countKnownMarkings,
   inspectBatchFileSize,
   parseSampleBatch,
+  parseSampleBatchCsv,
+  sampleBatchImportFields,
   sampleBatchTemplateCsv,
+  sampleBatchTemplateRows,
   validateSampleBatchRows,
 } from './model/batch'
 export type {
@@ -186,6 +189,7 @@ export {
   constructorPathKey,
   constructorFillDraftIds,
   buildConstructorFillOrigin,
+  buildBatchConstructorFillOrigin,
   emptyConstructorFillState,
   constructorFillInheritedState,
   assignConstructorFillRecord,

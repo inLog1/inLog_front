@@ -25,8 +25,9 @@ import { useHasOrganizationGrant } from '../../../../features/org-project-select
 import { useWorkspaceHref } from '../../../../features/org-project-selector/model/useEnsureOrgProjectParams'
 import { routes } from '../../../../shared/lib/routes'
 import { RegistrationForm } from './RegistrationForm'
+import { SampleBatchImport } from './SampleBatchImport'
 
-type RegisterStep = 'closed' | 'choose' | 'manual'
+type RegisterStep = 'closed' | 'choose' | 'manual' | 'import'
 
 export function SampleRegisterDialogs({
   organizationId,
@@ -54,12 +55,12 @@ export function SampleRegisterDialogs({
   const activeOrg = dirty ? organizationId : urlOrganizationId
   const registry = useGetSampleRegistryConfigQuery(activeOrg, { skip: step !== 'manual', refetchOnMountOrArgChange: true })
   const canConfigure = useHasOrganizationGrant('constructor.schema', 'update', activeOrg)
-  const leave = useLeaveGuard(dirty && step === 'manual')
+  const leave = useLeaveGuard(dirty && (step === 'manual' || step === 'import'))
   const reportDirty = useCallback((value: boolean) => {
     if (ignoreDirty.current) return
     setDirty(value)
   }, [])
-  useUnsavedSource('sample-registration', dirty && step === 'manual')
+  useUnsavedSource('sample-registration', dirty && (step === 'manual' || step === 'import'))
   useEffect(() => {
     ignoreDirty.current = false
   }, [organizationId, step])
@@ -103,7 +104,7 @@ export function SampleRegisterDialogs({
   }
 
   function ask(action: 'choose' | 'close' | 'settings') {
-    if (!dirty || step !== 'manual') {
+    if (!dirty || (step !== 'manual' && step !== 'import')) {
       if (action === 'choose') onStepChange('choose')
       else if (action === 'settings') navigate(href(routes.samples.settings(), 'organization'))
       else closeAll()
@@ -131,14 +132,13 @@ export function SampleRegisterDialogs({
             <Button
               type="button"
               variant="outline"
-              disabled
-              aria-describedby="sample-import-later"
               className="h-auto justify-start gap-3 whitespace-normal p-5 text-left"
+              onClick={() => onStepChange('import')}
             >
               <FileSpreadsheet aria-hidden />
               <span>
                 <span className="block font-semibold">{t('samples.registration.import.title')}</span>
-                <span id="sample-import-later" className="mt-1 block text-xs font-normal text-muted-foreground">{t('samples.registration.import.later')}</span>
+                <span className="mt-1 block text-xs font-normal text-muted-foreground">{t('samples.registration.import.lead')}</span>
               </span>
             </Button>
           </div>
@@ -169,6 +169,24 @@ export function SampleRegisterDialogs({
               onOpenSettings={canConfigure ? () => ask('settings') : undefined}
             />
             )
+          ) : null}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={step === 'import'} onOpenChange={(next) => { if (!next) ask('close') }}>
+        <DialogContent className="flex h-[min(90vh,920px)] w-[min(1040px,calc(100%-1.5rem))] max-w-[1040px] flex-col gap-0 overflow-hidden p-0 sm:rounded-lg">
+          <DialogHeader className="shrink-0 space-y-1 border-b border-border px-6 py-4 pr-12 text-left">
+            <DialogTitle>{t('samples.registration.import.title')}</DialogTitle>
+            <DialogDescription className="sr-only">{t('samples.registration.import.lead')}</DialogDescription>
+          </DialogHeader>
+          {step === 'import' ? (
+            <SampleBatchImport
+              key={activeOrg}
+              organizationId={activeOrg}
+              onDirty={reportDirty}
+              onBack={() => ask('choose')}
+              onCancel={() => ask('close')}
+              onFinish={closeAll}
+            />
           ) : null}
         </DialogContent>
       </Dialog>

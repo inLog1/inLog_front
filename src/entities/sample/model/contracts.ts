@@ -117,6 +117,7 @@ export type RegisterSubsampleInput = {
 export type RegisterSampleBatchInput = {
   organizationId: number
   csv: string
+  constructorOrigin?: RegisterSampleInput['constructorOrigin']
 }
 
 export type ChangeSampleStatusInput = {

@@ -298,6 +298,45 @@ export function constructorFillMissing(schema: ConstructorReadSchema, slots: Con
   return undefined
 }
 
+/** Batch registration reuses an existing production chain and creates a new root per sample. */
+export function buildBatchConstructorFillOrigin(
+  schema: ConstructorReadSchema,
+  config: SampleRegistryConfig,
+  state: ConstructorFillState,
+): { nodeId: number; recordId: number; values: Record<string, string>; draftRecords: ConstructorDraftRecord[]; fromSchema: true; fill: true; fillSelection: Record<string, number> } {
+  const slots = constructorFillSlots(schema, config)
+  const root = slots.find(slot => slot.depth === 0)
+  if (!root) throw new Error('constructor-fill-root')
+  for (const slot of slots) {
+    if (slot.depth === 0) continue
+    if (state[slot.key]?.mode !== 'existing' || state[slot.key]?.recordId == null) throw new Error('constructor-fill-incomplete')
+  }
+  const next: ConstructorFillState = {
+    ...state,
+    [root.key]: { mode: 'create', recordId: state[root.key]?.recordId ?? constructorFillDraftIds(slots)[root.key], values: { ...(state[root.key]?.values ?? {}) } },
+  }
+  const origin = buildConstructorFillOrigin(schema, config, Object.fromEntries(slots.map(slot => {
+    if (slot.depth === 0) {
+      const values = { ...(next[root.key]?.values ?? {}) }
+      for (const attribute of [...slot.attributes.map(item => item.fieldId), ...slot.extraFieldIds]) {
+        if (!(values[String(attribute)] ?? '').trim()) values[String(attribute)] = ' '
+      }
+      return [slot.key, { mode: 'create' as const, recordId: next[root.key]!.recordId, values }]
+    }
+    return [slot.key, next[slot.key]!]
+  })))
+  const rootDraft = origin.draftRecords.find(draft => draft.id === origin.recordId)
+  if (rootDraft) {
+    for (const [key, value] of Object.entries(rootDraft.values)) {
+      if (value === ' ') rootDraft.values[key] = ''
+    }
+  }
+  for (const [key, value] of Object.entries(origin.values)) {
+    if (value === ' ') origin.values[key] = ''
+  }
+  return origin
+}
+
 /** Drafts stay local until registration. Existing IDs are reused; new rows get negative IDs. */
 export function buildConstructorFillOrigin(
   schema: ConstructorReadSchema,

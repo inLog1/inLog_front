@@ -23,7 +23,6 @@ import {
   MAX_ATTACHMENT_FILES,
   MAX_ATTACHMENT_TOTAL_BYTES,
   addSampleAttachments,
-  batchSamples,
   changeControl,
   deleteSample,
   displayWell,
@@ -33,6 +32,7 @@ import {
   kindForSampleType,
   linkSampleAttachment,
   parseSampleBatch,
+  sampleBatchImportFields,
   registerSamplesWithDocuments,
   sampleTypeOf,
   unlinkSampleAttachment,
@@ -48,7 +48,9 @@ import {
   type RegisterSubsampleInput,
   type Sample,
   type SampleAttachment,
+  type SampleBatchContext,
   type SampleBatchResult,
+  type SampleBatchRow,
   type SampleDocumentLinkInput,
   type SampleDocumentView,
   type SampleFieldDocumentsInput,
@@ -665,32 +667,143 @@ function batchProblem(state: MockState, parsed: SampleBatchResult): FlowResult |
   return null
 }
 
+function batchDirectoryTitle(state: MockState, organizationId: number, directoryId: string, entry: { values: Record<string, string> }): string {
+  const definition = (state.directoryDefinitions ?? []).find((item) => item.id === directoryId && item.organizationId === organizationId)
+  const titleId = definition?.fields.find((field) => field.key === 'title' || field.key === 'name')?.id ?? definition?.fields[0]?.id
+  return (titleId ? entry.values[titleId] : undefined) ?? Object.values(entry.values)[0] ?? ''
+}
+
+function batchContext(state: MockState, organizationId: number): SampleBatchContext {
+  const config = registryConfig(state, organizationId)
+  const directories: SampleBatchContext['directories'] = {}
+  for (const field of config.fields) {
+    if (!field.directoryId || directories[field.directoryId]) continue
+    const archivedDirectory = Boolean((state.directoryDefinitions ?? []).find((item) => item.id === field.directoryId)?.archived)
+    directories[field.directoryId] = (state.directoryEntries ?? [])
+      .filter((entry) => entry.organizationId === organizationId && entry.directoryId === field.directoryId)
+      .map((entry) => ({
+        id: entry.id,
+        label: batchDirectoryTitle(state, organizationId, field.directoryId!, entry),
+        archived: archivedDirectory || entry.archived,
+      }))
+  }
+  return { config, directories }
+}
+
+function batchFailureReason(result: FlowResult): string {
+  const body = result.body as { detail?: string; code?: string; field?: string }
+  if (typeof body.detail === 'string' && body.detail.trim()) return body.detail
+  if (body.code === 'forbidden') return 'Недостаточно прав'
+  if (body.code === 'invalid_parent') return 'Родительская проба или связь с конструктором недоступна'
+  if (body.code === 'invalid_type') return 'Тип пробы недоступен'
+  if (body.code === 'invalid_stage') return 'Статус пробы недоступен'
+  if (body.code === 'invalid_inspection') return 'Входной контроль недоступен'
+  if (body.code === 'duplicate_sample') return 'Такая проба уже есть в реестре'
+  if (body.field) return `Проверьте поле ${body.field}`
+  return body.code ?? 'Строка отклонена'
+}
+
+function fillBatchRootFromRow(
+  origin: NonNullable<RegisterSampleBatchInput['constructorOrigin']>,
+  row: SampleBatchRow,
+  config: ReturnType<typeof registryConfig>,
+): NonNullable<RegisterSampleBatchInput['constructorOrigin']> {
+  if (!origin.fill || !origin.draftRecords?.length) return origin
+  const rootDraft = origin.draftRecords.find((draft) => draft.id === origin.recordId)
+  if (!rootDraft) return origin
+  const values = { ...rootDraft.values }
+  for (const field of config.fields) {
+    if (!field.constructorRead || field.constructorRead.steps.length || field.constructorFill === false) continue
+    const raw = field.id === 'sampleType' ? row.fields.kind : (row.fields[field.id] ?? '')
+    if (raw.trim()) values[String(field.constructorRead.fieldId)] = raw
+  }
+  return {
+    ...origin,
+    values: { ...origin.values, ...values },
+    draftRecords: origin.draftRecords.map((draft) => draft.id === rootDraft.id ? { ...draft, values } : draft),
+  }
+}
+
+function batchCustomValues(state: MockState, organizationId: number, row: SampleBatchRow): Record<string, string> {
+  const config = registryConfig(state, organizationId)
+  return Object.fromEntries(sampleBatchImportFields(config).filter((field) => !field.system).map((field) => [field.id, row.fields[field.id] ?? '']))
+}
+
 export function registerSampleBatch(state: MockState, token: string | null, input: RegisterSampleBatchInput): FlowResult {
+  const original = state
   const access = guard(state, token, input.organizationId, 'create')
   if (!access.ok) return access.result
   state = ensureSampleDirectories(state)
-  if (typeof input.csv !== 'string') return problem(state, 400, 'invalid_body')
-  if (inspectBatchFileSize(new TextEncoder().encode(input.csv).byteLength) !== 'ok') return problem(state, 400, 'file_size')
+  if (typeof input.csv !== 'string') return problem(original, 400, 'invalid_body')
+  if (inspectBatchFileSize(new TextEncoder().encode(input.csv).byteLength) !== 'ok') return problem(original, 400, 'file_size')
   const samples = roleSamples(state)
-  const first = parseSampleBatch(input.csv, samples, input.organizationId)
-  const firstProblem = batchProblem(state, first)
+  const context = batchContext(state, input.organizationId)
+  const first = parseSampleBatch(input.csv, samples, input.organizationId, context)
+  const firstProblem = batchProblem(original, first)
   if (firstProblem) return firstProblem
-  const again = parseSampleBatch(input.csv, samples, input.organizationId)
-  const againProblem = batchProblem(state, again)
+  const again = parseSampleBatch(input.csv, samples, input.organizationId, context)
+  const againProblem = batchProblem(original, again)
   if (againProblem) return againProblem
-  const at = new Date().toISOString()
-  const actor = personName(access.user)
-  try {
-    const items = batchSamples(again.rows, input.organizationId, at, actor, samples).map(item => {
-      if (!item.sampleType) return item
-      const resolved = resolveSampleTypeWrite(state, input.organizationId, item.sampleType)
-      if ('error' in resolved) throw new Error('invalid-type')
-      return { ...item, sampleType: resolved.value, kind: item.parentId ? item.kind : resolved.kind }
-    })
-    return saveItems(state, input.organizationId, actor, at, items)
-  } catch (error) {
-    return domainProblem(state, error)
+  if (again.rows.some((row) => row.fields.parentCode.trim()) && !allows(state, access.user.id, input.organizationId, 'read')) {
+    return problem(original, 403, 'forbidden')
   }
+  let candidate = state
+  const created: Sample[] = []
+  for (const row of again.rows) {
+    const parent = row.fields.parentCode
+      ? samplesOf(candidate).find((item) => item.organizationId === input.organizationId && !item.deletedAt && item.code.toLocaleLowerCase('ru') === row.fields.parentCode.trim().toLocaleLowerCase('ru'))
+      : undefined
+    const customValues = batchCustomValues(candidate, input.organizationId, row)
+    const shared = {
+      organizationId: input.organizationId,
+      receivedAt: row.fields.receivedAt,
+      location: row.fields.location,
+      stage: row.fields.stage || undefined,
+      inspection: row.fields.inspection || undefined,
+      material: row.fields.material,
+      container: row.fields.container,
+      quantity: row.fields.quantity,
+      supplier: row.fields.supplier,
+      document: row.fields.document,
+      conditions: row.fields.conditions,
+      externalCode: row.fields.code,
+      customValues,
+    }
+    const constructorOrigin = !parent && input.constructorOrigin
+      ? fillBatchRootFromRow(input.constructorOrigin, row, registryConfig(candidate, input.organizationId))
+      : undefined
+    const saved = parent
+      ? registerSubsample(candidate, token, {
+        ...shared,
+        parentId: parent.id,
+        subsampleInterval: row.fields.subsampleInterval,
+        sampleType: row.fields.kind,
+        field: row.fields.field,
+        well: row.fields.well,
+        formation: row.fields.formation,
+        interval: row.fields.interval,
+        collectedAt: row.fields.collectedAt,
+      })
+      : registerSample(candidate, token, {
+        ...shared,
+        sampleType: row.fields.kind,
+        field: row.fields.field,
+        well: row.fields.well,
+        formation: row.fields.formation,
+        interval: row.fields.interval,
+        collectedAt: row.fields.collectedAt,
+        ...(constructorOrigin ? { constructorOrigin } : {}),
+      })
+    if (saved.status !== 201) {
+      return problem(original, saved.status === 403 ? 403 : 400, saved.status === 403 ? 'forbidden' : 'invalid_batch', {
+        rows: [{ line: row.line, errors: [batchFailureReason(saved)] }],
+        detail: `Строка ${row.line}: ${batchFailureReason(saved)}`,
+      })
+    }
+    candidate = saved.state
+    created.push((saved.body as { sample: Sample }).sample)
+  }
+  return done(candidate, 201, { samples: created.map((item) => projectSampleListLabels(candidate, item)) })
 }
 
 function controlHistoryEvents(
