@@ -344,6 +344,35 @@ export function emptyConstructorFillState(slots: ConstructorFillSlot[], options?
     : { mode: 'existing' as const, values: {} }]))
 }
 
+/** Prefills a subsample form from the parent binding: new root draft, inherited production records by ID. */
+export function constructorFillInheritedState(
+  slots: ConstructorFillSlot[],
+  binding: { nodeId: number; recordId: number },
+  records: Record<number, ConstructorSyncRecord[]>,
+): ConstructorFillState | undefined {
+  const root = slots.find(slot => slot.depth === 0)
+  if (!root || root.nodeId !== binding.nodeId) return undefined
+  const recordAt = (nodeId: number, tabId: number | null, id: number) =>
+    (records[nodeId] ?? []).find(row => row.id === id && row.tabId === tabId)
+  const rootRow = recordAt(binding.nodeId, null, binding.recordId)
+  if (!rootRow) return undefined
+  const drafts = constructorFillDraftIds(slots)
+  const next: ConstructorFillState = {
+    [root.key]: { mode: 'create', recordId: drafts[root.key], values: { ...rootRow.values } },
+  }
+  for (const slot of slots) {
+    if (slot.depth === 0) continue
+    let row: ConstructorSyncRecord | undefined = rootRow
+    for (const step of slot.steps) {
+      const id = originRef(row?.values[String(step.fieldId)] ?? '')
+      row = id == null ? undefined : recordAt(step.targetNodeId, step.targetTabId, id)
+    }
+    if (!row) return undefined
+    next[slot.key] = { mode: 'existing', recordId: row.id, values: {} }
+  }
+  return next
+}
+
 export function assignConstructorFillRecord(slots: ConstructorFillSlot[], state: ConstructorFillState, key: string, recordId: number | undefined, records: Record<number, ConstructorSyncRecord[]>): ConstructorFillState {
   const current = state[key] ?? { mode: 'existing', values: {} }
   return constructorFillReplaceChoice(slots, state, key, { ...current, mode: 'existing', recordId, values: current.values }, records)

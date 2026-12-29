@@ -16,6 +16,7 @@ import {
 import { parseDirectoryRecordRef } from '../../../entities/sample/model/catalog'
 import { registerConstructorSample } from './constructor-bridge'
 import { constructorFillRequired, validateConstructorFillOrigin } from './constructor-fill'
+import { resolveSubsampleConstructorOrigin } from './subsample-constructor'
 import { effectiveGrants, grantAllows } from '../../../entities/access/model/grants'
 import {
   ATTACHMENT_TYPES,
@@ -639,14 +640,18 @@ export function registerSubsample(state: MockState, token: string | null, input:
     item.photo = input.photo
     if (input.photo) item.events.push({ at, actor, text: 'Добавлено фото пробы' })
   }
+  const inherited = resolveSubsampleConstructorOrigin(state, token, input.organizationId, parent, input.constructorOrigin)
+  if (inherited.error) return inherited.error
   const saved = saveItems(state, input.organizationId, actor, at, [item], required)
   if (saved.status !== 201) return saved
   const sample = (saved.body as { samples: Sample[] }).samples[0]
   try {
-    const next = applySchemaDocuments(saved.state, input.organizationId, sample.id, actor, at, input.documentFields)
+    const linked = inherited.origin ? registerConstructorSample(saved.state, token, sample, inherited.origin) : { state: saved.state, status: 200, body: { sample } }
+    if (linked.status !== 200) return { ...linked, state }
+    const next = applySchemaDocuments(linked.state, input.organizationId, sample.id, actor, at, input.documentFields)
     const invalid = validateExtraFields(next, token, input.organizationId, sample.id)
     if (invalid) return problem(state, 400, 'invalid_sample', { field: invalid })
-    return done(next, 201, { sample: sampleProjection(next, token, input.organizationId, [activeSample(next, input.organizationId, sample.id)!])[0] })
+    return done(next, 201, { sample: sampleProjection(next, token, input.organizationId, [activeSample(next, input.organizationId, sample.id)!])[0], constructorRecordIds: (linked.body as { constructorRecordIds?: Record<string, number> }).constructorRecordIds })
   } catch (error) { return domainProblem(state, error) }
 }
 

@@ -351,16 +351,12 @@ describe('sample mock service', () => {
     expect(cyclic.samples?.filter((item) => item.organizationId === 101)).toHaveLength(1)
   })
 
-  it('saves subsample photo and custom values without copying the parent constructor binding', () => {
+  it('saves subsample photo and custom values without copying a missing parent constructor binding', () => {
     const admin = session('admin.a@example.test')
     const created = registerSample(admin.state, admin.token, root({ photo: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJ4QAAAAASUVORK5CYII=' }))
     const parent = sampleOf(created)
-    const bound = {
-      ...created.state,
-      samples: created.state.samples?.map((item) => item.id === parent.id ? { ...item, constructorBinding: { nodeId: 7, recordId: 11, numericId: 11 } } : item),
-    }
     const photo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJ4QAAAAASUVORK5CYII='
-    const child = registerSubsample(bound, admin.token, {
+    const child = registerSubsample(created.state, admin.token, {
       organizationId: 101,
       parentId: parent.id,
       receivedAt: '2026-11-17',
@@ -377,8 +373,21 @@ describe('sample mock service', () => {
     expect(registered.material).toBe('Цилиндр')
     expect(registered.constructorBinding).toBeUndefined()
     const storedParent = child.state.samples?.find((item) => item.id === parent.id)
-    expect(storedParent?.constructorBinding).toEqual({ nodeId: 7, recordId: 11, numericId: 11 })
+    expect(storedParent?.constructorBinding).toBeUndefined()
     expect(storedParent?.photo).toBe(parent.photo)
+    const bound = {
+      ...child.state,
+      samples: child.state.samples?.map((item) => item.id === parent.id ? { ...item, constructorBinding: { nodeId: 7, recordId: 11, numericId: 11 } } : item),
+    }
+    const missingRoot = registerSubsample(bound, admin.token, {
+      organizationId: 101,
+      parentId: parent.id,
+      receivedAt: '2026-11-17',
+      location: 'Стол 3',
+    })
+    expect(missingRoot.status).toBe(400)
+    expect(missingRoot.state).toBe(bound)
+    expect(missingRoot.state.samples?.filter((item) => item.parentId === parent.id)).toHaveLength(1)
     const failed = registerSubsample(child.state, admin.token, {
       organizationId: 101,
       parentId: parent.id,

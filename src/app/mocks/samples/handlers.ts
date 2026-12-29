@@ -115,6 +115,16 @@ function readRegisterSubsample(body: Record<string, unknown>): RegisterSubsample
   ])
   if (!optional) return null
   if (body.requiredFields !== undefined && (!Array.isArray(body.requiredFields) || body.requiredFields.some(value => typeof value !== 'string'))) return null
+  if (body.constructorOrigin !== undefined) {
+    const origin = bodyRecord(body.constructorOrigin), values = bodyRecord(origin?.values)
+    if (!origin || !Number.isSafeInteger(origin.nodeId) || !Number.isSafeInteger(origin.recordId) || !values || Object.values(values).some(v => typeof v !== 'string')) return null
+    if (origin.draftRecords !== undefined && (!Array.isArray(origin.draftRecords) || origin.draftRecords.length > 50 || origin.draftRecords.some(draft => !draft || !Number.isSafeInteger(draft.id) || !Number.isSafeInteger(draft.nodeId) || !bodyRecord(draft.values) || Object.values(draft.values).some(v => typeof v !== 'string')))) return null
+    if (origin.fill !== undefined && typeof origin.fill !== 'boolean') return null
+    if (origin.fillSelection !== undefined) {
+      const selection = bodyRecord(origin.fillSelection)
+      if (!selection || Object.values(selection).some(value => !Number.isSafeInteger(value))) return null
+    }
+  }
   const customValues = bodyRecord(body.customValues)
   if (body.customValues !== undefined && (!customValues || Object.values(customValues).some(v => typeof v !== 'string'))) return null
   return {
@@ -122,6 +132,7 @@ function readRegisterSubsample(body: Record<string, unknown>): RegisterSubsample
     parentId,
     ...optional,
     customValues: customValues as Record<string, string> | undefined,
+    ...(body.constructorOrigin ? { constructorOrigin: body.constructorOrigin as RegisterSubsampleInput['constructorOrigin'] } : {}),
     ...(Array.isArray(body.requiredFields) ? { requiredFields: body.requiredFields as string[] } : {}),
     ...(Array.isArray(body.documentFields) ? { documentFields: body.documentFields as SampleFieldDocumentsInput[] } : {}),
   }

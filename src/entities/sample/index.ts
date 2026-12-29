@@ -187,6 +187,7 @@ export {
   constructorFillDraftIds,
   buildConstructorFillOrigin,
   emptyConstructorFillState,
+  constructorFillInheritedState,
   assignConstructorFillRecord,
   constructorFillReplaceChoice,
 } from './model/constructor-fill'

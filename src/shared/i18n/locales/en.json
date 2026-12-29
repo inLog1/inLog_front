@@ -3194,7 +3194,11 @@
             "root-mismatch": "The sample root entity does not match the saved relations or the reliable sample entity.",
             "root-missing": "The sample root entity is unavailable in the DB constructor.",
             "setup-open": "Open registry settings",
-            "choose-record-first": "Select a linked record or create a new one in the origin block first."
+            "choose-record-first": "Select a linked record or create a new one in the origin block first.",
+            "inherited-lead": "The subsample will receive its own root record. Production links are inherited from the parent and stay unchanged.",
+            "inherited-record": "This record is inherited from the parent sample and stays read-only.",
+            "inherited-missing": "The parent sample production links could not be read. Subsample registration is stopped.",
+            "no-create-subsample": "Creating the subsample constructor record requires permission to create DB constructor records."
         },
         "field-source": {
             "catalog-all-added": "All fields in this group are already added.",
@@ -3592,7 +3596,8 @@
             "parent-loading": "Loading the parent sample…",
             "parent-blocked": "Standalone sample registration does not open in this mode. Return to the card and choose an available parent.",
             "parent-code": "Parent sample: {{code}}",
-            "constructor-subsample": "The subsample inherits the parent base fields and does not receive its own database constructor binding. Parent records and links stay unchanged.",
+            "constructor-subsample": "The parent is not linked to the DB constructor. The subsample is registered without a fake binding. Parent records and links stay unchanged.",
+            "constructor-subsample-bound": "The subsample will receive its own DB constructor root record. Production links are inherited by the parent IDs. The parent root record and data are not copied or changed.",
             "import": {
                 "title": "Upload XLSX/CSV",
                 "later": "Spreadsheet import will be connected in the next stage."

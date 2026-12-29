@@ -111,6 +111,7 @@ export type RegisterSubsampleInput = {
   formation?: string
   interval?: string
   collectedAt?: string
+  constructorOrigin?: RegisterSampleInput['constructorOrigin']
 }
 
 export type RegisterSampleBatchInput = {
