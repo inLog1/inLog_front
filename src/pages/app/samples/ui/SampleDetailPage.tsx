@@ -4,6 +4,7 @@ import { Plus, Settings2 } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   displaySampleStage,
+  sampleStageIsDisposed,
   sampleTypeOf,
   useGetSampleHistoryQuery,
   useGetSampleQuery,
@@ -121,7 +122,7 @@ function SampleDesk({ organizationId, sampleId }: { organizationId: number; samp
             <section aria-labelledby="sample-relations-title">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
                 <h2 id="sample-relations-title" className="text-base font-semibold">{t('samples.relations.title')}</h2>
-                {canCreate && displaySampleStage(sample.stage) !== 'Утилизирована' ? (
+                {canCreate && !sampleStageIsDisposed(sample.stage) ? (
                   <Button type="button" variant="outline" size="sm" asChild>
                     <Link to={registrationParentHref(href(routes.samples.register(), 'organization'), sample.id)}>
                       <Plus aria-hidden />

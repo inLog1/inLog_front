@@ -1,4 +1,5 @@
 import { starterSampleTypeClassification } from './catalog'
+import { cachedSampleDirectoryRole } from './catalog-fields'
 import type { Sample, SampleKind, SampleStage } from './types'
 
 export type SampleOrigin = {
@@ -62,6 +63,15 @@ export function sampleStageBusinessValue(stage?: string): string | undefined {
   if (recordId.endsWith(':sample-stage-planned')) return 'Запланирован отбор'
   if (recordId.endsWith(':sample-stage-disposed')) return 'Утилизирована'
   return stage
+}
+
+/** Role of a stored status, including a custom directory record with the disposed role. */
+export function sampleStageRoleValue(stage?: string): string | undefined {
+  return cachedSampleDirectoryRole(stage) ?? sampleStageBusinessValue(stage)
+}
+
+export function sampleStageIsDisposed(stage?: string): boolean {
+  return sampleStageRoleValue(stage) === 'Утилизирована'
 }
 
 export function displayWell(value: string): string {

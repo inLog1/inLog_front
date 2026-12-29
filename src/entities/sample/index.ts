@@ -41,6 +41,8 @@ export {
   displaySampleInterval,
   displaySampleStage,
   sampleStageBusinessValue,
+  sampleStageIsDisposed,
+  sampleStageRoleValue,
   displayWell,
   formatSampleDate,
   inheritedSampleOrigin,

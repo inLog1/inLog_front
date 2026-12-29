@@ -3583,6 +3583,12 @@
                 "title": "Enter manually",
                 "lead": "For one or several samples, including planned collection"
             },
+            "subsample-title": "Register subsample",
+            "saved-subsample": "Subsample registered",
+            "parent-loading": "Loading the parent sample…",
+            "parent-blocked": "Standalone sample registration does not open in this mode. Return to the card and choose an available parent.",
+            "parent-code": "Parent sample: {{code}}",
+            "constructor-subsample": "The subsample inherits the parent base fields and does not receive its own database constructor binding. Parent records and links stay unchanged.",
             "import": {
                 "title": "Upload XLSX/CSV",
                 "later": "Spreadsheet import will be connected in the next stage."

@@ -27,7 +27,7 @@ export type SampleFieldDocumentUpload = { fieldId: string; files: File[] }
 type SchemaUpload<T> = Omit<T, 'documentFields'> & { documentFields?: SampleFieldDocumentUpload[] }
 
 /** Multipart keeps actual bytes out of JSON while retaining the normal sample contract. */
-export function sampleSchemaWriteRequest(input: SchemaUpload<RegisterSampleInput> | SchemaUpload<UpdateSampleSchemaInput>) {
+export function sampleSchemaWriteRequest(input: SchemaUpload<RegisterSampleInput> | SchemaUpload<RegisterSubsampleInput> | SchemaUpload<UpdateSampleSchemaInput>) {
   const { documentFields, ...payload } = input
   if (!documentFields?.some(group => group.files.length)) return payload
   const form = new FormData()
@@ -100,8 +100,8 @@ export const sampleApi = platformApi.injectEndpoints({
       query: (input) => ({ url: 'samples/', method: 'POST', body: sampleSchemaWriteRequest(input) }),
       invalidatesTags: changedTags,
     }),
-    createSubsample: build.mutation<SampleResponse, RegisterSubsampleInput>({
-      query: (body) => ({ url: 'samples/subsamples/', method: 'POST', body }),
+    createSubsample: build.mutation<SampleResponse, SchemaUpload<RegisterSubsampleInput>>({
+      query: (input) => ({ url: 'samples/subsamples/', method: 'POST', body: sampleSchemaWriteRequest(input) }),
       invalidatesTags: changedTags,
     }),
     createSampleBatch: build.mutation<SampleBatchResponse, RegisterSampleBatchInput>({

@@ -426,6 +426,27 @@ describe('sample directory selection identity and history', () => {
     expect(storedSample(child.state, registered.sample.id)?.stage).toBe(directoryRecordRef(quarantine.id))
   })
 
+  it('rejects a parent whose custom status has the disposed role', () => {
+    const { state, token } = fixture()
+    const disposed = addStage(state, token, 'Списана QA', 'Утилизирована')
+    const registered = registerStored(disposed.state, token)
+    const marked = changeSampleStatus(registered.state, token, {
+      organizationId: 101,
+      sampleId: registered.sample.id,
+      stage: directoryRecordRef(disposed.id),
+    })
+    expect(marked.status).toBe(200)
+    const child = registerSubsample(marked.state, token, {
+      organizationId: 101,
+      parentId: registered.sample.id,
+      receivedAt: '2026-12-18',
+      location: 'Склад',
+    })
+    expect(child.status).toBe(400)
+    expect((child.body as { code?: string }).code).toBe('invalid_parent')
+    expect(child.state.samples?.filter((item) => item.parentId === registered.sample.id)).toHaveLength(0)
+  })
+
   it('saves a custom list field by record id and does not treat ordinary text as a directory ref', () => {
     const { state, token } = fixture()
     const created = createDirectoryDefinition(state, token, { organizationId: 101, title: 'Маркировка', sections: ['samples'] })

@@ -111,10 +111,20 @@ function readRegisterSubsample(body: Record<string, unknown>): RegisterSubsample
   const optional = optionalFields(body, [
     'receivedAt', 'location', 'stage', 'inspection', 'inspectionNote', 'subsampleInterval',
     'material', 'container', 'quantity', 'supplier', 'document', 'conditions', 'externalCode',
-    'sampleType', 'field', 'well', 'formation', 'interval', 'collectedAt',
+    'sampleType', 'field', 'well', 'formation', 'interval', 'collectedAt', 'photo',
   ])
   if (!optional) return null
-  return { organizationId, parentId, ...optional }
+  if (body.requiredFields !== undefined && (!Array.isArray(body.requiredFields) || body.requiredFields.some(value => typeof value !== 'string'))) return null
+  const customValues = bodyRecord(body.customValues)
+  if (body.customValues !== undefined && (!customValues || Object.values(customValues).some(v => typeof v !== 'string'))) return null
+  return {
+    organizationId,
+    parentId,
+    ...optional,
+    customValues: customValues as Record<string, string> | undefined,
+    ...(Array.isArray(body.requiredFields) ? { requiredFields: body.requiredFields as string[] } : {}),
+    ...(Array.isArray(body.documentFields) ? { documentFields: body.documentFields as SampleFieldDocumentsInput[] } : {}),
+  }
 }
 
 function optionalFields(body: Record<string, unknown>, keys: readonly string[]): Record<string, string> | null {
@@ -207,7 +217,7 @@ export const sampleHandlers: HttpHandler[] = [
     return commit((state) => registerSample(state, bearer(request), input))
   }),
   http.post(`${MOCK_PREFIX}/samples/subsamples/`, async ({ request }) => {
-    const body = bodyRecord(await readJson(request))
+    const body = await readSchemaBody(request)
     const input = body && readRegisterSubsample(body)
     if (!input) return json({ code: 'invalid_body' }, 400)
     return commit((state) => registerSubsample(state, bearer(request), input))

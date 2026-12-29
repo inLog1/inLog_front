@@ -85,6 +85,11 @@ export type UpdateSampleSchemaInput = {
 }
 
 export type RegisterSubsampleInput = {
+  customValues?: Record<string, string>
+  photo?: string
+  documentFields?: SampleFieldDocumentsInput[]
+  /** Demo form schema; omitted for legacy registration and imports. */
+  requiredFields?: string[]
   organizationId: number
   parentId: string
   receivedAt?: string

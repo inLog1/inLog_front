@@ -1,4 +1,4 @@
-import { sampleStageBusinessValue, sampleTypeOf } from './origin'
+import { INHERITED_SAMPLE_FIELDS, sampleStageBusinessValue, sampleTypeOf } from './origin'
 import { cachedSampleDirectoryRole } from './catalog-fields'
 import { starterSampleInspectionRole } from './catalog'
 import type { Sample } from './types'
@@ -53,7 +53,9 @@ export function schemaFieldRequired(field: SampleRegistryField, values: SampleSc
 }
 
 export function schemaFieldReadonly(field: SampleRegistryField, values: SampleSchemaValues, inherited = false): boolean {
-  return field.id === 'code' || Boolean(field.constructorFieldId || field.constructorRead) || Boolean((values['constructor-root-node'] || inherited) && ORIGIN_FIELDS.includes(field.id))
+  if (field.id === 'code' || field.constructorFieldId || field.constructorRead) return true
+  if (values['constructor-root-node'] && ORIGIN_FIELDS.includes(field.id)) return true
+  return inherited && (INHERITED_SAMPLE_FIELDS as readonly string[]).includes(field.id)
 }
 
 export function initialSchemaValues(sample?: Sample, custom: SampleSchemaValues = {}): SampleSchemaValues {

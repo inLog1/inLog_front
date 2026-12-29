@@ -50,6 +50,16 @@ describe('shared sample card and registration schema', () => {
     expect(validateSampleSchema(config, { ...filled, receivedAt: '17.12.2026' }).receivedAt).toBe('Укажите корректную дату')
   })
 
+  it('locks inherited origin fields and leaves the subsample material editable', () => {
+    const config = defaultSampleRegistryConfig()
+    const material = config.fields.find(field => field.id === 'material')!
+    const formation = config.fields.find(field => field.id === 'formation')!
+    const values = initialSchemaValues()
+    expect(schemaFieldReadonly(formation, values, true)).toBe(true)
+    expect(schemaFieldReadonly(material, values, true)).toBe(false)
+    expect(schemaFieldReadonly(material, { ...values, 'constructor-root-node': '7' })).toBe(true)
+  })
+
   it('does not detach source values or leak internal fields into API edits', () => {
     const config = defaultSampleRegistryConfig()
     const linked: SampleRegistryField = { ...config.fields[1], id: 'custom-constructor-10', system: false, constructorFieldId: 10 }

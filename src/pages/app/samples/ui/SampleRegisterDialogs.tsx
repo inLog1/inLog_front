@@ -31,18 +31,22 @@ type RegisterStep = 'closed' | 'choose' | 'manual'
 export function SampleRegisterDialogs({
   organizationId,
   urlOrganizationId,
+  parentId,
   step,
   onStepChange,
 }: {
   organizationId: number
   urlOrganizationId: number
+  parentId?: string | null
   step: RegisterStep
   onStepChange: (step: RegisterStep) => void
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const href = useWorkspaceHref()
-  const [, setSearch] = useSearchParams()
+  const [search, setSearch] = useSearchParams()
+  const parent = parentId ?? search.get('parent')
+  const subsampleMode = Boolean(parent?.trim())
   const [dirty, setDirty] = useState(false)
   const [localLeave, setLocalLeave] = useState<'choose' | 'close' | 'settings' | null>(null)
   const ignoreDirty = useRef(false)
@@ -143,8 +147,8 @@ export function SampleRegisterDialogs({
       <Dialog open={step === 'manual'} onOpenChange={(next) => { if (!next) ask('close') }}>
         <DialogContent className="flex h-[min(90vh,920px)] w-[min(1040px,calc(100%-1.5rem))] max-w-[1040px] flex-col gap-0 overflow-hidden p-0 sm:rounded-lg">
           <DialogHeader className="shrink-0 space-y-1 border-b border-border px-6 py-4 pr-12 text-left">
-            <DialogTitle>{t('samples.registration.manual.title')}</DialogTitle>
-            <DialogDescription className="sr-only">{t('samples.registration.lead')}</DialogDescription>
+            <DialogTitle>{t(subsampleMode ? 'samples.registration.subsample-title' : 'samples.registration.manual.title')}</DialogTitle>
+            <DialogDescription className="sr-only">{t(subsampleMode ? 'samples.registration.inherited-origin' : 'samples.registration.lead')}</DialogDescription>
           </DialogHeader>
           {step === 'manual' ? (
             !registry.currentData ? (
@@ -154,8 +158,9 @@ export function SampleRegisterDialogs({
               </div>
             ) : (
             <RegistrationForm
-              key={activeOrg}
+              key={`${activeOrg}:${parent ?? ''}`}
               organizationId={activeOrg}
+              parentId={parent}
               suspended={switched && dirty}
               onDirty={reportDirty}
               onBack={() => ask('choose')}

@@ -114,6 +114,7 @@ function SamplesScreen() {
         <SampleRegisterDialogs
           organizationId={formOrg}
           urlOrganizationId={organizationId}
+          parentId={search.get('parent')}
           step={step}
           onStepChange={changeRegisterStep}
         />

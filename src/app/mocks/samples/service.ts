@@ -560,6 +560,8 @@ export function registerSubsample(state: MockState, token: string | null, input:
   const childId = crypto.randomUUID()
   if (parentChainCycles(records, parent.id, childId, input.organizationId)) return problem(state, 400, 'invalid_parent')
   if (inheritedConflict(state, parent, input)) return problem(state, 400, 'inherited_mismatch')
+  const config = registryConfig(state, input.organizationId)
+  const required = config.fields.filter(f => f.system && (f.requiredOverride ?? f.required) && f.type !== 'document' && !(stage === 'Запланирован отбор' && ['receivedAt', 'location'].includes(f.id))).map(f => f.id)
   const issues = inspectManualSample({
     sampleType: '',
     field: '',
@@ -571,7 +573,7 @@ export function registerSubsample(state: MockState, token: string | null, input:
     inspection,
     inspectionNote: input.inspectionNote,
     subsampleInterval: input.subsampleInterval,
-  })
+  }, required)
   if (issues.length) return problem(state, 400, ISSUE_CODES[issues[0].code] ?? 'invalid_sample', { field: issues[0].field })
   const at = new Date().toISOString()
   const actor = personName(access.user)
@@ -595,14 +597,29 @@ export function registerSubsample(state: MockState, token: string | null, input:
     subsampleInterval: input.subsampleInterval,
   })
   item.id = childId
+  const customIssue = invalidDirectoryCustomValue(state, input.organizationId, config, input.customValues)
+  if (customIssue) return problem(state, 400, 'invalid_sample', { field: customIssue })
+  const systemIssue = invalidDirectorySystemValue(state, input.organizationId, config, { ...(input as unknown as Record<string, unknown>), stage: stageWrite.value, inspection: inspectionWrite.value })
+  if (systemIssue) return problem(state, 400, 'invalid_sample', { field: systemIssue })
+  item.customValues = cleanCustomValues(config, input.customValues)
   item.inspectionNote = input.inspectionNote?.trim() ?? ''
   item.stage = stageWrite.value as Sample['stage']
   item.inspection = inspectionWrite.value as Sample['inspection']
   item.events = [{ at, actor, text: registrationHistoryText(stageWrite.label, stageWrite.role) }, ...item.events.slice(1)]
-  const saved = saveItems(state, input.organizationId, actor, at, [item])
+  if (input.photo !== undefined) {
+    if (!validSamplePhoto(input.photo)) return problem(state, 400, 'invalid_sample', { field: 'photo' })
+    item.photo = input.photo
+    if (input.photo) item.events.push({ at, actor, text: 'Добавлено фото пробы' })
+  }
+  const saved = saveItems(state, input.organizationId, actor, at, [item], required)
   if (saved.status !== 201) return saved
   const sample = (saved.body as { samples: Sample[] }).samples[0]
-  return done(saved.state, 201, { sample })
+  try {
+    const next = applySchemaDocuments(saved.state, input.organizationId, sample.id, actor, at, input.documentFields)
+    const invalid = validateExtraFields(next, token, input.organizationId, sample.id)
+    if (invalid) return problem(state, 400, 'invalid_sample', { field: invalid })
+    return done(next, 201, { sample: sampleProjection(next, token, input.organizationId, [activeSample(next, input.organizationId, sample.id)!])[0] })
+  } catch (error) { return domainProblem(state, error) }
 }
 
 function batchProblem(state: MockState, parsed: SampleBatchResult): FlowResult | null {

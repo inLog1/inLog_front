@@ -1,5 +1,5 @@
 import { childSequenceFloor, formatChildSampleCode, formatRootSampleCode, registrationYear, rootSequenceFloor, sameSampleCode } from './codes'
-import { displaySampleStage, displayWell, formatSampleDate, sampleStageBusinessValue, sampleTypeOf, withInheritedOrigin } from './origin'
+import { displaySampleStage, displayWell, formatSampleDate, sampleStageIsDisposed, sampleTypeOf, withInheritedOrigin } from './origin'
 import {
   SAMPLE_INSPECTIONS,
   SAMPLE_STAGES,
@@ -63,7 +63,7 @@ export function isSampleInspection(value: string): value is SampleInspection {
 /** Parent in the same organization, still in the registry, and not disposed. */
 export function findAvailableParent(records: readonly Sample[], parentId: string, organizationId: number): Sample | undefined {
   const parent = records.find((record) => record.id === parentId && record.organizationId === organizationId && !record.deletedAt)
-  if (!parent || parentId === '' || sampleStageBusinessValue(parent.stage) === 'Утилизирована') return undefined
+  if (!parent || parentId === '' || sampleStageIsDisposed(parent.stage)) return undefined
   return parent
 }
 

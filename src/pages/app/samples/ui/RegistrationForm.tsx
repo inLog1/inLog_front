@@ -8,13 +8,17 @@ import { toast } from 'sonner'
 import { useDispatch } from 'react-redux'
 import type { AppDispatch } from '../../../../app/store/store'
 import { useGetSessionAccessQuery } from '../../../../entities/access'
-import { buildConstructorFillOrigin, constructorFillConflictsWithRegistration, constructorFillEditRegistryField, constructorFillEnabled, constructorFillFields, constructorFillMissing, constructorFillRegistryValues, constructorFillRootNodeId, constructorFillRootProblem, constructorFillSlots, constructorFillWritable, emptyConstructorFillState, starterSampleInspectionRole, starterSampleStageRole, useCreateSampleMutation, type ConstructorFillState, type RegisterSampleInput } from '../../../../entities/sample'
+import { buildConstructorFillOrigin, constructorFillConflictsWithRegistration, constructorFillEditRegistryField, constructorFillEnabled, constructorFillFields, constructorFillMissing, constructorFillRegistryValues, constructorFillRootNodeId, constructorFillRootProblem, constructorFillSlots, constructorFillWritable, emptyConstructorFillState, sampleTypeOf, starterSampleInspectionRole, starterSampleStageRole, useCreateSampleMutation, useCreateSubsampleMutation, useGetSampleQuery, useGetSamplesQuery, type ConstructorFillState, type RegisterSampleInput, type RegisterSubsampleInput } from '../../../../entities/sample'
 import type { ConstructorSyncRecord } from '../../../../entities/sample/model/constructor-sync'
 import { useHasOrganizationGrant } from '../../../../features/org-project-selector/model/useWorkspaceSection'
 import { Button } from '../../../../shared/ui/button'
 import { Card } from '../../../../shared/ui/card'
+import { Input } from '../../../../shared/ui/input'
+import { Label } from '../../../../shared/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../../shared/ui/tabs'
 import { sampleFailureCode } from '../model/display'
+import { inheritedRegistrationFields, registrationApiKey, registrationFailure, registrationParentKey, resolveRegistrationParentById, type ParentProblem } from '../model/registration'
+import { useSampleDirectoryLabels } from '../model/useSampleDirectoryLabels'
 import { initialSchemaValues, sampleCustomSchemaSections, sampleSchemaGroups, schemaCustomValues, schemaRequiredSystemFields, validateSampleSchema, type SampleSchemaValues } from '../model/sample-schema'
 import { useSampleFieldDocuments } from '../model/useSampleFieldDocuments'
 import { useSampleSchema } from '../model/useSampleSchema'
@@ -29,11 +33,13 @@ function sameConvertedListValue(key: string, value: string, initial: string) {
   return false
 }
 
-export function RegistrationForm({ organizationId, suspended, onDirty, onBack, onCancel, onFinish, onOpenSettings }: { organizationId: number; suspended: boolean; onDirty: (dirty: boolean) => void; onBack: () => void; onCancel: () => void; onFinish: () => void; onOpenSettings?: () => void }) {
+export function RegistrationForm({ organizationId, parentId, suspended, onDirty, onBack, onCancel, onFinish, onOpenSettings }: { organizationId: number; parentId?: string | null; suspended: boolean; onDirty: (dirty: boolean) => void; onBack: () => void; onCancel: () => void; onFinish: () => void; onOpenSettings?: () => void }) {
   const { t } = useTranslation()
   const config = useSampleSchema(organizationId)
-  const fillConflict = constructorFillConflictsWithRegistration(config)
-  const fillEnabled = constructorFillFields(config).length > 0 && !config.constructorRegistration
+  useSampleDirectoryLabels(organizationId, config.fields)
+  const subsampleMode = Boolean(parentId?.trim())
+  const fillConflict = !subsampleMode && constructorFillConflictsWithRegistration(config)
+  const fillEnabled = !subsampleMode && constructorFillFields(config).length > 0 && !config.constructorRegistration
   const entryNodes = useGetAdminPanelNodesQuery({ organizationId }, { skip: !config.constructorRegistration && !fillEnabled })
   const entryFields = useGetAdminPanelGroupsQuery({ organizationId }, { skip: !config.constructorRegistration && !fillEnabled })
   const dispatch = useDispatch<AppDispatch>()
@@ -51,7 +57,8 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
     ...sampleSchemaGroups(config).map(group => ({ id: group.stepId, label: group.label })),
     ...sampleCustomSchemaSections(config).map(section => ({ id: section.id, label: section.label })),
   ], [config])
-  const originTab = sampleSchemaGroups(config).find(group => group.id === 'origin')?.stepId ?? tabs[0]?.id ?? ''
+  const formConfig = subsampleMode ? { ...config, constructorRegistration: undefined, fields: config.fields.filter(field => !field.constructorRead && !field.constructorFieldId) } : config
+  const originTab = sampleSchemaGroups(formConfig).find(group => group.id === 'origin')?.stepId ?? tabs[0]?.id ?? ''
   const [activeTab, setActiveTab] = useState(tabs[0]?.id ?? '')
   const [fillState, setFillState] = useState<ConstructorFillState>({})
   const [values, setValues] = useState<SampleSchemaValues>(initialSchemaValues)
@@ -64,13 +71,42 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
   const fillBaseline = useRef('')
   const [registeredCount, setRegisteredCount] = useState(0)
   const [createSample] = useCreateSampleMutation()
+  const [createSubsample] = useCreateSubsampleMutation()
   const documents = useSampleFieldDocuments(organizationId, config.fields)
+  const parentQuery = useGetSampleQuery({ organizationId, sampleId: parentId ?? '' }, { skip: !subsampleMode, refetchOnMountOrArgChange: true })
+  const parentListQuery = useGetSamplesQuery({ organizationId, includeDeleted: true }, { skip: !subsampleMode })
+  const parentRecord = parentQuery.currentData?.sample
+  const parentResolution = subsampleMode
+    ? parentQuery.isError
+      ? { status: 'missing' as const }
+      : parentRecord
+        ? resolveRegistrationParentById(parentListQuery.currentData?.samples ?? [parentRecord], organizationId, parentRecord.id)
+        : { status: 'none' as const }
+    : { status: 'none' as const }
+  const parent = parentResolution.status === 'ready' ? parentResolution.parent : null
+  const parentProblem: ParentProblem | 'loading' | null = !subsampleMode
+    ? null
+    : parentQuery.isError
+      ? 'missing'
+      : parentResolution.status === 'ready'
+        ? (sampleTypeOf(parentResolution.parent) === 'Не указан' ? 'untyped' : null)
+        : parentResolution.status === 'none'
+          ? 'loading'
+          : parentResolution.status
+  const inherited = parent ? inheritedRegistrationFields(parent) : null
+  const appliedParent = useRef<string | null>(null)
   const fillValues = useMemo(() => fillEnabled ? constructorFillRegistryValues(fillSlots, fillState, fillRecords) : {}, [fillEnabled, fillSlots, fillState, fillRecords])
   const effectiveValues = documents.values({ ...values, ...fillValues })
-  const automaticEntryFields = new Set(config.constructorRegistration ? ['sampleType', ...config.fields.filter(field => !field.constructorRead && field.sourceLabel?.endsWith('→ Вид пробы')).map(field => field.id)] : [])
-  const dirty = originDrafts.length > 0 || documents.changed || (fillBaseline.current !== '' && JSON.stringify(fillState) !== fillBaseline.current) || Object.entries(values).some(([key, value]) => !automaticEntryFields.has(key) && value !== (initialSchemaValues()[key] ?? '') && !sameConvertedListValue(key, value, initialSchemaValues()[key] ?? ''))
+  const automaticEntryFields = new Set(!subsampleMode && config.constructorRegistration ? ['sampleType', ...config.fields.filter(field => !field.constructorRead && field.sourceLabel?.endsWith('→ Вид пробы')).map(field => field.id)] : [])
+  const baseline = inherited ? { ...initialSchemaValues(), ...inherited } : initialSchemaValues()
+  const dirty = originDrafts.length > 0 || documents.changed || (fillBaseline.current !== '' && JSON.stringify(fillState) !== fillBaseline.current) || Object.entries(values).some(([key, value]) => !automaticEntryFields.has(key) && value !== (baseline[key] ?? '') && !sameConvertedListValue(key, value, baseline[key] ?? ''))
   const visibleTab = tabs.some(tab => tab.id === activeTab) ? activeTab : (tabs[0]?.id ?? '')
-  useEffect(() => { setErrors({}); if (config.constructorRegistration) setValues(current => ({ ...current, sampleType: 'Другое' })) }, [config])
+  useEffect(() => { setErrors({}); if (!subsampleMode && config.constructorRegistration) setValues(current => ({ ...current, sampleType: 'Другое' })) }, [config, subsampleMode])
+  useEffect(() => {
+    if (!parent || !inherited || appliedParent.current === parent.id) return
+    appliedParent.current = parent.id
+    setValues(current => ({ ...current, ...inherited }))
+  }, [inherited, parent])
   useEffect(() => {
     if (!fillSlots.length || !grantsReady) return
     setFillState(current => {
@@ -93,6 +129,7 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
   useEffect(() => onDirty(dirty), [dirty, onDirty])
   const locked = busy || suspended
   function edit(id: string, value: string) {
+    if (inherited && id in inherited && value !== inherited[id as keyof typeof inherited] && !(id === 'sampleType' && value.startsWith('@directory:'))) return
     const field = config.fields.find(item => item.id === id)
     if (field && constructorFillEnabled(field) && fillEnabled) {
       if (!canCreateFill || !constructorFillWritable(fillSlots, fillState, field)) return
@@ -103,7 +140,7 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
     }
     const previous = (field && constructorFillEnabled(field) ? fillValues[id] : values[id]) ?? ''
     if (automaticEntryFields.has(id) || value === previous || sameConvertedListValue(id, value, previous)) return
-    const label = config.fields.find(field => field.id === id)?.label ?? id
+    const label = config.fields.find(field => field.id === id)?.label ?? (id === 'subsampleInterval' ? t('samples.registration.fields.subsample-interval') : id)
     const text = id === 'photo' ? value ? 'Добавлено фото пробы' : 'Удалено фото пробы' : (value ? 'Изменено поле «' : 'Очищено поле «') + label + '»'
     setDraftHistory(current => [...current.filter(event => event.id !== id), { id, at: new Date().toISOString(), text }].slice(-30))
   }
@@ -140,8 +177,9 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
   }
   async function save(mode: 'finish' | 'continue') {
     if (saving.current || suspended || documents.loading || documents.error) return
+    if (subsampleMode && (!parent || parentProblem)) return
     setAttempted(true)
-    if (!config.constructorRegistration && values['constructor-draft-signature'] && values['constructor-draft-signature'] !== JSON.stringify(originDrafts)) { toast.error('Связанные записи изменены. Нажмите «Использовать выбранные поля», чтобы обновить данные пробы.'); return }
+    if (!subsampleMode && !config.constructorRegistration && values['constructor-draft-signature'] && values['constructor-draft-signature'] !== JSON.stringify(originDrafts)) { toast.error('Связанные записи изменены. Нажмите «Использовать выбранные поля», чтобы обновить данные пробы.'); return }
     const current = config
     const issues = validateSampleSchema(current, effectiveValues)
     setErrors(issues)
@@ -177,14 +215,10 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
     saving.current = true; setBusy(true)
     try {
       const fillOrigin = fillEnabled ? buildConstructorFillOrigin(fillSchema, current, fillState) : undefined
-      const inlineOrigin = !fillOrigin && current.constructorRegistration ? buildConstructorEntry(current, entryNodes.data ?? [], entryFields.data ?? [], values) : undefined
-      const body: RegisterSampleInput = {
-        ...(fillOrigin ? { constructorOrigin: fillOrigin } : {}),
-        ...(inlineOrigin ? { constructorOrigin: inlineOrigin } : {}),
-        ...(!fillOrigin && !inlineOrigin && values['constructor-root-node'] ? { constructorOrigin: { nodeId: Number(values['constructor-root-node']), recordId: Number(values['constructor-root-record']), draftRecords: originDrafts, values: Object.fromEntries(Object.entries(values).filter(([key]) => key.startsWith('constructor-value-')).map(([key, value]) => [key.slice('constructor-value-'.length), value])) } } : {}),
+      const inlineOrigin = !fillOrigin && !subsampleMode && current.constructorRegistration ? buildConstructorEntry(current, entryNodes.data ?? [], entryFields.data ?? [], values) : undefined
+      const shared = {
         ...(values.photo ? { photo: values.photo } : {}),
-        organizationId, sampleType: values.sampleType ?? '', field: values.field ?? '', well: values.well ?? '',
-        formation: values.formation ?? '', interval: values.interval ?? '', collectedAt: values.collectedAt ?? '',
+        organizationId,
         receivedAt: values.receivedAt ?? '', location: values.location ?? '', stage: values.stage || 'Поступила',
         inspection: values.inspection || 'Не проведён', inspectionNote: values.inspectionNote ?? '',
         material: values.material ?? '', container: values.container ?? '', quantity: values.quantity ?? '',
@@ -192,13 +226,34 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
         customValues: schemaCustomValues(current, values),
         requiredFields: schemaRequiredSystemFields(current, values),
       }
-      const result = await createSample({ ...body, documentFields: documents.uploads }).unwrap()
+      const body: RegisterSampleInput = {
+        ...shared,
+        ...(fillOrigin ? { constructorOrigin: fillOrigin } : {}),
+        ...(inlineOrigin ? { constructorOrigin: inlineOrigin } : {}),
+        ...(!fillOrigin && !inlineOrigin && values['constructor-root-node'] ? { constructorOrigin: { nodeId: Number(values['constructor-root-node']), recordId: Number(values['constructor-root-record']), draftRecords: originDrafts, values: Object.fromEntries(Object.entries(values).filter(([key]) => key.startsWith('constructor-value-')).map(([key, value]) => [key.slice('constructor-value-'.length), value])) } } : {}),
+        sampleType: values.sampleType ?? '', field: values.field ?? '', well: values.well ?? '',
+        formation: values.formation ?? '', interval: values.interval ?? '', collectedAt: values.collectedAt ?? '',
+      }
+      const subsampleBody: RegisterSubsampleInput | null = parent ? {
+        ...shared,
+        parentId: parent.id,
+        subsampleInterval: values.subsampleInterval ?? '',
+        sampleType: inherited?.sampleType ?? values.sampleType ?? '',
+        field: inherited?.field ?? values.field ?? '',
+        well: inherited?.well ?? values.well ?? '',
+        formation: inherited?.formation ?? values.formation ?? '',
+        interval: inherited?.interval ?? values.interval ?? '',
+        collectedAt: inherited?.collectedAt ?? values.collectedAt ?? '',
+      } : null
+      const result = subsampleMode && subsampleBody
+        ? await createSubsample({ ...subsampleBody, documentFields: documents.uploads }).unwrap()
+        : await createSample({ ...body, documentFields: documents.uploads }).unwrap()
       if (!result.sample?.id) throw new Error('missing sample')
-      if (body.constructorOrigin) dispatch(adminApi.util.invalidateTags(['ConstructorRecords']))
+      if (!subsampleMode && body.constructorOrigin) dispatch(adminApi.util.invalidateTags(['ConstructorRecords']))
       const draftMetadata = Object.fromEntries((body.constructorOrigin?.draftRecords ?? []).filter(draft => !draft.tabId).map(draft => ['constructor-record-' + draft.nodeId, String(draft.id)]))
       const persistedValues = { ...remapOriginValues({ ...effectiveValues, ...draftMetadata }, result.constructorRecordIds ?? {}), 'constructor-draft-signature': '[]' }
       setOriginDrafts([])
-      toast.success(t('samples.registration.saved'))
+      toast.success(t(subsampleMode ? 'samples.registration.saved-subsample' : 'samples.registration.saved'))
       if (mode === 'finish') onFinish()
       else {
         lastDocumentSignature.current = '{}'
@@ -206,7 +261,7 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
         setDraftHistory([])
         setRegisteredCount(count => count + 1)
         const next = Object.fromEntries(Object.entries(persistedValues).filter(([key]) => current.fields.some(field => field.system && field.id === key) || key.startsWith('constructor-') || key.startsWith('custom-constructor-')))
-        setValues({ ...next, externalCode: '', container: '', quantity: '', conditions: '', photo: '' })
+        setValues({ ...next, ...(inherited ?? {}), externalCode: '', container: '', quantity: '', conditions: '', photo: '', subsampleInterval: '' })
         if (fillSlots.length) {
           const empty = emptyConstructorFillState(fillSlots, { canCreate: canCreateFill })
           const remapped = result.constructorRecordIds ?? {}
@@ -222,19 +277,38 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
         if (tabs[0]) setActiveTab(tabs[0].id)
       }
     } catch (error) {
-      const field = error && typeof error === 'object' && 'data' in error && error.data && typeof error.data === 'object' && 'field' in error.data ? String(error.data.field) : ''
-      const label = current.fields.find(item => item.id === field)?.label
-      const code = sampleFailureCode(error)
+      const failure = registrationFailure(error)
+      const field = failure.field ?? (error && typeof error === 'object' && 'data' in error && error.data && typeof error.data === 'object' && 'field' in error.data ? String(error.data.field) : '')
+      const label = current.fields.find(item => item.id === field)?.label ?? (field === 'subsampleInterval' ? t('samples.registration.fields.subsample-interval') : '')
+      const code = sampleFailureCode(error) ?? failure.code
       const detail = error && typeof error === 'object' && 'data' in error && error.data && typeof error.data === 'object' && 'detail' in error.data && typeof error.data.detail === 'string' ? error.data.detail : ''
       if (field) { setErrors({ [field]: label ? 'Проверьте поле «' + label + '»' : 'Проверьте значение' }); revealField(field) }
-      toast.error(code === 'duplicate_sample' ? 'Такая проба уже зарегистрирована' : code === 'forbidden' ? 'Недостаточно прав для регистрации' : label ? 'Не удалось сохранить поле «' + label + '»' : detail || 'Не удалось зарегистрировать пробу. Повторите попытку.')
+      toast.error(code === 'duplicate_sample' ? 'Такая проба уже зарегистрирована' : code === 'forbidden' ? 'Недостаточно прав для регистрации' : code === 'invalid_parent' ? t(registrationApiKey('invalid_parent')) : label ? 'Не удалось сохранить поле «' + label + '»' : detail || t(registrationApiKey(code)))
     } finally { saving.current = false; setBusy(false) }
   }
-  const showOriginTools = visibleTab === originTab
+  const showOriginTools = visibleTab === originTab && !subsampleMode
   const fillBlocked = fillConflict || Boolean(fillRootProblem) || (fillEnabled && fillSchemaReady && !fillRootId)
+  const parentBlocked = Boolean(subsampleMode && parentProblem)
+  if (subsampleMode && parentProblem === 'loading') {
+    return <div className="px-6 py-5"><p role="status" className="text-sm text-muted-foreground">{t('samples.registration.parent-loading')}</p></div>
+  }
+  if (subsampleMode && parentProblem && parentProblem !== 'loading') {
+    return <div className="flex min-h-0 flex-1 flex-col">
+      <div className="px-6 py-5">
+        <p role="alert" className="text-sm text-destructive">{t(registrationParentKey(parentProblem))}</p>
+        <p className="mt-2 text-sm text-muted-foreground">{t('samples.registration.parent-blocked')}</p>
+      </div>
+      <div className="mt-auto flex shrink-0 justify-end border-t border-border px-6 py-4">
+        <Button type="button" variant="outline" onClick={onCancel}>{t('samples.registration.cancel')}</Button>
+      </div>
+    </div>
+  }
   return <form noValidate aria-busy={busy} onSubmit={(event: FormEvent) => { event.preventDefault(); void save('finish') }} className="flex min-h-0 min-w-0 flex-1 flex-col">
     <div className="shrink-0 border-b border-border px-6 py-3">
-      <p className="text-sm text-muted-foreground">{t('samples.registration.id-hint')}</p>
+      <p className="text-sm text-muted-foreground">{subsampleMode && parent ? t('samples.registration.subsample-id', { code: parent.code }) : t('samples.registration.id-hint')}</p>
+      {subsampleMode && parent ? <p className="mt-1 text-sm">{t('samples.registration.parent-code', { code: parent.code })}</p> : null}
+      {subsampleMode ? <p className="mt-1 text-sm text-muted-foreground">{t('samples.registration.inherited-origin')}</p> : null}
+      {subsampleMode && (config.constructorEnabled || fillEnabled || constructorFillFields(config).length > 0) ? <p className="mt-1 text-sm text-muted-foreground">{t('samples.registration.constructor-subsample')}</p> : null}
     </div>
     <div className="shrink-0 border-b border-border px-6 py-4">
       <div className="rounded-xl border border-border bg-muted/30 p-3 sm:p-4">
@@ -265,18 +339,23 @@ export function RegistrationForm({ organizationId, suspended, onDirty, onBack, o
         }} /></div></details></Card> : null}
         {tabs.map(tab => (
           <TabsContent key={tab.id} value={tab.id} className="mt-0">
-            <SampleSchemaFields config={config} values={{ ...values, ...fillValues }} errors={errors} documents={documents} organizationId={organizationId} editable={!locked} fillEditable={!locked && canCreateFill} fillSlots={fillSlots} fillState={fillState} registration omitPhoto tabs activeTab={tab.id} onChange={edit} />
+            <SampleSchemaFields config={formConfig} values={{ ...values, ...fillValues }} errors={errors} documents={documents} organizationId={organizationId} editable={!locked} fillEditable={!locked && canCreateFill} fillSlots={fillSlots} fillState={fillState} registration omitPhoto inherited={subsampleMode} tabs activeTab={tab.id} onChange={edit} />
+            {subsampleMode && tab.id === originTab ? <div className="mt-4 min-w-0 space-y-1.5" data-field="subsampleInterval">
+              <Label htmlFor="sample-schema-subsampleInterval">{t('samples.registration.fields.subsample-interval')}</Label>
+              <Input id="sample-schema-subsampleInterval" value={values.subsampleInterval ?? ''} disabled={locked} className="bg-card" placeholder={t('samples.registration.placeholders.subsample')} onChange={event => edit('subsampleInterval', event.target.value)} />
+              <p className="text-xs text-muted-foreground">{t('samples.registration.fields.subsample-hint')}</p>
+            </div> : null}
           </TabsContent>
         ))}
         <Card className="mt-5 overflow-hidden shadow-sm"><SampleHistory events={draftHistory} loading={false} failed={false} compact draft /></Card>
       </div>
     </Tabs>
     <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border px-6 py-4">
-      <Button type="button" variant="ghost" disabled={busy} onClick={onBack}>{t('samples.registration.back-choice')}</Button>
+      {subsampleMode ? <span /> : <Button type="button" variant="ghost" disabled={busy} onClick={onBack}>{t('samples.registration.back-choice')}</Button>}
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>{registeredCount ? t('samples.registration.finish') : t('samples.registration.cancel')}</Button>
-        <Button type="button" variant="outline" disabled={locked || fillBlocked} onClick={() => void save('continue')}>{t('samples.registration.submit-another')}</Button>
-        <Button type="submit" disabled={locked || fillBlocked}>{busy ? t('samples.registration.saving') : t('samples.registration.submit')}</Button>
+        <Button type="button" variant="outline" disabled={locked || fillBlocked || parentBlocked} onClick={() => void save('continue')}>{t('samples.registration.submit-another')}</Button>
+        <Button type="submit" disabled={locked || fillBlocked || parentBlocked}>{busy ? t('samples.registration.saving') : t('samples.registration.submit')}</Button>
       </div>
     </div>
   </form>
