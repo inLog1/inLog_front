@@ -1,3 +1,4 @@
+import { sampleInspectionStoredValue, sampleStageStoredValue } from './catalog'
 import { displaySampleStage, sampleTypeOf } from './origin'
 import type { Sample } from './types'
 
@@ -32,8 +33,8 @@ export function filterSamples(
   samples: readonly Sample[],
   filters: SampleListFilters,
   typeLabel: (sample: Sample) => string = sampleTypeOf,
-  stageKey: (sample: Sample) => string = (sample) => displaySampleStage(sample.stage) ?? 'Не указан',
-  inspectionKey: (sample: Sample) => string = (sample) => sample.inspection,
+  stageKey: (sample: Sample) => string = (sample) => displaySampleStage((sampleStageStoredValue(sample) || sample.stage) as Sample['stage'] | undefined) ?? 'Не указан',
+  inspectionKey: (sample: Sample) => string = (sample) => sampleInspectionStoredValue(sample) || sample.inspection,
 ): { filtered: Sample[]; counts: SampleListCounts } {
   const counts: SampleListCounts = { sampleType: new Map(), stage: new Map(), inspection: new Map() }
   const query = filters.search.trim().toLocaleLowerCase('ru')
@@ -41,7 +42,7 @@ export function filterSamples(
   for (const item of samples) {
     const sampleType = sampleTypeOf(item)
     const typeText = typeLabel(item)
-    const storedStage = displaySampleStage(item.stage) ?? 'Не указан'
+    const storedStage = displaySampleStage((sampleStageStoredValue(item) || item.stage) as Sample['stage'] | undefined) ?? 'Не указан'
     const stage = stageKey(item)
     const inspection = inspectionKey(item)
     const parentCode = item.parentId ? samples.find((parent) => parent.id === item.parentId)?.code : ''
@@ -51,7 +52,7 @@ export function filterSamples(
     if (query && !haystack.includes(query)) continue
     const typeMatches = filters.sampleType === ALL_SAMPLE_TYPES || filters.sampleType === sampleType || filters.sampleType === typeText
     const stageMatches = filters.stage === ALL_SAMPLE_STAGES || filters.stage === stage || filters.stage === storedStage
-    const inspectionMatches = filters.inspection === ALL_SAMPLE_INSPECTIONS || filters.inspection === inspection || filters.inspection === item.inspection
+    const inspectionMatches = filters.inspection === ALL_SAMPLE_INSPECTIONS || filters.inspection === inspection || filters.inspection === item.inspection || filters.inspection === item.inspectionId
     if (stageMatches && inspectionMatches) {
       bump(counts.sampleType, ALL_SAMPLE_TYPES)
       bump(counts.sampleType, sampleType)

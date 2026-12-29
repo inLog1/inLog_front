@@ -3,7 +3,7 @@ import { useDispatch, useSelector, useStore } from 'react-redux'
 import type { AppDispatch, RootState } from '../../../../app/store/store'
 import { selectSession } from '../../../../entities/session'
 import { personnelApi, type DirectoryDetailResponse } from '../../../../entities/personnel/model/personnelApi'
-import { directoryQueryHttpStatus, isDirectoryQueryDenied } from '../../../../entities/personnel/model/directory-query'
+import { bindDirectoryQuerySession, directoryQueryHttpStatus, isDirectoryQueryAccessDenied, isDirectoryQueryDenied, observeDirectoryQueryAccess } from '../../../../entities/personnel/model/directory-query'
 import {
   sampleInspectionRoleFieldId,
   sampleStageRoleFieldId,
@@ -32,6 +32,7 @@ export function applySampleDirectoryPayload(
   data: DirectoryDetailResponse,
 ): boolean {
   if (!sampleDirectoryWriteCurrent(organizationId, sessionKey, epoch)) return false
+  observeDirectoryQueryAccess({ organizationId, directoryId, sessionKey }, { data, isError: false, isSuccess: true })
   let changed = setSampleDirectoryLabels(directoryId, sampleDirectoryRecordLabels(data.records, data.directory.archived))
   const roleId = roleFieldId(organizationId, data.directory.fields)
   if (roleId) changed = setSampleDirectoryRoles(directoryId, Object.fromEntries(data.records.map(row => [row.id, row.values?.[roleId] ?? '']))) || changed
@@ -43,9 +44,11 @@ export function seedSampleDirectoryFromQuery(
   organizationId: number,
   sessionKey: string,
   epoch: number,
-  cached: { data?: DirectoryDetailResponse; isError: boolean; error?: unknown },
+  cached: { data?: DirectoryDetailResponse; currentData?: DirectoryDetailResponse; isError: boolean; error?: unknown; isFetching?: boolean; isLoading?: boolean; isSuccess?: boolean; status?: string },
 ): boolean {
-  if (cached.isError && isDirectoryQueryDenied(cached.error)) {
+  const identity = { organizationId, directoryId, sessionKey }
+  observeDirectoryQueryAccess(identity, cached)
+  if (isDirectoryQueryAccessDenied(identity) || (cached.isError && isDirectoryQueryDenied(cached.error))) {
     return markSampleDirectoryUnavailable(directoryId, organizationId)
   }
   if (cached.isError) return markSampleDirectoryUnavailable(directoryId, organizationId, true)
@@ -57,9 +60,14 @@ export function applySampleDirectoryQueryFailure(
   directoryId: string,
   organizationId: number,
   reason: unknown,
+  sessionKey = '',
 ): boolean {
+  const identity = { organizationId, directoryId, sessionKey }
+  observeDirectoryQueryAccess(identity, { isError: true, error: reason })
   const status = directoryQueryHttpStatus(reason)
-  if (status === 401 || status === 403 || status === 404) return markSampleDirectoryUnavailable(directoryId, organizationId)
+  if (status === 401 || status === 403 || status === 404 || isDirectoryQueryAccessDenied(identity)) {
+    return markSampleDirectoryUnavailable(directoryId, organizationId)
+  }
   return markSampleDirectoryUnavailable(directoryId, organizationId, true)
 }
 
@@ -68,6 +76,7 @@ export function useSampleDirectoryLabels(organizationId: number, fields: SampleR
   const store = useStore<RootState>()
   const session = useSelector(selectSession)
   const sessionKey = `${session.generation}:${session.subjectId ?? ''}`
+  bindDirectoryQuerySession(sessionKey)
   const [revision, setRevision] = useState(0)
   const ids = [...new Set(fields.flatMap(field => field.filterDirectoryId || field.directoryId ? [field.filterDirectoryId ?? field.directoryId!] : []))].sort().join('|')
 
@@ -103,7 +112,7 @@ export function useSampleDirectoryLabels(organizationId: number, fields: SampleR
             changed = applySampleDirectoryPayload(directoryId, organizationId, sessionKey, epoch, result.value) || changed
             return
           }
-          changed = applySampleDirectoryQueryFailure(directoryId, organizationId, result.reason) || changed
+          changed = applySampleDirectoryQueryFailure(directoryId, organizationId, result.reason, sessionKey) || changed
         })
         if (changed) setRevision(value => value + 1)
       } finally {

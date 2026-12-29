@@ -72,6 +72,15 @@ export function parseDirectoryRecordRef(value?: string): string | undefined {
   return value?.startsWith('@directory:') ? value.slice('@directory:'.length) : undefined
 }
 
+/** Prefer the stored directory ref when the sample DTO still carries a readable label. */
+export function sampleStageStoredValue(sample: { stage?: string; stageId?: string }): string | undefined {
+  return sample.stageId || sample.stage
+}
+
+export function sampleInspectionStoredValue(sample: { inspection?: string; inspectionId?: string }): string {
+  return sample.inspectionId || sample.inspection || ''
+}
+
 export function isSampleTypeClassification(value: string): value is SampleTypeClassification {
   return (SAMPLE_TYPE_CLASSIFICATIONS as readonly string[]).includes(value)
 }

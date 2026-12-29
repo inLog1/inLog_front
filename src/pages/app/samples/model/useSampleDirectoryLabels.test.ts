@@ -3,7 +3,7 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { personnelApi, type DirectoryDetailResponse } from '../../../../entities/personnel/model/personnelApi'
-import { allowedDirectoryQueryData } from '../../../../entities/personnel/model/directory-query'
+import { allowedDirectoryQueryData, resetDirectoryQueryAccess } from '../../../../entities/personnel/model/directory-query'
 import { platformApi } from '../../../../shared/api/platformApi'
 import {
   SAMPLE_DIRECTORY_UNAVAILABLE,
@@ -68,6 +68,7 @@ afterEach(() => {
   server.resetHandlers()
   nextStatus = 200
   resetSampleDirectoryCache()
+  resetDirectoryQueryAccess()
 })
 afterAll(() => server.close())
 

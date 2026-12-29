@@ -314,12 +314,12 @@ function persistStageValue(state: MockState, organizationId: number, raw: string
   if (!raw) return raw as Sample['stage']
   const resolved = resolveSampleStageWrite(state, organizationId, raw, previous)
   if (!('error' in resolved)) return resolved.value as Sample['stage']
-  if (directoryIdentityValue(raw)) {
+  if (directoryIdentityValue(raw) || previous) {
     if (previous) {
       const kept = resolveSampleStageWrite(state, organizationId, previous, previous)
       if (!('error' in kept)) return kept.value as Sample['stage']
     }
-    return raw as Sample['stage']
+    if (directoryIdentityValue(raw)) return raw as Sample['stage']
   }
   const role = sampleStageRoleOf(state, organizationId, raw)
   if (role && previous && sampleStageRoleOf(state, organizationId, previous) === role) {
@@ -337,12 +337,12 @@ function persistInspectionValue(state: MockState, organizationId: number, raw: s
   if (!raw) return raw as Sample['inspection']
   const resolved = resolveSampleInspectionWrite(state, organizationId, raw, previous)
   if (!('error' in resolved)) return resolved.value as Sample['inspection']
-  if (directoryIdentityValue(raw)) {
+  if (directoryIdentityValue(raw) || previous) {
     if (previous) {
       const kept = resolveSampleInspectionWrite(state, organizationId, previous, previous)
       if (!('error' in kept)) return kept.value as Sample['inspection']
     }
-    return raw as Sample['inspection']
+    if (directoryIdentityValue(raw)) return raw as Sample['inspection']
   }
   const role = sampleInspectionRoleOf(state, organizationId, raw)
   if (role && previous && sampleInspectionRoleOf(state, organizationId, previous) === role) {

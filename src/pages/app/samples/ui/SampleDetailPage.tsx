@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   displaySampleStage,
   sampleStageIsDisposed,
+  sampleStageStoredValue,
   sampleTypeOf,
   useGetSampleHistoryQuery,
   useGetSampleQuery,
@@ -122,7 +123,7 @@ function SampleDesk({ organizationId, sampleId }: { organizationId: number; samp
             <section aria-labelledby="sample-relations-title">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
                 <h2 id="sample-relations-title" className="text-base font-semibold">{t('samples.relations.title')}</h2>
-                {canCreate && !sampleStageIsDisposed(sample.stage) ? (
+                {canCreate && !sampleStageIsDisposed(sampleStageStoredValue(sample)) ? (
                   <Button type="button" variant="outline" size="sm" asChild>
                     <Link to={registrationParentHref(href(routes.samples.register(), 'organization'), sample.id)}>
                       <Plus aria-hidden />
@@ -152,7 +153,7 @@ function SampleDesk({ organizationId, sampleId }: { organizationId: number; samp
                           <Link className="font-medium text-primary underline-offset-4 hover:underline" to={hrefFor(child.id)}>{child.code}</Link>
                           <span className="flex items-center gap-2 text-xs text-muted-foreground">
                             {typeLabel(t, child, schema.fields.find(field => field.id === 'sampleType')?.directoryId)}
-                            <SampleStatusBadge value={displaySampleStage(((schema.fields.find(field => field.id === 'stage')?.directoryId ? displaySampleDirectoryValue(schema.fields.find(field => field.id === 'stage')?.directoryId, child.stage ?? '') : child.stage) || undefined) as Sample['stage'] | undefined)} />
+                            <SampleStatusBadge value={displaySampleStage(((schema.fields.find(field => field.id === 'stage')?.directoryId ? displaySampleDirectoryValue(schema.fields.find(field => field.id === 'stage')?.directoryId, sampleStageStoredValue(child) ?? '') : child.stage) || undefined) as Sample['stage'] | undefined)} />
                           </span>
                         </li>
                       ))}

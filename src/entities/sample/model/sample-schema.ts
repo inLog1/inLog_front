@@ -1,3 +1,4 @@
+import { sampleInspectionStoredValue, sampleStageStoredValue } from './catalog'
 import { INHERITED_SAMPLE_FIELDS, sampleStageBusinessValue, sampleTypeOf } from './origin'
 import { cachedSampleDirectoryRole } from './catalog-fields'
 import { starterSampleInspectionRole } from './catalog'
@@ -60,7 +61,7 @@ export function schemaFieldReadonly(field: SampleRegistryField, values: SampleSc
 
 export function initialSchemaValues(sample?: Sample, custom: SampleSchemaValues = {}): SampleSchemaValues {
   if (!sample) return { stage: 'Поступила', inspection: 'Не проведён', ...custom }
-  return { ...Object.fromEntries(Object.entries(sample).filter((entry): entry is [string, string] => typeof entry[1] === 'string')), sampleType: sampleTypeOf(sample) === 'Не указан' ? '' : sampleTypeOf(sample), code: sampleNumericId(sample) || sample.code, stage: sample.stage || 'Поступила', inspection: sample.inspection || 'Не проведён', ...custom, ...sample.documentFieldValues }
+  return { ...Object.fromEntries(Object.entries(sample).filter((entry): entry is [string, string] => typeof entry[1] === 'string')), sampleType: sampleTypeOf(sample) === 'Не указан' ? '' : sampleTypeOf(sample), code: sampleNumericId(sample) || sample.code, stage: sampleStageStoredValue(sample) || 'Поступила', inspection: sampleInspectionStoredValue(sample) || 'Не проведён', ...custom, ...sample.documentFieldValues }
 }
 
 export function validateSampleSchema(config: SampleRegistryConfig, values: SampleSchemaValues): Record<string, string> {

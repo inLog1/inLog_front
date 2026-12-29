@@ -121,6 +121,9 @@ describe('sample registry page', () => {
     expect(typeFilterValues([typeA, typeB, typeA])).toEqual([ALL_SAMPLE_TYPES, 'Не указан', typeA, typeB])
     expect(directoryFilterRecordIds([{ id: 'stage-a' }, { id: 'stage-b' }])).toEqual([first, second])
     expect(resolveDirectoryFilterValue('Карантин', [{ id: 'stage-a', label: 'Карантин' }])).toBe(first)
+    expect(resolveDirectoryFilterValue('Карантин', [{ id: 'stage-a', label: 'Карантин' }, { id: 'stage-b', label: 'Карантин' }])).toBe('Карантин')
+    expect(canonicalDirectoryFacet('Карантин', [{ id: 'stage-a', label: 'Карантин' }, { id: 'stage-b', label: 'Карантин' }])).toBe('Карантин')
+    expect(canonicalDirectoryFacet('@directory:stage-b', [{ id: 'stage-a', label: 'Карантин' }, { id: 'stage-b', label: 'Карантин' }])).toBe(second)
   })
 
   it('filters custom inspection identities and counts without rewriting stored sample values', () => {

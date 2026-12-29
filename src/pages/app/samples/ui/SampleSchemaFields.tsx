@@ -95,7 +95,7 @@ function SchemaField({ field, values, organizationId, editable, registration, co
   const sourceField = fillEntry ? constructorGroups.data?.find(item => item.id === field.constructorRead?.fieldId) : undefined
   const directoryId = field.directoryId || field.filterDirectoryId || sourceField?.directory_id || sourceField?.demo_directory_id || ''
   const directory = useGetDirectoryQuery({ organizationId, directoryId }, { skip: !directoryId || Boolean(field.constructorFieldId) && !newConstructorEntry && !(values[field.id] ?? '').startsWith('@directory:'), pollingInterval: 3000, refetchOnMountOrArgChange: true })
-  const directoryData = allowedDirectoryQueryData(directory)
+  const directoryData = allowedDirectoryQueryData(directory, { organizationId, directoryId })
   const [recordOpen, setRecordOpen] = useState(false)
   useEffect(() => {
     if (newConstructorEntry && !field.constructorRead && field.sourceLabel?.endsWith('→ Вид пробы') && !values[field.id]) {
@@ -112,12 +112,16 @@ function SchemaField({ field, values, organizationId, editable, registration, co
   }, [directoryData, directoryId])
   useEffect(() => {
     if (!['sampleType', 'stage', 'inspection'].includes(field.id) || !value || value.startsWith('@directory:') || !directoryData) return
-    const match = directoryData.records.find(row => row.label === value && !row.archived)
-    if (match) onChange('@directory:' + match.id)
+    const matches = directoryData.records.filter(row => row.label === value && !row.archived)
+    if (matches.length === 1) onChange('@directory:' + matches[0].id)
   }, [directoryData, field.id, onChange, value])
-  const directoryLabel = directoryId ? directoryData?.records.find(row => `@directory:${row.id}` === value || row.label === value)?.label : undefined
-  const directoryValue = directoryData?.records.find(row => !row.archived && row.label === value)?.id
-  const selectValue = directoryValue && !value.startsWith('@directory:') ? `@directory:${directoryValue}` : value
+  const directoryMatches = directoryId ? (directoryData?.records ?? []).filter(row => `@directory:${row.id}` === value || row.id === value) : []
+  const directoryLabelMatches = directoryId && directoryMatches.length === 0 ? (directoryData?.records ?? []).filter(row => row.label === value) : []
+  const directoryLabel = directoryMatches[0]?.label ?? (directoryLabelMatches.length === 1 ? directoryLabelMatches[0].label : undefined)
+  const directoryValue = directoryMatches.length === 0
+    ? (directoryData?.records ?? []).filter(row => !row.archived && row.label === value)
+    : []
+  const selectValue = directoryValue.length === 1 && !value.startsWith('@directory:') ? `@directory:${directoryValue[0].id}` : value
   const readonly = fillEntry ? fillLocked : newConstructorEntry && field.constructorFieldId && !field.constructorAutomatic && field.id !== 'code' ? false : schemaFieldReadonly(field, values, inherited)
   const fillType = fillEntry ? (sourceField?.type === 'date' ? 'date' : sourceField?.type === 'integer' || sourceField?.type === 'decimal' ? 'number' : sourceField?.type === 'dropdown' || directoryId ? 'select' : field.type) : field.type
   const inactive = field.sourceState === 'archived' || field.sourceState === 'missing'
@@ -128,7 +132,7 @@ function SchemaField({ field, values, organizationId, editable, registration, co
   if (field.id === 'stage' && value && !choices.includes(value)) choices.unshift(value)
   const selectClass = compact ? 'h-8' : undefined
   const directoryOptions = [
-    ...(value && !directoryData?.records.some(row => `@directory:${row.id}` === value || row.label === value) ? [{ value, label: 'Ранее выбранное значение недоступно' }] : []),
+    ...(value && !directoryData?.records.some(row => `@directory:${row.id}` === value || row.id === value) && (directoryData?.records ?? []).filter(row => row.label === value).length !== 1 ? [{ value, label: 'Ранее выбранное значение недоступно' }] : []),
     ...(directoryData?.records ?? []).filter(row => !newConstructorEntry || !field.sourceLabel?.endsWith('→ Вид пробы') || row.label === 'Первичная').filter(row => !newConstructorEntry || !field.sourceLabel?.endsWith('→ Тип пробы') || ['Патрубок', 'Фрагмент / темплет', 'Планки'].includes(row.label)).filter(row => {
       if (field.id !== 'stage' || !registration) return true
       const roleField = directoryData?.directory.fields.find(item => item.id.endsWith(':role'))

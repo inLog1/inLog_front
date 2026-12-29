@@ -61,8 +61,18 @@ export type Sample = {
   conditions: string
   location: string
   inspection: SampleInspection
+  /**
+   * Stored inspection directory ref `@directory:{recordId}`.
+   * `inspection` stays the human-readable label for existing consumers.
+   */
+  inspectionId?: string
   inspectionNote: string
   stage?: SampleStage
+  /**
+   * Stored status directory ref `@directory:{recordId}`.
+   * `stage` stays the human-readable label for existing consumers.
+   */
+  stageId?: string
   events: SampleEvent[]
   /** Names of persisted files, keyed by stable schema field id. Content lives in attachments. */
   documentFieldValues?: Record<string, string>

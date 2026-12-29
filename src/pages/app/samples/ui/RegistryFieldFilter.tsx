@@ -15,7 +15,7 @@ export function RegistryFieldFilterInput({ field, value, samples, organizationId
   const { t } = useTranslation()
   const directoryId = field.filterDirectoryId ?? field.directoryId
   const directory = useGetDirectoryQuery({ organizationId, directoryId: directoryId ?? '' }, { skip: !directoryId, pollingInterval: 3000, refetchOnMountOrArgChange: true })
-  const directoryData = allowedDirectoryQueryData(directory)
+  const directoryData = allowedDirectoryQueryData(directory, { organizationId, directoryId: directoryId ?? '' })
   const kind = registryFilterKind(field)
   const id = `sample-filter-${field.id}`
   const label = sampleCatalogLabel(field)

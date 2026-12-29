@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { makeSample } from '../../../../entities/sample/model/fixture'
+import type { Sample } from '../../../../entities/sample'
 import { defaultSampleRegistryConfig, type SampleRegistryField } from './registry-config'
 import { initialSchemaValues, sampleSchemaCardTabs, sampleSchemaGroups, sampleSchemaTabForField, schemaCustomValues, schemaFieldReadonly, schemaFieldRequired, schemaRequiredSystemFields, schemaSystemValues, validateSampleSchema } from './sample-schema'
 
@@ -24,6 +25,10 @@ describe('shared sample card and registration schema', () => {
     supplier.requiredOverride = true
     supplier.label = 'Отправитель'
     const values = initialSchemaValues(makeSample({ supplier: '' }))
+    expect(initialSchemaValues(makeSample({ stage: 'Карантин' as Sample['stage'], stageId: '@directory:stage-b', inspection: 'Карантин' as Sample['inspection'], inspectionId: '@directory:insp-b' }))).toMatchObject({
+      stage: '@directory:stage-b',
+      inspection: '@directory:insp-b',
+    })
     expect(validateSampleSchema(config, values).supplier).toBe('Заполните поле «Отправитель»')
     expect(validateSampleSchema(config, { ...values, supplier: 'Цех' }).supplier).toBeUndefined()
     supplier.requiredOverride = false

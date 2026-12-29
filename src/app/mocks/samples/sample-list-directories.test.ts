@@ -54,6 +54,8 @@ describe('organization sample status and inspection directories', () => {
     const sample = (registered.body as { sample: Sample }).sample
     expect(sample.stage).toBe('Поступила')
     expect(sample.inspection).toBe('Не проведён')
+    expect(sample.stageId).toBe(`@directory:${sampleStageRecordId(101, 'sample-stage-received')}`)
+    expect(sample.inspectionId).toBe(`@directory:${sampleInspectionRecordId(101, 'sample-inspection-pending')}`)
     const stored = registered.state.samples?.find(item => item.id === sample.id)
     expect(stored?.stage).toBe(`@directory:${sampleStageRecordId(101, 'sample-stage-received')}`)
     expect(stored?.inspection).toBe(`@directory:${sampleInspectionRecordId(101, 'sample-inspection-pending')}`)

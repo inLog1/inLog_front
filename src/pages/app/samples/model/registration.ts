@@ -183,7 +183,7 @@ export function resolveRegistrationParent(
   if (own.length === 0) return { status: 'foreign' }
   const live = own.filter((item) => !item.deletedAt)
   if (live.length === 0) return { status: 'deleted' }
-  const open = live.find((item) => !sampleStageIsDisposed(item.stage))
+  const open = live.find((item) => !sampleStageIsDisposed(item.stageId || item.stage))
   if (!open) return { status: 'disposed' }
   const available = findAvailableParent(records, open.id, organizationId)
   if (!available) return { status: 'missing' }

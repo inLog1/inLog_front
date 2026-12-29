@@ -9,7 +9,9 @@ import {
   displaySampleStage,
   filterSamples,
   flattenSampleTree,
+  sampleInspectionStoredValue,
   sampleRootPageCount,
+  sampleStageStoredValue,
   sliceSampleRoots,
   type Sample,
   type SampleListCounts,
@@ -67,7 +69,10 @@ export function inspectionFilterValues(
   samples: readonly Sample[] = [],
   records: ReadonlyArray<{ id: string; label: string }> = [],
 ): string[] {
-  const stored = samples.flatMap((item) => item.inspection ? [canonicalDirectoryFacet(item.inspection, records)] : [])
+  const stored = samples.flatMap((item) => {
+    const value = sampleInspectionStoredValue(item)
+    return value ? [canonicalDirectoryFacet(value, records)] : []
+  })
   const fallback = extra.length ? [] : [...SAMPLE_INSPECTIONS]
   return uniqueFilterValues([ALL_SAMPLE_INSPECTIONS, ...fallback, ...extra], stored)
 }
@@ -77,7 +82,7 @@ export function stageFilterValues(
   extra: readonly string[] = [],
   records: ReadonlyArray<{ id: string; label: string }> = [],
 ): string[] {
-  const stored = samples.map((item) => canonicalDirectoryFacet(displaySampleStage(item.stage) ?? 'Не указан', records))
+  const stored = samples.map((item) => canonicalDirectoryFacet(displaySampleStage(sampleStageStoredValue(item) as Sample['stage'] | undefined) ?? 'Не указан', records))
   const fallback = extra.length ? [] : [...SAMPLE_STAGES]
   return uniqueFilterValues([ALL_SAMPLE_STAGES, 'Не указан', ...fallback, ...extra], stored)
 }
@@ -86,15 +91,23 @@ export function directoryFilterRecordIds(records: ReadonlyArray<{ id: string }>)
   return records.map((record) => `@directory:${record.id}`)
 }
 
+function uniqueDirectoryRecord(raw: string, records: ReadonlyArray<{ id: string; label: string }>) {
+  const byId = records.find((record) => raw === `@directory:${record.id}` || raw === record.id)
+  if (byId) return byId
+  if (raw.startsWith('@directory:') || raw.startsWith('de:') || raw.startsWith('de-')) return undefined
+  const titled = records.filter((record) => record.label === raw)
+  return titled.length === 1 ? titled[0] : undefined
+}
+
 export function resolveDirectoryFilterValue(raw: string, records: ReadonlyArray<{ id: string; label: string }>): string {
   if (!raw || raw.startsWith('@directory:')) return raw
-  const matched = records.find((record) => record.label === raw)
+  const matched = uniqueDirectoryRecord(raw, records)
   return matched ? `@directory:${matched.id}` : raw
 }
 
 export function canonicalDirectoryFacet(raw: string, records: ReadonlyArray<{ id: string; label: string }>): string {
   if (!raw) return raw
-  const matched = records.find((record) => raw === `@directory:${record.id}` || raw === record.id || raw === record.label)
+  const matched = uniqueDirectoryRecord(raw, records)
   return matched ? `@directory:${matched.id}` : raw
 }
 

@@ -163,7 +163,7 @@ export function ConstructorFillOrigin({ organizationId, config, disabled, state,
 function FillExistingValue({ organizationId, field, value, empty }: { organizationId: number; field?: AdminPanelGroup; value: string; empty: string }) {
   const directoryId = field?.directory_id ?? field?.demo_directory_id ?? ''
   const directory = useGetDirectoryQuery({ organizationId, directoryId }, { skip: !directoryId })
-  const directoryData = allowedDirectoryQueryData(directory)
+  const directoryData = allowedDirectoryQueryData(directory, { organizationId, directoryId })
   const entryId = parseDirectoryRef(value)
   const label = entryId ? directoryData?.records.find(row => row.id === entryId)?.label : undefined
   return <>{label || (entryId && directory.isLoading ? empty : value) || empty}</>
@@ -172,7 +172,7 @@ function FillExistingValue({ organizationId, field, value, empty }: { organizati
 function FillExtraField({ organizationId, field, inputId, value, disabled, requiredLabel, onChange }: { organizationId: number; field?: AdminPanelGroup; inputId: string; value: string; disabled: boolean; requiredLabel: string; onChange: (value: string) => void }) {
   const directoryId = field?.directory_id ?? field?.demo_directory_id ?? ''
   const directory = useGetDirectoryQuery({ organizationId, directoryId }, { skip: !directoryId })
-  const directoryData = allowedDirectoryQueryData(directory)
+  const directoryData = allowedDirectoryQueryData(directory, { organizationId, directoryId })
   const choices = field?.dropdown_choices ?? []
   const label = field?.name_ru || inputId
   return <div className="grid gap-1.5" data-field={inputId}>
@@ -191,7 +191,7 @@ function FillExtraField({ organizationId, field, inputId, value, disabled, requi
 function FillDirectoryAdd({ organizationId, directoryId, disabled, onCreated }: { organizationId: number; directoryId: string; disabled: boolean; onCreated: (id: string) => void }) {
   const { t } = useTranslation()
   const directory = useGetDirectoryQuery({ organizationId, directoryId })
-  const directoryData = allowedDirectoryQueryData(directory)
+  const directoryData = allowedDirectoryQueryData(directory, { organizationId, directoryId })
   const [open, setOpen] = useState(false)
   const current = directoryData?.directory
   if (!current?.permissions.create) return null

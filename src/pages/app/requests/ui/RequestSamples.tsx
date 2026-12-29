@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useSelector } from 'react-redux'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { Minus, Plus } from 'lucide-react'
@@ -22,7 +23,8 @@ import {
   type SampleInspection,
 } from '../../../../entities/sample'
 import { useGetDirectoryQuery } from '../../../../entities/personnel'
-import { allowedDirectoryQueryData } from '../../../../entities/personnel/model/directory-query'
+import { allowedDirectoryQueryData, bindDirectoryQuerySession } from '../../../../entities/personnel/model/directory-query'
+import { selectSession } from '../../../../entities/session'
 import { useWorkspaceHref } from '../../../../features/org-project-selector/model/useEnsureOrgProjectParams'
 import { useHasOrganizationGrant } from '../../../../features/org-project-selector/model/useWorkspaceSection'
 import { routes } from '../../../../shared/lib/routes'
@@ -162,8 +164,10 @@ export function RequestSampleField({
   const { t } = useTranslation()
   const registry = useRequestSampleRegistry(organizationId)
   const linked = useLinkedRequestSamples(organizationId, requestId)
+  const session = useSelector(selectSession)
+  bindDirectoryQuerySession(`${session.generation}:${session.subjectId ?? ''}`)
   const sampleTypes = useGetDirectoryQuery({ organizationId, directoryId: sampleTypeDirectoryId(organizationId) }, { refetchOnMountOrArgChange: true })
-  const typeRecords = allowedDirectoryQueryData(sampleTypes)?.records ?? []
+  const typeRecords = allowedDirectoryQueryData(sampleTypes, { organizationId, directoryId: sampleTypeDirectoryId(organizationId) })?.records ?? []
   const ids = sampleIds ?? []
   const [open, setOpen] = useState(false)
   const [generation, setGeneration] = useState(0)

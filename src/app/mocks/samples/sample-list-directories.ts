@@ -135,7 +135,17 @@ function findEntry(state: MockState, kind: ListKind, organizationId: number, raw
   const byId = entries.find((entry) => entry.id === value)
   if (byId) return byId
   if (looksLikeRecordIdentity(value)) return undefined
-  return entries.find((entry) => titleOf(kind, entry, organizationId).toLocaleLowerCase('ru') === value.toLocaleLowerCase('ru'))
+  const titled = entries.filter((entry) => titleOf(kind, entry, organizationId).toLocaleLowerCase('ru') === value.toLocaleLowerCase('ru'))
+  return titled.length === 1 ? titled[0] : undefined
+}
+
+function storedListRef(raw?: string): string | undefined {
+  if (!raw?.trim()) return undefined
+  const value = raw.trim()
+  const recordId = parseDirectoryRecordRef(value)
+  if (recordId) return directoryRecordRef(recordId)
+  if (looksLikeRecordIdentity(value)) return directoryRecordRef(value)
+  return undefined
 }
 
 function legacyListRole(kind: ListKind, raw: string): string | undefined {
@@ -205,10 +215,14 @@ export function sampleInspectionRoleOf(state: MockState, organizationId: number,
 }
 
 export function projectSampleListLabels(state: MockState, sample: Sample): Sample {
+  const stageId = storedListRef(sample.stage)
+  const inspectionId = storedListRef(sample.inspection)
   return {
     ...sample,
     stage: (sampleStageLabelOf(state, sample.organizationId, sample.stage) || sample.stage) as Sample['stage'],
     inspection: (sampleInspectionLabelOf(state, sample.organizationId, sample.inspection) || sample.inspection) as Sample['inspection'],
+    ...(stageId ? { stageId } : {}),
+    ...(inspectionId ? { inspectionId } : {}),
   }
 }
 
@@ -312,8 +326,10 @@ export function sampleListRecordUsed(state: MockState, organizationId: number, r
   const inspectionTitle = inspection ? titleOf('inspection', inspection, organizationId) : ''
   if (!stage && !inspection) return false
   return (state.samples ?? []).some((sample) => sample.organizationId === organizationId && !sample.deletedAt && (
-    sample.stage === ref || sample.stage === recordId || (stageTitle !== '' && sample.stage === stageTitle)
-    || sample.inspection === ref || sample.inspection === recordId || (inspectionTitle !== '' && sample.inspection === inspectionTitle)
+    sample.stage === ref || sample.stage === recordId || sample.stageId === ref || sample.stageId === recordId
+    || (stageTitle !== '' && !storedListRef(sample.stage) && sample.stage === stageTitle)
+    || sample.inspection === ref || sample.inspection === recordId || sample.inspectionId === ref || sample.inspectionId === recordId
+    || (inspectionTitle !== '' && !storedListRef(sample.inspection) && sample.inspection === inspectionTitle)
   ))
 }
 

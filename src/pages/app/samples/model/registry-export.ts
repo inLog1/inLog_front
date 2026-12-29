@@ -1,4 +1,4 @@
-import { displaySampleStage, displayWell, sampleTypeOf, type Sample } from '../../../../entities/sample'
+import { displaySampleStage, displayWell, sampleInspectionStoredValue, sampleStageStoredValue, sampleTypeOf, type Sample } from '../../../../entities/sample'
 import { displaySampleDirectoryValue } from './catalog-fields'
 import { sampleCatalogLabel } from './catalog-sync'
 import { sampleDay } from './display'
@@ -12,7 +12,11 @@ export function registryCellValue(sample: Sample, field: SampleRegistryField): s
   if (field.id === 'photo') return sample.photo ?? ''
   if (field.id === 'code') return sampleNumericId(sample) || sample.code
   if (sample.documentFieldValues && field.id in sample.documentFieldValues) return sample.documentFieldValues[field.id]
-  const raw = field.id.startsWith('custom-') ? (sample.customValues ?? {})[field.id] ?? '' : String(sample[field.id as keyof Sample] ?? '')
+  const raw = field.id === 'stage'
+    ? sampleStageStoredValue(sample) ?? ''
+    : field.id === 'inspection'
+      ? sampleInspectionStoredValue(sample)
+      : field.id.startsWith('custom-') ? (sample.customValues ?? {})[field.id] ?? '' : String(sample[field.id as keyof Sample] ?? '')
   return field.directoryId ? displaySampleDirectoryValue(field.directoryId, raw) : raw
 }
 
@@ -22,13 +26,13 @@ export function registryCellText(sample: Sample, field: SampleRegistryField, t: 
   const dash = t('samples.dash')
   if (field.id === 'photo') return value ? 'Фото добавлено' : 'Фото не добавлено'
   if (field.id === 'stage') {
-    const raw = field.directoryId ? displaySampleDirectoryValue(field.directoryId, sample.stage ?? '') : (sample.stage ?? '')
+    const raw = field.directoryId ? displaySampleDirectoryValue(field.directoryId, sampleStageStoredValue(sample) ?? '') : (sample.stage ?? '')
     const stage = displaySampleStage((raw || undefined) as Sample['stage'] | undefined)
     const key = stage ? SAMPLE_STAGE_MESSAGE_KEY[stage] : undefined
     return key ? t(key) : stage || t('samples.stage.unspecified')
   }
   if (field.id === 'inspection') {
-    const inspection = field.directoryId ? displaySampleDirectoryValue(field.directoryId, sample.inspection ?? '') : sample.inspection
+    const inspection = field.directoryId ? displaySampleDirectoryValue(field.directoryId, sampleInspectionStoredValue(sample)) : sample.inspection
     return SAMPLE_INSPECTION_MESSAGE_KEY[inspection] ? t(SAMPLE_INSPECTION_MESSAGE_KEY[inspection]) : inspection
   }
   if (field.id === 'sampleType') {

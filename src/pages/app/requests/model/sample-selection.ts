@@ -6,6 +6,7 @@ import {
   hasSelectedLineage,
   isSampleInspection,
   kindForSampleType,
+  sampleStageIsDisposed,
   sampleTypeOf,
   SAMPLE_STAGES,
   type Sample,
@@ -69,9 +70,9 @@ export function selectableSamples(records: readonly Sample[], filters: SamplePic
   const inspection = filters.inspection.trim()
   return records.filter((sample) => {
     if (sample.deletedAt) return false
-    if (displaySampleStage(sample.stage) === 'Утилизирована') return false
-    if (stage && displaySampleStage(sample.stage) !== stage) return false
-    if (inspection && sample.inspection !== inspection) return false
+    if (displaySampleStage((sample.stageId || sample.stage) as typeof sample.stage) === 'Утилизирована' || sampleStageIsDisposed(sample.stageId || sample.stage)) return false
+    if (stage && displaySampleStage(sample.stage) !== stage && sample.stageId !== stage) return false
+    if (inspection && sample.inspection !== inspection && sample.inspectionId !== inspection) return false
     if (!query) return true
     return searchText(sample, records).includes(query)
   })

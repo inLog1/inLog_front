@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import {
   displaySampleStage,
+  sampleInspectionStoredValue,
+  sampleStageStoredValue,
   type Sample,
   type VisibleSampleTreeRow,
 } from '../../../../entities/sample'
@@ -91,8 +93,8 @@ export function SampleTable({
             </div>
           </TableCell>
           if (field.id === 'photo') return <TableCell {...cellProps(field)} key={field.id} className={registryCellPadding}>{value ? <img src={value} alt="Фото пробы" className="h-8 w-8 rounded-md border border-border object-cover" /> : <span role="img" aria-label="Фото не добавлено" title="Фото не добавлено" className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-muted/40 text-muted-foreground"><ImageIcon className="h-4 w-4" aria-hidden="true" /></span>}</TableCell>
-          if (field.id === 'stage') return <TableCell {...cellProps(field)} key={field.id} className={registryCellPadding}><SampleStatusBadge value={displaySampleStage(((field.directoryId ? displaySampleDirectoryValue(field.directoryId, item.stage ?? '') : item.stage) || undefined) as Sample['stage'] | undefined)} /></TableCell>
-          if (field.id === 'inspection') return <TableCell {...cellProps(field)} key={field.id} className={registryCellPadding}><SampleInspectionBadge value={(field.directoryId ? displaySampleDirectoryValue(field.directoryId, item.inspection ?? '') : item.inspection) as typeof item.inspection} /></TableCell>
+          if (field.id === 'stage') return <TableCell {...cellProps(field)} key={field.id} className={registryCellPadding}><SampleStatusBadge value={displaySampleStage(((field.directoryId ? displaySampleDirectoryValue(field.directoryId, sampleStageStoredValue(item) ?? '') : item.stage) || undefined) as Sample['stage'] | undefined)} /></TableCell>
+          if (field.id === 'inspection') return <TableCell {...cellProps(field)} key={field.id} className={registryCellPadding}><SampleInspectionBadge value={(field.directoryId ? displaySampleDirectoryValue(field.directoryId, sampleInspectionStoredValue(item)) : item.inspection) as typeof item.inspection} /></TableCell>
           const display = registryCellText(item, field, t)
           return <TableCell {...cellProps(field)} key={field.id} className={`truncate ${registryCellPadding}`} title={display}>{display}</TableCell>
         })}<TableCell style={actionsCellStyle()} className={`${registryCellPadding} text-right`} onClick={event => event.stopPropagation()}>

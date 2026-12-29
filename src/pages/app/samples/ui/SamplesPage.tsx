@@ -12,7 +12,9 @@ import {
   SAMPLE_ROOT_PAGE_SIZES,
   SAMPLE_STAGES,
   sampleInspectionDirectoryId,
+  sampleInspectionStoredValue,
   sampleStageDirectoryId,
+  sampleStageStoredValue,
   displaySampleStage,
   sampleTypeOf,
   useDeleteSampleMutation,
@@ -162,9 +164,9 @@ function SamplesDesk({ organizationId, onRegister }: { organizationId: number; o
   const sampleTypeDirectory = useGetDirectoryQuery({ organizationId, directoryId: sampleTypeDirectoryId(organizationId) }, { refetchOnMountOrArgChange: true })
   const sampleStageDirectory = useGetDirectoryQuery({ organizationId, directoryId: sampleStageDirectoryId(organizationId) }, { refetchOnMountOrArgChange: true })
   const sampleInspectionDirectory = useGetDirectoryQuery({ organizationId, directoryId: sampleInspectionDirectoryId(organizationId) }, { refetchOnMountOrArgChange: true })
-  const sampleTypeDirectoryData = allowedDirectoryQueryData(sampleTypeDirectory)
-  const sampleStageDirectoryData = allowedDirectoryQueryData(sampleStageDirectory)
-  const sampleInspectionDirectoryData = allowedDirectoryQueryData(sampleInspectionDirectory)
+  const sampleTypeDirectoryData = allowedDirectoryQueryData(sampleTypeDirectory, { organizationId, directoryId: sampleTypeDirectoryId(organizationId) })
+  const sampleStageDirectoryData = allowedDirectoryQueryData(sampleStageDirectory, { organizationId, directoryId: sampleStageDirectoryId(organizationId) })
+  const sampleInspectionDirectoryData = allowedDirectoryQueryData(sampleInspectionDirectory, { organizationId, directoryId: sampleInspectionDirectoryId(organizationId) })
   const samples = useMemo(() => (data?.samples ?? []).filter((item) => !item.deletedAt), [data, directoryRevision])
   const filterableFields = useMemo(() => registryFields.filter(field => field.filterable && !['sampleType', 'stage', 'inspection'].includes(field.id)), [registryFields])
   const filteredSamples = useMemo(
@@ -192,11 +194,11 @@ function SamplesDesk({ organizationId, onRegister }: { organizationId: number; o
   }, [filters, registryFields, sampleInspectionDirectoryData, sampleStageDirectoryData, sampleTypeDirectoryData])
   const stageKey = useMemo(() => {
     const records = sampleStageDirectoryData?.records ?? []
-    return (sample: Sample) => canonicalDirectoryFacet(displaySampleStage(sample.stage) ?? 'Не указан', records)
+    return (sample: Sample) => canonicalDirectoryFacet(displaySampleStage(sampleStageStoredValue(sample) as Sample['stage'] | undefined) ?? 'Не указан', records)
   }, [sampleStageDirectoryData])
   const inspectionKey = useMemo(() => {
     const records = sampleInspectionDirectoryData?.records ?? []
-    return (sample: Sample) => canonicalDirectoryFacet(sample.inspection, records)
+    return (sample: Sample) => canonicalDirectoryFacet(sampleInspectionStoredValue(sample), records)
   }, [sampleInspectionDirectoryData])
   const view = useMemo(
     () => registryPage(filteredSamples, effectiveFilters, page, pageSize, expanded, collapsed, registryComparator(registryFields, sort, t), sample => sampleTypeLabel(sample), stageKey, inspectionKey),

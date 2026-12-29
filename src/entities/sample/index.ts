@@ -7,6 +7,8 @@ export {
   isSampleType,
   isStarterSampleType,
   parseDirectoryRecordRef,
+  sampleInspectionStoredValue,
+  sampleStageStoredValue,
   sampleTypeByOptionId,
   sampleTypeClassificationFieldId,
   sampleTypeDirectoryId,
