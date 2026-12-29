@@ -12,7 +12,7 @@ import { createField, createNode, createRecord, listFields, listNodes } from '..
 import { applyConstructorTemplate } from '../constructor/templates'
 import { combinedConstructorData } from '../reports/service'
 import { registryConfig, saveRegistryConfig } from './registry-settings'
-import { readSample, registerSample, registerSubsample, updateSampleSchema } from './service'
+import { listSamples, readSample, registerSample, registerSubsample, updateSampleSchema } from './service'
 
 function login(email = 'owner@example.test', state: MockState = createSeed()) {
   const result = loginWithPassword(state, email, PUBLIC_FIXTURE_PASSWORD)
@@ -533,5 +533,82 @@ describe('constructor binding numericId uniqueness', () => {
     const melt = created.state.constructorRecords.find(row => row.nodeId === node('Плавка').id)!
     expect(nested.state.constructorRecords.filter(row => row.nodeId === node('Плавка').id)).toHaveLength(1)
     expect(nested.state.constructorRecords.some(row => row.id === melt.id)).toBe(true)
+  })
+
+  it('normalizes arbitrary DTO numericId when old stored bindings coexist with new records', () => {
+    const setup = setupChain()
+    const saved = saveFill(setup)
+    const created = registerBoundParent(setup, saved.state, 'H-1')
+    const parent = sampleOf(created)
+    const child = registerSubsample(created.state, setup.token, { ...childInput, parentId: parent.id })
+    expect(child.status, JSON.stringify(child.body)).toBe(201)
+    const subsample = sampleOf(child)
+    const parentRecordId = parent.constructorBinding!.recordId
+    const childRecordId = subsample.constructorBinding!.recordId
+    const storedParentNumericId = childRecordId
+    expect(storedParentNumericId).not.toBe(parentRecordId)
+    const storedParent = child.state.samples?.find(item => item.id === parent.id)
+    const parentHistory = JSON.stringify(storedParent?.events)
+    const parentCode = storedParent?.code
+    const childCode = child.state.samples?.find(item => item.id === subsample.id)?.code
+    const parentRootSnapshot = JSON.stringify(child.state.constructorRecords.find(row => row.id === parentRecordId))
+    const childRootSnapshot = JSON.stringify(child.state.constructorRecords.find(row => row.id === childRecordId))
+    const holeSnapshot = JSON.stringify(child.state.constructorRecords.find(row => row.nodeId === setup.holeId))
+    const legacy = {
+      ...child.state,
+      samples: child.state.samples?.map(item => item.id === parent.id && item.constructorBinding
+        ? { ...item, constructorBinding: { ...item.constructorBinding, numericId: storedParentNumericId } }
+        : item),
+    }
+    expect(legacy.samples?.find(item => item.id === parent.id)?.constructorBinding).toEqual({
+      nodeId: parent.constructorBinding!.nodeId,
+      recordId: parentRecordId,
+      numericId: storedParentNumericId,
+    })
+    expect(legacy.samples?.find(item => item.id === subsample.id)?.constructorBinding?.numericId).toBe(childRecordId)
+
+    const listed = listSamples(legacy, setup.token, setup.org)
+    expect(listed.status).toBe(200)
+    const listedSamples = (listed.body as { samples: Sample[] }).samples
+    const listedParent = listedSamples.find(item => item.id === parent.id)!
+    const listedChild = listedSamples.find(item => item.id === subsample.id)!
+    expect(listedParent.constructorBinding?.numericId).toBe(parentRecordId)
+    expect(listedChild.constructorBinding?.numericId).toBe(childRecordId)
+    expect(listedParent.constructorBinding?.numericId).not.toBe(listedChild.constructorBinding?.numericId)
+
+    const card = readSample(legacy, setup.token, setup.org, parent.id)
+    expect(card.status).toBe(200)
+    expect((card.body as { sample: Sample }).sample.constructorBinding).toEqual(listedParent.constructorBinding)
+    const childCard = readSample(legacy, setup.token, setup.org, subsample.id)
+    expect((childCard.body as { sample: Sample }).sample.constructorBinding).toEqual(listedChild.constructorBinding)
+
+    const updated = updateSampleSchema(legacy, setup.token, {
+      organizationId: setup.org,
+      sampleId: parent.id,
+      values: { location: 'Стеллаж 4' },
+      requiredFields: [],
+    })
+    expect(updated.status, JSON.stringify(updated.body)).toBe(200)
+    expect(sampleOf(updated).constructorBinding).toEqual(listedParent.constructorBinding)
+    expect(updated.state.samples?.find(item => item.id === parent.id)?.constructorBinding?.numericId).toBe(storedParentNumericId)
+    expect(updated.state.samples?.find(item => item.id === parent.id)?.constructorBinding?.recordId).toBe(parentRecordId)
+    expect(updated.state.samples?.find(item => item.id === parent.id)?.code).toBe(parentCode)
+    expect(updated.state.samples?.find(item => item.id === subsample.id)?.code).toBe(childCode)
+    expect(JSON.stringify(updated.state.constructorRecords.find(row => row.id === parentRecordId))).toBe(parentRootSnapshot)
+    expect(JSON.stringify(updated.state.constructorRecords.find(row => row.id === childRecordId))).toBe(childRootSnapshot)
+    expect(JSON.stringify(updated.state.constructorRecords.find(row => row.nodeId === setup.holeId))).toBe(holeSnapshot)
+    expect(JSON.stringify(legacy.samples?.find(item => item.id === parent.id)?.events)).toBe(parentHistory)
+
+    const limited = login('employee.b@example.test', withSampleGrants(legacy, ['g-samples-read']))
+    const early = listSamples(limited.state, limited.token, setup.org)
+    expect(early.status).toBe(200)
+    const earlyParent = (early.body as { samples: Sample[] }).samples.find(item => item.id === parent.id)!
+    const earlyChild = (early.body as { samples: Sample[] }).samples.find(item => item.id === subsample.id)!
+    expect(earlyParent.constructorBinding?.numericId).toBe(parentRecordId)
+    expect(earlyChild.constructorBinding?.numericId).toBe(childRecordId)
+    const earlyCard = readSample(limited.state, limited.token, setup.org, parent.id)
+    expect(earlyCard.status).toBe(200)
+    expect((earlyCard.body as { sample: Sample }).sample.constructorBinding?.numericId).toBe(parentRecordId)
+    expect(limited.state.samples?.find(item => item.id === parent.id)?.constructorBinding?.numericId).toBe(storedParentNumericId)
   })
 })
