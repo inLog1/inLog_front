@@ -366,3 +366,172 @@ describe('subsample constructor binding', () => {
     expect(child.state.samples?.find(item => item.id === subsample.id)?.well).toBe(stored?.well)
   })
 })
+
+function withIdentifier(setup: ReturnType<typeof setupChain>) {
+  const created = createField(setup.state, setup.token, setup.org, { name_en: 'Identifier', name_ru: 'Identifier', type: 'integer', group: setup.sampleId })
+  expect(created.status, JSON.stringify(created.body)).toBe(201)
+  return { ...setup, state: created.state, identifierId: (created.body as { id: number }).id }
+}
+
+function registerBoundParent(setup: ReturnType<typeof setupChain>, state: MockState, holeName: string) {
+  const created = registerSample(state, setup.token, {
+    ...sampleInput,
+    well: holeName,
+    constructorOrigin: fillOrigin(setup, state, {
+      [setup.areaId]: { mode: 'create', values: { [setup.areaName]: 'North-' + holeName } },
+      [setup.padId]: { mode: 'create', values: { [setup.padName]: 'Pad-' + holeName } },
+      [setup.holeId]: { mode: 'create', values: { [setup.holeName]: holeName } },
+    }),
+  })
+  expect(created.status, JSON.stringify(created.body)).toBe(201)
+  return created
+}
+
+function registerChildren(state: MockState, token: string, parentId: string, count: number) {
+  let next = state
+  const children: Sample[] = []
+  for (let index = 0; index < count; index++) {
+    const created = registerSubsample(next, token, { ...childInput, parentId, location: 'Lab-' + (index + 2) })
+    expect(created.status, JSON.stringify(created.body)).toBe(201)
+    children.push(sampleOf(created))
+    next = created.state
+  }
+  return { state: next, children }
+}
+
+function bindingIds(samples: Sample[]) {
+  return samples.map(sample => sample.constructorBinding?.numericId)
+}
+
+function expectUniqueNumericIds(samples: Sample[]) {
+  const ids = bindingIds(samples)
+  expect(ids.every(id => Number.isSafeInteger(id))).toBe(true)
+  expect(new Set(ids).size).toBe(ids.length)
+}
+
+describe('constructor binding numericId uniqueness', () => {
+  it('AC-01 AC-04 AC-07: arbitrary constructor with Identifier keeps unique numericIds for a parent and five subsamples', () => {
+    const setup = withIdentifier(setupChain())
+    const saved = saveFill(setup)
+    const created = registerBoundParent(setup, saved.state, 'H-1')
+    const parent = sampleOf(created)
+    const registrationNumericId = Number(parent.code.match(/(\d+)$/)?.[1])
+    expect(registrationNumericId).toBe(5)
+    expect(parent.constructorBinding?.numericId).toBe(parent.constructorBinding?.recordId)
+    expect(parent.constructorBinding?.numericId).not.toBe(registrationNumericId)
+    const parentRoot = created.state.constructorRecords.find(row => row.id === parent.constructorBinding?.recordId)!
+    expect(parentRoot.values.find(value => value.fieldId === setup.identifierId)?.value).toBe('1')
+    const parentSnapshot = JSON.stringify(parentRoot)
+    const children = registerChildren(created.state, setup.token, parent.id, 5)
+    expect(children.children).toHaveLength(5)
+    expect(children.children[0].code.endsWith('-01')).toBe(true)
+    expect(children.children[4].code.endsWith('-05')).toBe(true)
+    expectUniqueNumericIds([parent, ...children.children])
+    for (const child of children.children) {
+      expect(child.constructorBinding?.recordId).toBeDefined()
+      expect(child.constructorBinding?.recordId).not.toBe(parent.constructorBinding?.recordId)
+      expect(child.constructorBinding?.numericId).toBe(child.constructorBinding?.recordId)
+      expect(child.constructorBinding?.numericId).not.toBe(Number(child.code.match(/(\d+)$/)?.[1]))
+      expect(linkOf(children.state, child.constructorBinding!.recordId, setup.sampleHole)).toBe(linkOf(children.state, parent.constructorBinding!.recordId, setup.sampleHole))
+    }
+    expect(JSON.stringify(children.state.constructorRecords.find(row => row.id === parent.constructorBinding?.recordId))).toBe(parentSnapshot)
+    expect(children.state.samples?.find(item => item.id === parent.id)?.constructorBinding).toEqual(parent.constructorBinding)
+    const reread = readSample(children.state, setup.token, setup.org, parent.id)
+    expect(reread.status).toBe(200)
+    expect((reread.body as { sample: Sample }).sample.constructorBinding).toEqual(parent.constructorBinding)
+    const report = combinedConstructorData(children.state, setup.token, setup.org, [{ group: setup.sampleId, fields: [setup.sampleHole] }])
+    expect(report.status).toBe(200)
+    const objects = (report.body as Array<{ data: { objects: Array<{ id: number }> } }>)[0].data.objects
+    expect(objects.some(row => row.id === parent.constructorBinding?.recordId)).toBe(true)
+    expect(objects.some(row => row.id === children.children[4].constructorBinding?.recordId)).toBe(true)
+  })
+
+  it('AC-02 AC-03 AC-04: arbitrary constructor without Identifier keeps unique numericIds across parents and a later standalone sample', () => {
+    const setup = setupChain()
+    const saved = saveFill(setup)
+    const firstParent = registerBoundParent(setup, saved.state, 'H-1')
+    const parentA = sampleOf(firstParent)
+    const firstChildren = registerChildren(firstParent.state, setup.token, parentA.id, 5)
+    const secondParent = registerBoundParent(setup, firstChildren.state, 'H-2')
+    const parentB = sampleOf(secondParent)
+    const secondChildren = registerChildren(secondParent.state, setup.token, parentB.id, 5)
+    const standalone = registerBoundParent(setup, secondChildren.state, 'H-3')
+    const parentC = sampleOf(standalone)
+    const all = [parentA, ...firstChildren.children, parentB, ...secondChildren.children, parentC]
+    expectUniqueNumericIds(all)
+    for (const sample of all) {
+      expect(sample.constructorBinding?.numericId).toBe(sample.constructorBinding?.recordId)
+    }
+    expect(firstChildren.children[0].code.endsWith('-01')).toBe(true)
+    expect(secondChildren.children[0].code.endsWith('-01')).toBe(true)
+    expect(firstChildren.children[0].constructorBinding?.numericId).not.toBe(secondChildren.children[0].constructorBinding?.numericId)
+    expect(parentC.constructorBinding?.recordId).not.toBe(parentA.constructorBinding?.recordId)
+    expect(linkOf(secondChildren.state, firstChildren.children[0].constructorBinding!.recordId, setup.sampleHole)).toBe(linkOf(firstParent.state, parentA.constructorBinding!.recordId, setup.sampleHole))
+    expect(linkOf(secondChildren.state, secondChildren.children[0].constructorBinding!.recordId, setup.sampleHole)).toBe(linkOf(secondParent.state, parentB.constructorBinding!.recordId, setup.sampleHole))
+  })
+
+  it('AC-04 AC-05 AC-06: second-level subsamples stay unique with Identifier and keep production links', () => {
+    const setup = withIdentifier(setupChain())
+    const saved = saveFill(setup)
+    const created = registerBoundParent(setup, saved.state, 'H-1')
+    const parent = sampleOf(created)
+    const hole = created.state.constructorRecords.find(row => row.nodeId === setup.holeId)!
+    const child = registerSubsample(created.state, setup.token, { ...childInput, parentId: parent.id })
+    expect(child.status, JSON.stringify(child.body)).toBe(201)
+    const subsample = sampleOf(child)
+    const nested = registerChildren(child.state, setup.token, subsample.id, 5)
+    expectUniqueNumericIds([parent, subsample, ...nested.children])
+    for (const grandchild of nested.children) {
+      expect(grandchild.parentId).toBe(subsample.id)
+      expect(grandchild.constructorBinding?.numericId).toBe(grandchild.constructorBinding?.recordId)
+      expect(grandchild.constructorBinding?.recordId).not.toBe(subsample.constructorBinding?.recordId)
+      expect(linkOf(nested.state, grandchild.constructorBinding!.recordId, setup.sampleHole)).toBe('@record:' + hole.id)
+    }
+    expect(nested.state.constructorRecords.filter(row => row.nodeId === setup.holeId)).toHaveLength(1)
+    const storedParent = nested.state.samples?.find(item => item.id === parent.id)
+    expect(storedParent?.constructorBinding).toEqual(parent.constructorBinding)
+    const live = readSample(nested.state, setup.token, setup.org, nested.children[0].id)
+    expect((live.body as { sample: Sample }).sample.customValues?.['custom-hole']).toBe('H-1')
+    expect((live.body as { sample: Sample }).sample.constructorBinding).toEqual(nested.children[0].constructorBinding)
+  })
+
+  it('AC-04 AC-05: steel template keeps registration numericId for the parent and unique subsample bindings', () => {
+    const loginState = login()
+    const schema = applyConstructorTemplate(loginState.state, loginState.token, 102, STEEL_PIPE_TEMPLATE_ID)
+    const node = (name: string) => schema.state.constructorNodes.find(item => item.organizationId === 102 && item.nameRu === name)!
+    const field = (name: string, label: string) => schema.state.constructorFields.find(item => item.nodeId === node(name).id && item.tabId == null && item.nameRu === label)!
+    const draft = (id: number, name: string, values: Record<string, string>) => ({ id, nodeId: node(name).id, values: Object.fromEntries(Object.entries(values).map(([key, value]) => [field(name, key).id, value])) })
+    const values = Object.fromEntries([['Тип пробы', 'Патрубок'], ['Вид пробы', 'Первичная']].map(([key, label]) => {
+      const source = field('Проба', key)
+      return [source.id, directoryRef(schema.state.directoryEntries.find(entry => entry.directoryId === source.directoryId && Object.values(entry.values).includes(label))!.id)]
+    }))
+    const created = registerSample(schema.state, loginState.token, {
+      organizationId: 102, sampleType: 'Другое', field: 'Завод', well: 'Изделие', receivedAt: '2026-12-18', location: 'Склад',
+      constructorOrigin: {
+        nodeId: node('Изделие / заготовка').id, recordId: -5, values, draftRecords: [
+          draft(-5, 'Изделие / заготовка', { 'ID завод-заказчик': '@record:-1', 'ID Партия труб': '@record:-4', 'ID плавка': '@record:-2' }),
+          draft(-6, 'Заготовки партии', { 'ID партия труб': '@record:-4', 'ID заготовка или слиток': '@record:-3' }),
+          draft(-4, 'Партия труб', { Номер: 'Batch' }), draft(-3, 'Заготовка или слиток', { Номер: 'Billet', 'ID Плавка': '@record:-2' }),
+          draft(-2, 'Плавка', { Номер: 'Heat' }), draft(-1, 'Завод-заказчик', { Название: 'Plant' }),
+        ],
+      },
+    })
+    expect(created.status, JSON.stringify(created.body)).toBe(201)
+    const parent = sampleOf(created)
+    const identifier = schema.state.constructorFields.find(item => item.nodeId === node('Проба').id && item.tabId == null && item.nameEn === 'Identifier')!
+    const parentRoot = created.state.constructorRecords.find(row => row.id === parent.constructorBinding?.recordId)!
+    expect(parent.constructorBinding?.numericId).toBe(Number(parent.code.match(/(\d+)$/)?.[1]))
+    expect(parentRoot.values.find(value => value.fieldId === identifier.id)?.value).toBe(String(parent.constructorBinding?.numericId))
+    const children = registerChildren(created.state, loginState.token, parent.id, 5)
+    expectUniqueNumericIds([parent, ...children.children])
+    const nested = registerSubsample(children.state, loginState.token, { organizationId: 102, parentId: children.children[0].id, receivedAt: '2026-12-18', location: 'Склад 3' })
+    expect(nested.status, JSON.stringify(nested.body)).toBe(201)
+    const grandchild = sampleOf(nested)
+    expectUniqueNumericIds([parent, ...children.children, grandchild])
+    expect(grandchild.constructorBinding?.recordId).not.toBe(children.children[0].constructorBinding?.recordId)
+    expect(nested.state.samples?.find(item => item.id === parent.id)?.constructorBinding).toEqual(parent.constructorBinding)
+    const melt = created.state.constructorRecords.find(row => row.nodeId === node('Плавка').id)!
+    expect(nested.state.constructorRecords.filter(row => row.nodeId === node('Плавка').id)).toHaveLength(1)
+    expect(nested.state.constructorRecords.some(row => row.id === melt.id)).toBe(true)
+  })
+})

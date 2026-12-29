@@ -5,7 +5,14 @@ import type { MockState } from '../db/types'
 import type { RegisterSampleInput, Sample } from '../../../entities/sample'
 import type { FlowResult } from '../auth/flow'
 
+function steelSampleRoot(state: MockState, organizationId: number, nodeId: number) {
+  return state.constructorNodes.some(node => node.id === nodeId && node.organizationId === organizationId && node.templateKey === 'steel-node-7')
+}
+
 function constructorBindingNumericId(state: MockState, sample: Sample, record: { id: number; nodeId: number; values: Array<{ fieldId: number; value: string }> }): number {
+  // Arbitrary constructor records are identified by recordId. Sample codes and Identifier
+  // sequences are independent and collide when mixed across parents and subsamples.
+  if (!steelSampleRoot(state, sample.organizationId, record.nodeId)) return record.id
   if (!sample.parentId) return Number(sample.code.match(/(\d+)$/)?.[1])
   const identifier = state.constructorFields.find(field => field.organizationId === sample.organizationId && field.nodeId === record.nodeId && field.tabId == null && field.nameEn === 'Identifier')
   const assigned = identifier ? record.values.find(value => value.fieldId === identifier.id)?.value : undefined
