@@ -8,6 +8,7 @@ import {
   useGetDirectoryQuery,
   useInitializePersonnelWorkspaceMutation,
 } from '../../../entities/personnel'
+import { allowedDirectoryQueryData, isDirectoryQueryAccessDenied } from '../../../entities/personnel/model/directory-query'
 import { Button } from '../../../shared/ui/button'
 import { PageState } from '../../../shared/ui/page'
 import { TabButton } from '../../../shared/ui/tab-button'
@@ -43,6 +44,12 @@ export function ReferenceSection({ organizationId, canConfigureSamples = false }
   const detail = useGetDirectoryQuery(
     { organizationId, directoryId: openDirectoryId ?? '' },
     { skip: openDirectoryId == null },
+  )
+  const detailIdentity = openDirectoryId ? { organizationId, directoryId: openDirectoryId } : undefined
+  const detailData = detailIdentity ? allowedDirectoryQueryData(detail, detailIdentity) : undefined
+  const detailDenied = detailIdentity != null && (
+    isDirectoryQueryAccessDenied(detailIdentity)
+    || (detail.isError && detailData == null)
   )
 
   const setTab = (value: string) => {
@@ -108,8 +115,10 @@ export function ReferenceSection({ organizationId, canConfigureSamples = false }
     closeDirectory()
   }, [directories, list.currentData, list.isFetching, openDirectoryId])
 
-  if (!list.currentData && list.isFetching) return <PageState kind="loading" description={t('directories.loading')} />
-  if (list.isError) {
+  if (!list.currentData && (list.isFetching || list.isLoading || list.isUninitialized)) {
+    return <PageState kind="loading" description={t('directories.loading')} />
+  }
+  if (list.isError || !list.currentData) {
     return (
       <PageState
         kind="error"
@@ -198,16 +207,16 @@ export function ReferenceSection({ organizationId, canConfigureSamples = false }
       ) : null}
 
       {openDirectoryId != null ? (
-        detail.isLoading ? (
+        !detailData && (detail.isLoading || detail.isFetching) ? (
           <PageState kind="loading" description={t('directories.loading')} />
-        ) : detail.data ? (
+        ) : detailData ? (
           <DirectoryEditorPanel
             organizationId={organizationId}
-            directory={detail.data.directory}
-            records={detail.data.records}
-            permissions={detail.data.permissions}
+            directory={detailData.directory}
+            records={detailData.records}
+            permissions={detailData.permissions}
           />
-        ) : detail.isError ? (
+        ) : detail.isError || detailDenied ? (
           <PageState
             kind="error"
             description={t(`directories.errors.${personnelError(detail.error).code}`, { defaultValue: t('directories.errors.generic') })}

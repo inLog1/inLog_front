@@ -16,6 +16,7 @@ export function projectLinkedSamples(
   records: readonly Sample[],
   linkedIds: readonly string[],
   partyOrganizationIds: readonly number[],
+  typeLabel: (sample: Sample) => string = sampleTypeOf,
 ): RequestLinkedSample[] {
   const allowed = new Set(linkedIds)
   const parties = new Set(partyOrganizationIds)
@@ -26,18 +27,18 @@ export function projectLinkedSamples(
   }
   return linkedIds.flatMap((id) => {
     const sample = byId.get(id)
-    return sample ? [projectOne(sample, allowed)] : []
+    return sample ? [projectOne(sample, allowed, typeLabel)] : []
   })
 }
 
-function projectOne(sample: Sample, linkedIds: ReadonlySet<string>): RequestLinkedSample {
+function projectOne(sample: Sample, linkedIds: ReadonlySet<string>, typeLabel: (sample: Sample) => string): RequestLinkedSample {
   const interval = displaySampleInterval(sample)
   const parentId = sample.parentId && linkedIds.has(sample.parentId) ? sample.parentId : undefined
   return {
     id: sample.id,
     organizationId: sample.organizationId,
     code: sample.code,
-    sampleType: sampleTypeOf(sample),
+    sampleType: typeLabel(sample),
     externalCode: sample.externalCode ?? '',
     field: sample.field,
     well: displayWell(sample.well),

@@ -67,9 +67,14 @@ export function materializeOrigin(state: MockState, token: string | null, organi
     candidate = created.state
     if (sample && node.templateKey === 'steel-node-7' && !draft.tabId) {
       const identifier = ownFields(node.id).find(field => field.nameEn === 'Identifier')
-      const numericId = Number(sample.code.match(/(\d+)$/)?.[1])
+      const createdId = ids[String(draft.id)]
+      const created = candidate.constructorRecords.find(row => row.id === createdId)
+      const assigned = created?.values.find(value => value.fieldId === identifier?.id)?.value
+      const numericId = sample.parentId
+        ? Number(assigned && /^\d+$/.test(assigned) ? assigned : createdId)
+        : Number(sample.code.match(/(\d+)$/)?.[1])
       if (!identifier || !Number.isSafeInteger(numericId) || state.constructorRecords.some(row => row.nodeId === node.id && row.organizationId === organizationId && row.values.some(value => value.fieldId === identifier.id && Number(value.value) === numericId))) return { error: fail() }
-      candidate = { ...candidate, constructorRecords: candidate.constructorRecords.map(row => row.id === ids[String(draft.id)] ? { ...row, values: row.values.map(value => value.fieldId === identifier.id ? { ...value, value: String(numericId) } : value) } : row) }
+      candidate = { ...candidate, constructorRecords: candidate.constructorRecords.map(row => row.id === createdId ? { ...row, values: row.values.map(value => value.fieldId === identifier.id ? { ...value, value: String(numericId) } : value) } : row) }
     }
   }
   return { state: candidate, ids, origin: { ...origin, recordId: ids[String(origin.recordId)] ?? origin.recordId, values: Object.fromEntries(Object.entries(origin.values).map(([key, raw]) => { const id = ref(raw); return [key, id == null ? raw : '@record:' + ids[String(id)]] })), draftRecords: undefined } }

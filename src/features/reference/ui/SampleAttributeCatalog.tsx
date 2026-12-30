@@ -12,6 +12,9 @@ import type { SampleStructureOperation } from '../../../entities/sample/model/se
 import { directoryBelongsToSection } from '../../../entities/personnel/model/directory-sections'
 import { useGetDirectoriesQuery } from '../../../entities/personnel/model/personnelApi'
 import type { CatalogAttributeType } from '../../../entities/personnel/model/types'
+import { sampleFieldTypeLockReason, sampleFieldTypeLocked } from '../../../entities/sample/model/field-type-change'
+import { sampleTypeDirectoryId } from '../../../entities/sample/model/catalog'
+import { DirectorySourceActions } from './DirectorySourceActions'
 import { Button } from '../../../shared/ui/button'
 import { Checkbox } from '../../../shared/ui/checkbox'
 import {
@@ -161,6 +164,7 @@ export function SampleAttributeCatalog({
       {editor ? (
         <SampleCatalogEditor
           editor={editor}
+          organizationId={organizationId}
           configFields={config.fields}
           groups={schema.groups}
           directories={directories}
@@ -214,6 +218,7 @@ export function SampleAttributeCatalog({
 
 function SampleCatalogEditor({
   editor,
+  organizationId,
   configFields,
   groups,
   directories,
@@ -222,9 +227,10 @@ function SampleCatalogEditor({
   onSubmit,
 }: {
   editor: Editor
+  organizationId: number
   configFields: SampleRegistryField[]
   groups: { id: string; label: string }[]
-  directories: { id: string; title: string; fields: { id: string; label: string; type: CatalogAttributeType; required: boolean; archived: boolean }[] }[]
+  directories: { id: string; title: string; archived: boolean; permissions: { read: boolean; create: boolean; update: boolean; archive: boolean; delete: boolean; structure: boolean }; fields: { id: string; label: string; type: CatalogAttributeType; required: boolean; archived: boolean }[] }[]
   busy: boolean
   onClose: () => void
   onSubmit: (operation: SampleStructureOperation, message: string) => Promise<void>
@@ -233,7 +239,10 @@ function SampleCatalogEditor({
   const existing = editor.mode === 'edit-field' ? configFields.find((field) => field.id === editor.fieldId) : undefined
   const [label, setLabel] = useState(editor.mode === 'rename-group' ? groups.find((item) => item.id === editor.groupId)?.label ?? '' : existing?.label ?? '')
   const [groupId, setGroupId] = useState(existing?.section ?? groups[0]?.id ?? 'receipt')
-  const [type, setType] = useState<CatalogAttributeType>(existing?.type === 'document' ? 'file' : existing?.type === 'number' || existing?.type === 'date' || existing?.type === 'checkbox' || existing?.type === 'phone' || existing?.type === 'email' ? existing.type : 'text')
+  const typeLocked = Boolean(existing && sampleFieldTypeLocked(existing))
+  const lockReason = existing ? sampleFieldTypeLockReason(existing) : null
+  const [type, setType] = useState<CatalogAttributeType | 'select'>(existing?.type === 'select' ? 'select' : existing?.type === 'document' ? 'file' : existing?.type === 'number' || existing?.type === 'date' || existing?.type === 'checkbox' || existing?.type === 'phone' || existing?.type === 'email' ? existing.type : 'text')
+  const [directoryIdEdit, setDirectoryIdEdit] = useState(existing?.directoryId ?? '')
   const [required, setRequired] = useState(existing?.requiredOverride ?? Boolean(existing?.required))
   const [visible, setVisible] = useState(existing?.visible ?? true)
   const [source, setSource] = useState<'card' | 'attribute' | 'directory'>(existing?.attributeId ? 'attribute' : existing?.directoryId ? 'directory' : 'card')
@@ -251,6 +260,7 @@ function SampleCatalogEditor({
       return
     }
     if (editor.mode === 'edit-field' && existing) {
+      if (!typeLocked && type === 'select' && !directoryIdEdit) return
       await onSubmit({
         type: 'update-field',
         fieldId: existing.id,
@@ -261,6 +271,8 @@ function SampleCatalogEditor({
           requiredOverride: existing.constructorRead ? false : required,
           visible,
           customLabel: true,
+          ...(!typeLocked && type !== 'select' ? { type: sampleFieldType(type as CatalogAttributeType), source: 'card' as const, directoryId: undefined, attributeId: undefined, attributeDirectoryId: undefined } : {}),
+          ...(!typeLocked && type === 'select' && directoryIdEdit ? { type: 'select' as const, source: 'directory' as const, directoryId: directoryIdEdit, sourceName: directories.find(item => item.id === directoryIdEdit)?.title, sourceLabel: directories.find(item => item.id === directoryIdEdit)?.title } : {}),
         },
       }, t('directories.catalog.saved'))
       return
@@ -270,9 +282,9 @@ function SampleCatalogEditor({
     const field: SampleRegistryField = {
       id: `custom-${crypto.randomUUID()}`,
       label: title,
-      type: source === 'directory' ? 'select' : source === 'attribute' && attribute ? sampleFieldType(attribute.field.type) : sampleFieldType(type),
+      type: source === 'directory' || type === 'select' ? 'select' : source === 'attribute' && attribute ? sampleFieldType(attribute.field.type) : sampleFieldType(type as CatalogAttributeType),
       section: sampleGroupId(groupId),
-      source,
+      source: type === 'select' ? 'directory' : source,
       visible,
       filterable: true,
       sortable: true,
@@ -280,7 +292,7 @@ function SampleCatalogEditor({
       requiredOverride: required,
       archived: false,
       ...(source === 'attribute' && attribute ? { attributeId: attribute.field.id, attributeDirectoryId: attribute.directory.id, sourceLabel: `${attribute.directory.title} → ${attribute.field.label}`, sourceName: attribute.field.label, sourceState: 'active' as const, constraints: undefined } : {}),
-      ...(source === 'directory' && directory ? { directoryId: directory.id, sourceLabel: `Справочник: ${directory.title}`, sourceName: directory.title, sourceState: 'active' as const } : {}),
+      ...((source === 'directory' || type === 'select') && (directory || directories.find(item => item.id === directoryIdEdit)) ? { directoryId: (directory ?? directories.find(item => item.id === directoryIdEdit))!.id, sourceLabel: `Справочник: ${(directory ?? directories.find(item => item.id === directoryIdEdit))!.title}`, sourceName: (directory ?? directories.find(item => item.id === directoryIdEdit))!.title, sourceState: 'active' as const } : {}),
     }
     await onSubmit({ type: 'add-field', field }, t('directories.catalog.created'))
   }
@@ -314,13 +326,20 @@ function SampleCatalogEditor({
                       </SelectContent>
                     </Select>
                   </label>
-                  {source === 'card' ? (
+                  {source === 'card' && type !== 'select' ? (
                     <label className="grid gap-1 text-sm">{t('directories.catalog.columns.type')}
                       <Select value={type} onValueChange={(value) => setType(value as CatalogAttributeType)}>
                         <SelectTrigger><SelectValue /></SelectTrigger>
                         <SelectContent>
-                          {(['text', 'number', 'date', 'checkbox', 'file', 'phone', 'email'] as const).map((item) => <SelectItem key={item} value={item}>{t(`directories.catalog.types.${item}`)}</SelectItem>)}
+                          {(['text', 'number', 'date', 'checkbox', 'file', 'phone', 'email', 'select'] as const).map((item) => <SelectItem key={item} value={item}>{t(`directories.catalog.types.${item}`, { defaultValue: item === 'select' ? t('samples.field-source.type-select') : item })}</SelectItem>)}
                         </SelectContent>
+                      </Select>
+                    </label>
+                  ) : source === 'card' && type === 'select' ? (
+                    <label className="grid gap-1 text-sm">{t('directories.samples.source-directory')}
+                      <Select value={directoryIdEdit} onValueChange={setDirectoryIdEdit}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>{directories.map((item) => <SelectItem key={item.id} value={item.id}>{item.title}</SelectItem>)}</SelectContent>
                       </Select>
                     </label>
                   ) : source === 'attribute' ? (
@@ -339,7 +358,31 @@ function SampleCatalogEditor({
                     </label>
                   )}
                 </>
-              ) : <p className="text-xs text-muted-foreground">{t('directories.catalog.field-type-locked')}</p>}
+              ) : typeLocked ? <p className="text-xs text-muted-foreground">{lockReason ? t(`samples.field-source.type-lock-${lockReason}`) : t('directories.catalog.field-type-locked')}</p> : (
+                <>
+                  <label className="grid gap-1 text-sm">{t('directories.catalog.columns.type')}
+                    <Select value={type} onValueChange={(value) => setType(value as CatalogAttributeType | 'select')}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {(['text', 'number', 'date', 'checkbox', 'file', 'phone', 'email', 'select'] as const).map((item) => <SelectItem key={item} value={item}>{t(`directories.catalog.types.${item}`, { defaultValue: item === 'select' ? t('samples.field-source.type-select') : item })}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </label>
+                  {type === 'select' ? (
+                    <label className="grid gap-1 text-sm">{t('directories.samples.source-directory')}
+                      <Select value={directoryIdEdit} onValueChange={setDirectoryIdEdit}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>{directories.map((item) => <SelectItem key={item.id} value={item.id}>{item.title}</SelectItem>)}</SelectContent>
+                      </Select>
+                    </label>
+                  ) : null}
+                </>
+              )}
+              {(() => {
+                const managedId = directoryIdEdit || directoryId || existing?.directoryId || (existing?.id === 'sampleType' ? sampleTypeDirectoryId(organizationId) : '')
+                const managed = directories.find(item => item.id === managedId)
+                return managed ? <DirectorySourceActions organizationId={organizationId} directory={managed as never} showValues onAttributeCreated={() => undefined} /> : null
+              })()}
               <label className="flex items-center gap-2 text-sm"><Checkbox disabled={Boolean(existing?.constructorRead)} checked={!existing?.constructorRead && required} onCheckedChange={(checked) => setRequired(checked === true)} />{t('directories.catalog.columns.required')}</label>
               <label className="flex items-center gap-2 text-sm"><Checkbox checked={visible} onCheckedChange={(checked) => setVisible(checked === true)} />{t('directories.samples.show-column')}</label>
             </>

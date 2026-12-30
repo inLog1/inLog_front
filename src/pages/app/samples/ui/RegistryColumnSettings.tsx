@@ -20,12 +20,14 @@ import { orderedRegistryFields, registryColumnWidth } from '../model/registry-co
 import { sampleCatalogLabel } from '../model/catalog-sync'
 import { removeRegistryField } from '../model/registry-settings-order'
 import type { SampleRegistryConfig, SampleRegistryField } from '../model/registry-config'
-import { SampleFieldSourceForm } from './SampleFieldSourceForm'
+import { SampleFieldEditorDialog } from './SampleFieldEditorDialog'
 import { addOrShowRegistryColumn } from '../model/sample-field-sources'
-import { RegistrySettingsDeleteButton, SortableSettingsRow } from './RegistrySettingsTable'
-import { settingsCheckboxCellClass, settingsCheckboxHeadClass, settingsDeleteCellClass, settingsDeleteHeadClass, settingsDragHeadClass, settingsRegistryFieldHeadClass, settingsRegistryTableClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
+import { SortableSettingsRow } from './RegistrySettingsTable'
+import { RegistryFieldActionsMenu } from './RegistryFieldActionsMenu'
+import { RegistryFieldTypeLabel } from './RegistryFieldTypeLabel'
+import { settingsCheckboxCellClass, settingsCheckboxColHeadClass, settingsCheckboxHeadClass, settingsCompactHeadLabelClass, settingsDeleteCellClass, settingsDeleteHeadClass, settingsDragHeadClass, settingsFieldCellClass, settingsRegistryFieldHeadClass, settingsRegistrySortHeadClass, settingsRegistryTableClass, settingsRegistryTypeHeadClass, settingsRegistryWidthHeadClass, settingsTableContainerClass, settingsTableWrapClass, settingsTypeCellClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
 
-export function RegistryColumnSettings({ organizationId, config, onChange }: { organizationId: number; config: SampleRegistryConfig; onChange: (config: SampleRegistryConfig) => void }) {
+export function RegistryColumnSettings({ organizationId, config, onChange, onEditField, onDraftOpenChange }: { organizationId: number; config: SampleRegistryConfig; onChange: (config: SampleRegistryConfig) => void; onEditField?: (field: SampleRegistryField) => void; onDraftOpenChange?: (open: boolean) => void }) {
   const { t } = useTranslation()
   const columns = orderedRegistryFields(config.fields.filter(field => !field.archived), config.columnOrder)
   const [adding, setAdding] = useState(false)
@@ -44,33 +46,37 @@ export function RegistryColumnSettings({ organizationId, config, onChange }: { o
   return <div className="space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h3 className="text-sm font-semibold">{t('samples.settings.columns-title')}</h3><p className="mt-1 text-sm text-muted-foreground">{t('samples.settings.columns-lead')}</p></div>
-      <Button type="button" size="sm" variant="outline" aria-expanded={adding} onClick={() => setAdding(value => !value)}><Plus className="mr-1.5 h-4 w-4" />{t('samples.settings.add-field')}</Button>
+      <Button type="button" size="sm" variant="outline" aria-expanded={adding} onClick={() => { setAdding(true); onDraftOpenChange?.(true) }}><Plus className="mr-1.5 h-4 w-4" />{t('samples.settings.add-field')}</Button>
     </div>
-    {adding ? <SampleFieldSourceForm config={config} organizationId={organizationId} allowVisibility onCancel={() => setAdding(false)} onSave={field => { onChange(addOrShowRegistryColumn(config, field)); setAdding(false) }} /> : null}
-    <div className="overflow-x-auto rounded-lg border border-border">
-      <Table className={settingsRegistryTableClass}>
+    <SampleFieldEditorDialog open={adding} organizationId={organizationId} config={config} allowVisibility onOpenChange={open => { setAdding(open); onDraftOpenChange?.(open) }} onSave={field => onChange(addOrShowRegistryColumn(config, field))} />
+    <div className={settingsTableWrapClass}>
+      <Table className={settingsRegistryTableClass} wrapperClassName={settingsTableContainerClass}>
         <TableHeader>
           <TableRow>
             <TableHead className={settingsDragHeadClass}><span className="sr-only">{t('samples.settings.drag')}</span></TableHead>
             <TableHead className={settingsRegistryFieldHeadClass}>{t('samples.settings.field')}</TableHead>
-            <TableHead className={settingsCheckboxHeadClass}>{t('samples.settings.visible')}</TableHead>
-            <TableHead>{t('samples.settings.width')}</TableHead>
-            <TableHead className={settingsCheckboxHeadClass}>{t('samples.settings.filter')}</TableHead>
-            <TableHead className={settingsCheckboxHeadClass}>{t('samples.settings.sort')}</TableHead>
-            <TableHead className={settingsDeleteHeadClass}><span className="sr-only">{t('samples.settings.delete')}</span></TableHead>
+            <TableHead className={settingsRegistryTypeHeadClass}>{t('samples.settings.type')}</TableHead>
+            <TableHead className={`${settingsCheckboxColHeadClass} ${settingsCheckboxHeadClass}`}><span className={settingsCompactHeadLabelClass}>{t('samples.settings.visible')}</span></TableHead>
+            <TableHead className={settingsRegistryWidthHeadClass}><span className={settingsCompactHeadLabelClass}>{t('samples.settings.width')}</span></TableHead>
+            <TableHead className={`${settingsCheckboxColHeadClass} ${settingsCheckboxHeadClass}`}><span className={settingsCompactHeadLabelClass}>{t('samples.settings.filter')}</span></TableHead>
+            <TableHead className={`${settingsRegistrySortHeadClass} ${settingsCheckboxHeadClass}`}><span className={settingsCompactHeadLabelClass}>{t('samples.settings.sort')}</span></TableHead>
+            <TableHead className={settingsDeleteHeadClass}><span className={settingsCompactHeadLabelClass}>{t('samples.settings.action')}</span></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={dragEnd}>
             <SortableContext items={columns.map(field => field.id)} strategy={verticalListSortingStrategy}>
               {columns.map(field => <SortableSettingsRow key={field.id} id={field.id} dragLabel={t('samples.settings.drag-column', { name: field.label })}>
-                <TableCell className={`break-words ${field.visible ? '' : 'text-muted-foreground'}`} title={field.sourceLabel}>{sampleCatalogLabel(field)}</TableCell>
+                <TableCell className={`${settingsFieldCellClass} ${field.visible ? '' : 'text-muted-foreground'}`} title={field.sourceLabel}>
+                  <p className="truncate text-sm font-medium">{sampleCatalogLabel(field)}</p>
+                </TableCell>
+                <TableCell className={settingsTypeCellClass}><RegistryFieldTypeLabel field={field} /></TableCell>
                 <TableCell className={settingsCheckboxCellClass}><div className="flex justify-center"><Checkbox aria-label={t('samples.settings.show-column', { name: field.label })} checked={field.visible} onCheckedChange={checked => update(field.id, { visible: checked === true })} /></div></TableCell>
-                <TableCell><ColumnWidth key={`${field.id}-${field.width}`} field={field} onChange={patch => update(field.id, patch)} /></TableCell>
+                <TableCell className="min-w-0"><ColumnWidth key={`${field.id}-${field.width}`} field={field} onChange={patch => update(field.id, patch)} /></TableCell>
                 <TableCell className={settingsCheckboxCellClass}><div className="flex justify-center"><Checkbox aria-label={t('samples.settings.filter-field', { name: field.label })} checked={field.filterable} onCheckedChange={checked => update(field.id, { filterable: checked === true })} /></div></TableCell>
                 <TableCell className={settingsCheckboxCellClass}><div className="flex justify-center"><Checkbox aria-label={t('samples.settings.sort-field', { name: field.label })} checked={field.sortable} onCheckedChange={checked => update(field.id, { sortable: checked === true })} /></div></TableCell>
                 <TableCell className={settingsDeleteCellClass}>
-                  <RegistrySettingsDeleteButton label={t('samples.settings.field-delete-label', { name: field.label })} onClick={() => setPendingDelete(field)} />
+                  <RegistryFieldActionsMenu fieldName={field.label} onEdit={() => onEditField?.(field)} onDelete={() => setPendingDelete(field)} />
                 </TableCell>
               </SortableSettingsRow>)}
             </SortableContext>
@@ -101,5 +107,5 @@ function ColumnWidth({ field, onChange }: { field: SampleRegistryField; onChange
     const width = registryColumnWidth({ ...field, width: value ? Number(value) : undefined })
     setValue(String(width)); onChange({ width })
   }
-  return <Input aria-label={t('samples.settings.column-width', { name: field.label })} type="number" min={64} max={600} step={8} className="h-8 w-16 px-2" value={value} onChange={event => setValue(event.target.value)} onBlur={commit} onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }} />
+  return <Input aria-label={t('samples.settings.column-width', { name: field.label })} type="number" min={64} max={600} step={8} className="h-8 w-full min-w-0 px-2" value={value} onChange={event => setValue(event.target.value)} onBlur={commit} onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }} />
 }

@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import type { Sample } from '../../../../entities/sample'
 import { useGetDirectoryQuery } from '../../../../entities/personnel/model/personnelApi'
+import { allowedDirectoryQueryData } from '../../../../entities/personnel/model/directory-query'
 import { Input } from '../../../../shared/ui/input'
 import { Label } from '../../../../shared/ui/label'
 import { sampleCatalogLabel } from '../model/catalog-sync'
@@ -14,6 +15,7 @@ export function RegistryFieldFilterInput({ field, value, samples, organizationId
   const { t } = useTranslation()
   const directoryId = field.filterDirectoryId ?? field.directoryId
   const directory = useGetDirectoryQuery({ organizationId, directoryId: directoryId ?? '' }, { skip: !directoryId, pollingInterval: 3000, refetchOnMountOrArgChange: true })
+  const directoryData = allowedDirectoryQueryData(directory, { organizationId, directoryId: directoryId ?? '' })
   const kind = registryFilterKind(field)
   const id = `sample-filter-${field.id}`
   const label = sampleCatalogLabel(field)
@@ -28,7 +30,7 @@ export function RegistryFieldFilterInput({ field, value, samples, organizationId
   }
   if (kind === 'choice') {
     const options = directoryId
-      ? (directory.data?.records ?? []).map(row => ({ value: `@directory:${row.id}`, label: `${row.label}${row.archived || directory.data?.directory.archived ? ' (архив)' : ''}` }))
+      ? (directoryData?.records ?? []).map(row => ({ value: `@directory:${row.id}`, label: `${row.label}${row.archived || directoryData?.directory.archived ? ' (архив)' : ''}` }))
       : field.id === 'photo' || field.type === 'checkbox'
         ? [{ value: 'true', label: field.id === 'photo' ? 'Фото добавлено' : 'Да' }, { value: 'false', label: field.id === 'photo' ? 'Фото не добавлено' : 'Нет' }]
         : field.filterOptions?.length ? field.filterOptions.map(value => ({ value, label: value })) : [...new Map(samples.map(sample => [registryFilterValue(sample, field), { value: registryFilterValue(sample, field), label: registryCellText(sample, field, t) }])).values()].filter(option => option.value !== '').sort((a, b) => a.label.localeCompare(b.label, 'ru', { numeric: true }))
@@ -41,7 +43,7 @@ export function RegistryFieldFilterInput({ field, value, samples, organizationId
         ...(selected && selected !== '__legacy__' && selected !== '__empty__' && !options.some(option => option.value === selected) ? [{ value: selected, label: directory.isLoading ? 'Загрузка выбранного значения…' : 'Выбранное значение недоступно' }] : []),
         ...options,
       ]} onChange={next => onChange(next ? { selected: next } : '')} />
-      {directory.isFetching && !directory.data ? <p className="text-xs text-muted-foreground">Загрузка справочника…</p> : null}
+      {directory.isFetching && !directoryData ? <p className="text-xs text-muted-foreground">Загрузка справочника…</p> : null}
       {directory.isError ? <p role="status" className="text-xs text-destructive">Справочник недоступен. <button type="button" className="underline" onClick={() => void directory.refetch()}>Повторить</button></p> : null}
     </div>
   }

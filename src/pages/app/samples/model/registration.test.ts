@@ -4,6 +4,7 @@ import {
   applyInitialParent,
   continueRegistrationDraft,
   emptyRegistrationDraft,
+  inheritedRegistrationFields,
   prepareRegistration,
   registrationChanged,
   registrationFailure,
@@ -154,6 +155,32 @@ describe('manual sample registration', () => {
     expect(foreign.draft.parentCode).toBe('')
     expect(resolveRegistrationParentById([parent], 101, 'missing').status).toBe('missing')
     expect(registrationParentHref('/samples/new?org=101&project=9', 'parent')).toBe('/samples/new?org=101&parent=parent')
+  })
+
+  it('inherits the parent own interval for the next subsample and keeps material independent', () => {
+    const parent = makeSample({
+      id: 'child',
+      organizationId: 101,
+      code: 'PRB-2026-000001-01',
+      parentId: 'parent',
+      sampleType: '@directory:type-core',
+      field: 'Северное',
+      well: '101',
+      formation: 'П1',
+      interval: '1138–1150 м',
+      subsampleInterval: '1140–1141',
+      collectedAt: '2026-09-12',
+      material: 'Цилиндр',
+    })
+    expect(inheritedRegistrationFields(parent)).toEqual({
+      sampleType: '@directory:type-core',
+      field: 'Северное',
+      well: '101',
+      formation: 'П1',
+      interval: '1140–1141',
+      collectedAt: '2026-09-12',
+    })
+    expect(inheritedRegistrationFields(parent)).not.toHaveProperty('material')
   })
 
   it('points a known API failure at the field and keeps an unknown code', () => {

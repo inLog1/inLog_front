@@ -22,6 +22,7 @@ import {
 } from '../../../../entities/sample'
 import type { ConstructorSyncRecord } from '../../../../entities/sample/model/constructor-sync'
 import { useGetDirectoryQuery } from '../../../../entities/personnel/model/personnelApi'
+import { allowedDirectoryQueryData } from '../../../../entities/personnel/model/directory-query'
 import { useHasOrganizationGrant } from '../../../../features/org-project-selector/model/useWorkspaceSection'
 import { RecordDialog } from '../../../../features/reference'
 import { Button } from '../../../../shared/ui/button'
@@ -40,11 +41,12 @@ type Props = {
   state: ConstructorFillState
   activeTab: string
   showMissing?: boolean
+  lockInherited?: boolean
   onChange: (state: ConstructorFillState) => void
   onRevealField: (fieldId: string) => void
 }
 
-export function ConstructorFillOrigin({ organizationId, config, disabled, state, activeTab, showMissing = false, onChange, onRevealField }: Props) {
+export function ConstructorFillOrigin({ organizationId, config, disabled, state, activeTab, showMissing = false, lockInherited = false, onChange, onRevealField }: Props) {
   const { t } = useTranslation()
   const dispatch = useDispatch<AppDispatch>()
   const nodes = useGetAdminPanelNodesQuery({ organizationId })
@@ -89,7 +91,7 @@ export function ConstructorFillOrigin({ organizationId, config, disabled, state,
   return <div className="space-y-3 rounded-lg border border-border bg-card p-4">
     <div>
       <h2 className="text-base font-semibold">{t('samples.constructor-fill.title')}</h2>
-      <p className="text-sm text-muted-foreground">{t('samples.constructor-fill.lead')}</p>
+      <p className="text-sm text-muted-foreground">{t(lockInherited ? 'samples.constructor-fill.inherited-lead' : 'samples.constructor-fill.lead')}</p>
     </div>
     {!canCreate && <p role="status" className="text-sm text-muted-foreground">{t('samples.constructor-fill.no-create')}</p>}
     {ordered.map(slot => {
@@ -102,7 +104,8 @@ export function ConstructorFillOrigin({ organizationId, config, disabled, state,
       }).join(', ')
       const compatible = constructorFillCompatibleRecords(slot, records[slot.nodeId] ?? [], state)
       const matches = constructorFillSuggestMatches(slot, records[slot.nodeId] ?? [], state)
-      const locked = disabled || (!parentReady && slot.depth > 0)
+      const inheritedSlot = lockInherited && slot.depth > 0
+      const locked = disabled || inheritedSlot || (!parentReady && slot.depth > 0)
       const schemaFields = schema.fields.filter(field => field.group === slot.nodeId && (field.structure_element || null) === slot.tabId)
       const selected = (records[slot.nodeId] ?? []).find(row => row.id === choice.recordId && row.tabId === slot.tabId)
       const slotFields = slot.attributes.flatMap(attribute => {
@@ -111,7 +114,7 @@ export function ConstructorFillOrigin({ organizationId, config, disabled, state,
       })
       return <fieldset key={slot.key} id={'constructor-fill-' + slot.key} data-field={'constructor-fill-' + slot.key} className="space-y-3 rounded-md border border-border p-3" disabled={locked}>
         <legend className="px-1 text-sm font-semibold">{constructorFillSlotLabel(schema, slot)}</legend>
-        {slot.depth === 0 ? <p className="text-sm text-muted-foreground">{t('samples.constructor-fill.root-auto')}</p> : <RadioGroup className="flex flex-wrap gap-4" value={choice.mode} onValueChange={mode => {
+        {slot.depth === 0 ? <p className="text-sm text-muted-foreground">{t('samples.constructor-fill.root-auto')}</p> : inheritedSlot ? <p className="text-sm text-muted-foreground">{t('samples.constructor-fill.inherited-record')}</p> : <RadioGroup className="flex flex-wrap gap-4" value={choice.mode} onValueChange={mode => {
           if (mode === 'create' && !canCreate) return
           onChange(constructorFillReplaceChoice(slots, state, slot.key, mode === 'create' ? { mode: 'create', recordId: drafts[slot.key], values: choice.values } : { mode: 'existing', values: {} }, records))
         }}>
@@ -149,7 +152,7 @@ export function ConstructorFillOrigin({ organizationId, config, disabled, state,
           {!slot.attributes.length && !slot.extraFieldIds.length && slot.depth === 0 && <p className="text-sm text-muted-foreground">{t('samples.constructor-fill.root-links-only')}</p>}
           {!slot.attributes.length && !slot.extraFieldIds.length && slot.depth > 0 && <p className="text-sm text-muted-foreground">{t('samples.constructor-fill.create-links-only')}</p>}
         </div>}
-        {matches.length > 0 && choice.mode === 'create' && <div className="rounded-md border border-border bg-muted/30 p-3 text-sm">
+        {matches.length > 0 && choice.mode === 'create' && !inheritedSlot && <div className="rounded-md border border-border bg-muted/30 p-3 text-sm">
           <p>{t('samples.constructor-fill.match-found')}</p>
           <div className="mt-2 flex flex-wrap gap-2">{matches.map(row => <Button key={row.id} type="button" size="sm" variant="outline" onClick={() => onChange(assignConstructorFillRecord(slots, state, slot.key, row.id, records))}>{row.label || '#' + row.id}</Button>)}</div>
         </div>}
@@ -162,37 +165,40 @@ export function ConstructorFillOrigin({ organizationId, config, disabled, state,
 function FillExistingValue({ organizationId, field, value, empty }: { organizationId: number; field?: AdminPanelGroup; value: string; empty: string }) {
   const directoryId = field?.directory_id ?? field?.demo_directory_id ?? ''
   const directory = useGetDirectoryQuery({ organizationId, directoryId }, { skip: !directoryId })
+  const directoryData = allowedDirectoryQueryData(directory, { organizationId, directoryId })
   const entryId = parseDirectoryRef(value)
-  const label = entryId ? directory.data?.records.find(row => row.id === entryId)?.label : undefined
+  const label = entryId ? directoryData?.records.find(row => row.id === entryId)?.label : undefined
   return <>{label || (entryId && directory.isLoading ? empty : value) || empty}</>
 }
 
 function FillExtraField({ organizationId, field, inputId, value, disabled, requiredLabel, onChange }: { organizationId: number; field?: AdminPanelGroup; inputId: string; value: string; disabled: boolean; requiredLabel: string; onChange: (value: string) => void }) {
   const directoryId = field?.directory_id ?? field?.demo_directory_id ?? ''
   const directory = useGetDirectoryQuery({ organizationId, directoryId }, { skip: !directoryId })
+  const directoryData = allowedDirectoryQueryData(directory, { organizationId, directoryId })
   const choices = field?.dropdown_choices ?? []
   const label = field?.name_ru || inputId
   return <div className="grid gap-1.5" data-field={inputId}>
     <Label htmlFor={inputId}>{label}<span className="ml-1 text-destructive" aria-hidden="true">*</span><span className="sr-only">{requiredLabel}</span></Label>
     {directoryId
-      ? <SampleSelect id={inputId} value={value} disabled={disabled || directory.isLoading || directory.isError} emptyLabel="Выберите значение" options={(directory.data?.records ?? []).filter(row => !row.archived || '@directory:' + row.id === value).map(row => ({ value: '@directory:' + row.id, label: row.label, disabled: row.archived }))} onChange={onChange} />
+      ? <SampleSelect id={inputId} value={value} disabled={disabled || directory.isLoading || directory.isError} emptyLabel="Выберите значение" options={(directoryData?.records ?? []).filter(row => !row.archived || '@directory:' + row.id === value).map(row => ({ value: '@directory:' + row.id, label: row.label, disabled: row.archived }))} onChange={onChange} />
       : field?.type === 'dropdown' || choices.length
         ? <SampleSelect id={inputId} value={value} disabled={disabled} emptyLabel="Выберите значение" options={choices.map(choice => ({ value: choice, label: choice }))} onChange={onChange} />
         : field?.type === 'date'
           ? <SampleDateField id={inputId} value={value} disabled={disabled} onChange={onChange} />
           : <Input id={inputId} value={value} disabled={disabled} type={field?.type === 'integer' || field?.type === 'decimal' ? 'number' : 'text'} onChange={event => onChange(event.target.value)} />}
-    {directoryId && directory.data?.directory.permissions.create ? <FillDirectoryAdd organizationId={organizationId} directoryId={directoryId} disabled={disabled} onCreated={id => onChange('@directory:' + id)} /> : null}
+    {directoryId && directoryData?.directory.permissions.create ? <FillDirectoryAdd organizationId={organizationId} directoryId={directoryId} disabled={disabled} onCreated={id => onChange('@directory:' + id)} /> : null}
   </div>
 }
 
 function FillDirectoryAdd({ organizationId, directoryId, disabled, onCreated }: { organizationId: number; directoryId: string; disabled: boolean; onCreated: (id: string) => void }) {
   const { t } = useTranslation()
   const directory = useGetDirectoryQuery({ organizationId, directoryId })
+  const directoryData = allowedDirectoryQueryData(directory, { organizationId, directoryId })
   const [open, setOpen] = useState(false)
-  const current = directory.data?.directory
+  const current = directoryData?.directory
   if (!current?.permissions.create) return null
   return <>
     <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => setOpen(true)}>{t('samples.field-source.new-directory-value')}</Button>
-    {open ? <RecordDialog open organizationId={organizationId} directory={current} records={directory.data?.records ?? []} record={null} onClose={() => setOpen(false)} onCreated={record => onCreated(record.id)} /> : null}
+    {open ? <RecordDialog open organizationId={organizationId} directory={current} records={directoryData?.records ?? []} record={null} onClose={() => setOpen(false)} onCreated={record => onCreated(record.id)} /> : null}
   </>
 }

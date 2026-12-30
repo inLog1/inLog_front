@@ -9,9 +9,10 @@ export function ConstructorAttributeCatalog({ organizationId }: { organizationId
   const { t } = useTranslation()
   const [query, setQuery] = useState('')
   const nodes = useGetAdminPanelNodesQuery({ organizationId })
+  const nodeRows = nodes.currentData
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase()
-    return (nodes.data ?? []).flatMap((node) => {
+    return (nodeRows ?? []).flatMap((node) => {
       const own = (node.structure_element_fields ?? []).map((field) => ({
         id: field.id,
         name: field.name_ru || field.name_en,
@@ -41,10 +42,10 @@ export function ConstructorAttributeCatalog({ organizationId }: { organizationId
         || row.directory.toLowerCase().includes(needle),
       )
     })
-  }, [nodes.data, query])
+  }, [nodeRows, query])
 
-  if (nodes.isLoading) return <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
-  if (nodes.isError) return <p className="text-sm text-destructive">{t('workspace.section-error')}</p>
+  if (!nodeRows && (nodes.isLoading || nodes.isFetching)) return <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
+  if (nodes.isError || !nodeRows) return <p className="text-sm text-destructive">{t('workspace.section-error')}</p>
 
   return (
     <div className="flex min-h-0 flex-col gap-3">

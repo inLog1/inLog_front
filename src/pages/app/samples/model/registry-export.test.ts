@@ -1,12 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { Workbook } from 'exceljs'
 import { makeSample } from '../../../../entities/sample/model/fixture'
 import { defaultSampleRegistryConfig } from './registry-config'
 import { emptyRegistryFilters, registryPage } from './registry-view'
 import { registryCellText, registryComparator, registryCsv, registryExportRows, registryXlsx } from './registry-export'
+import { SAMPLE_DIRECTORY_LOADING, SAMPLE_DIRECTORY_MISSING, SAMPLE_DIRECTORY_UNAVAILABLE, markSampleDirectoryUnavailable, resetSampleDirectoryCache, setSampleDirectoryLabels } from './catalog-fields'
 
 const t = (key: string) => ({ 'samples.dash': '—' }[key] ?? key)
 const fields = defaultSampleRegistryConfig().fields
+afterEach(() => resetSampleDirectoryCache())
 
 describe('sample registry exports', () => {
   it('sorts globally before pagination and exports only filtered rows in table order', () => {
@@ -50,5 +52,17 @@ describe('sample registry exports', () => {
     expect(sheet.getCell('B2').type).toBe(3) // String, never a formula.
     expect(sheet.views[0]).toMatchObject({ state: 'frozen', ySplit: 1 })
     expect(sheet.autoFilter).toBe('A1:B3')
+  })
+
+  it('exports renamed directory labels and separates loading, missing and unavailable states', () => {
+    const field = { ...fields.find(item => item.id === 'sampleType')!, directoryId: 'dir:101:sample-types' }
+    const sample = makeSample({ sampleType: '@directory:entry-1' })
+    expect(registryCellText(sample, field, t)).toBe(SAMPLE_DIRECTORY_LOADING)
+    setSampleDirectoryLabels('dir:101:sample-types', { 'entry-1': 'Керн скважинный' })
+    expect(registryCellText(sample, field, t)).toBe('Керн скважинный')
+    setSampleDirectoryLabels('dir:101:sample-types', {})
+    expect(registryCellText(sample, field, t)).toBe(SAMPLE_DIRECTORY_MISSING)
+    markSampleDirectoryUnavailable('dir:101:sample-types', 101)
+    expect(registryCellText(sample, field, t)).toBe(SAMPLE_DIRECTORY_UNAVAILABLE)
   })
 })

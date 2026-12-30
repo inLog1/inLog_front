@@ -283,19 +283,50 @@ function choiceRecordId(choice: ConstructorFillChoice | undefined): number | und
   return choice?.recordId
 }
 
-export function constructorFillMissing(schema: ConstructorReadSchema, slots: ConstructorFillSlot[], state: ConstructorFillState): string | undefined {
+export function constructorFillMissing(
+  schema: ConstructorReadSchema,
+  slots: ConstructorFillSlot[],
+  state: ConstructorFillState,
+  options?: { deferRootAttributes?: boolean },
+): string | undefined {
   for (const slot of slots) {
     const choice = state[slot.key]
     if (!choice?.recordId) return slot.key
     if (slot.links.some(link => state[link.targetKey]?.recordId == null)) return slot.key
     if (choice.mode === 'create') {
-      const needed = [...slot.attributes.map(item => item.fieldId), ...slot.extraFieldIds]
+      const deferRoot = Boolean(options?.deferRootAttributes && slot.depth === 0)
+      const needed = deferRoot ? [] : [...slot.attributes.map(item => item.fieldId), ...slot.extraFieldIds]
       if (needed.some(id => !(choice.values[String(id)] ?? '').trim())) return slot.key
       const node = schema.nodes.find(item => item.id === slot.nodeId)
-      if ((node?.required_relation_field_ids ?? []).some(id => slot.tabId == null && !slot.links.some(link => link.fieldId === id) && !(choice.values[String(id)] ?? '').trim())) return slot.key
+      if (!deferRoot && (node?.required_relation_field_ids ?? []).some(id => slot.tabId == null && !slot.links.some(link => link.fieldId === id) && !(choice.values[String(id)] ?? '').trim())) return slot.key
     }
   }
   return undefined
+}
+
+/** Batch registration reuses an existing production chain and creates a new root per sample. */
+export function buildBatchConstructorFillOrigin(
+  schema: ConstructorReadSchema,
+  config: SampleRegistryConfig,
+  state: ConstructorFillState,
+): { nodeId: number; recordId: number; values: Record<string, string>; draftRecords: ConstructorDraftRecord[]; fromSchema: true; fill: true; fillSelection: Record<string, number> } {
+  const slots = constructorFillSlots(schema, config)
+  const root = slots.find(slot => slot.depth === 0)
+  if (!root) throw new Error('constructor-fill-root')
+  for (const slot of slots) {
+    if (slot.depth === 0) continue
+    if (state[slot.key]?.mode !== 'existing' || state[slot.key]?.recordId == null) throw new Error('constructor-fill-incomplete')
+  }
+  const next: ConstructorFillState = {
+    ...state,
+    [root.key]: { mode: 'create', recordId: state[root.key]?.recordId ?? constructorFillDraftIds(slots)[root.key], values: { ...(state[root.key]?.values ?? {}) } },
+  }
+  return buildConstructorFillOrigin(schema, config, Object.fromEntries(slots.map(slot => {
+    if (slot.depth === 0) {
+      return [slot.key, { mode: 'create' as const, recordId: next[root.key]!.recordId, values: { ...(next[root.key]?.values ?? {}) } }]
+    }
+    return [slot.key, next[slot.key]!]
+  })), { deferRootAttributes: true })
 }
 
 /** Drafts stay local until registration. Existing IDs are reused; new rows get negative IDs. */
@@ -303,9 +334,10 @@ export function buildConstructorFillOrigin(
   schema: ConstructorReadSchema,
   config: SampleRegistryConfig,
   state: ConstructorFillState,
+  options?: { deferRootAttributes?: boolean },
 ): { nodeId: number; recordId: number; values: Record<string, string>; draftRecords: ConstructorDraftRecord[]; fromSchema: true; fill: true; fillSelection: Record<string, number> } {
   const slots = constructorFillSlots(schema, config)
-  const missing = constructorFillMissing(schema, slots, state)
+  const missing = constructorFillMissing(schema, slots, state, options)
   if (missing) throw new Error('constructor-fill-incomplete')
   const root = slots.find(slot => slot.depth === 0)
   if (!root) throw new Error('constructor-fill-root')
@@ -342,6 +374,35 @@ export function emptyConstructorFillState(slots: ConstructorFillSlot[], options?
   return Object.fromEntries(slots.map(slot => [slot.key, slot.depth === 0 || canCreate
     ? { mode: 'create' as const, recordId: drafts[slot.key], values: {} }
     : { mode: 'existing' as const, values: {} }]))
+}
+
+/** Prefills a subsample form from the parent binding: new root draft, inherited production records by ID. */
+export function constructorFillInheritedState(
+  slots: ConstructorFillSlot[],
+  binding: { nodeId: number; recordId: number },
+  records: Record<number, ConstructorSyncRecord[]>,
+): ConstructorFillState | undefined {
+  const root = slots.find(slot => slot.depth === 0)
+  if (!root || root.nodeId !== binding.nodeId) return undefined
+  const recordAt = (nodeId: number, tabId: number | null, id: number) =>
+    (records[nodeId] ?? []).find(row => row.id === id && row.tabId === tabId)
+  const rootRow = recordAt(binding.nodeId, null, binding.recordId)
+  if (!rootRow) return undefined
+  const drafts = constructorFillDraftIds(slots)
+  const next: ConstructorFillState = {
+    [root.key]: { mode: 'create', recordId: drafts[root.key], values: { ...rootRow.values } },
+  }
+  for (const slot of slots) {
+    if (slot.depth === 0) continue
+    let row: ConstructorSyncRecord | undefined = rootRow
+    for (const step of slot.steps) {
+      const id = originRef(row?.values[String(step.fieldId)] ?? '')
+      row = id == null ? undefined : recordAt(step.targetNodeId, step.targetTabId, id)
+    }
+    if (!row) return undefined
+    next[slot.key] = { mode: 'existing', recordId: row.id, values: {} }
+  }
+  return next
 }
 
 export function assignConstructorFillRecord(slots: ConstructorFillSlot[], state: ConstructorFillState, key: string, recordId: number | undefined, records: Record<number, ConstructorSyncRecord[]>): ConstructorFillState {

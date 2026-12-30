@@ -21,9 +21,11 @@ import { sampleCustomSchemaSections, sampleSchemaGroups, AUTO_FIELDS } from '../
 import { addRegistryGroup, removeRegistryField, removeRegistryGroup, renameRegistryGroup, reorderGroupFields, reorderRegistryGroups } from '../model/registry-settings-order'
 import { registrationSteps, type RegistrationStep, type SampleRegistryConfig, type SampleRegistryField } from '../model/registry-config'
 import { SampleSelect } from './SampleSelect'
+import { RegistryFieldTypeLabel } from './RegistryFieldTypeLabel'
+import { RegistryFieldActionsMenu } from './RegistryFieldActionsMenu'
 import { RegistryGroupDeleteDialog } from './RegistryGroupDeleteDialog'
 import { RegistrySettingsDeleteButton, SortableSettingsGroup, SortableSettingsRow } from './RegistrySettingsTable'
-import { settingsCardFieldHeadClass, settingsCardTableClass, settingsCheckboxCellClass, settingsCheckboxHeadClass, settingsDeleteCellClass, settingsDeleteHeadClass, settingsDragHeadClass, settingsRequiredHeadClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
+import { settingsCardFieldHeadClass, settingsCardGroupHeadClass, settingsCardTableClass, settingsCardTypeHeadClass, settingsCheckboxCellClass, settingsCheckboxHeadClass, settingsCompactHeadLabelClass, settingsCustomFieldHeadClass, settingsCustomGroupHeadClass, settingsCustomTypeHeadClass, settingsDeleteCellClass, settingsDeleteHeadClass, settingsDragHeadClass, settingsFieldCellClass, settingsRequiredHeadClass, settingsSelectCellClass, settingsSelectClass, settingsTableContainerClass, settingsTableWrapClass, settingsTypeCellClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
 
 export function SampleSchemaSettings({ config, onChange, onEditSource }: { config: SampleRegistryConfig; onChange: (next: SampleRegistryConfig) => void; onEditSource: (field: SampleRegistryField) => void }) {
   const { t } = useTranslation()
@@ -83,30 +85,31 @@ export function SampleSchemaSettings({ config, onChange, onEditSource }: { confi
                   }}
                 />
               </div>
-              {visibleFields.length ? <div className="overflow-x-auto rounded-lg border border-border">
-                <Table className={settingsCardTableClass}>
+              {visibleFields.length ? <div className={settingsTableWrapClass}>
+                <Table className={settingsCardTableClass} wrapperClassName={settingsTableContainerClass}>
                   <TableHeader>
                     <TableRow>
                       <TableHead className={settingsDragHeadClass}><span className="sr-only">{t('samples.settings.drag')}</span></TableHead>
                       <TableHead className={settingsCardFieldHeadClass}>{t('samples.settings.field')}</TableHead>
-                      <TableHead>{t('samples.settings.group')}</TableHead>
-                      <TableHead className={`${settingsRequiredHeadClass} ${settingsCheckboxHeadClass}`}>{t('samples.settings.required-column')}</TableHead>
-                      <TableHead className={settingsDeleteHeadClass}><span className="sr-only">{t('samples.settings.delete')}</span></TableHead>
+                      <TableHead className={settingsCardTypeHeadClass}>{t('samples.settings.type')}</TableHead>
+                      <TableHead className={settingsCardGroupHeadClass}>{t('samples.settings.group')}</TableHead>
+                      <TableHead className={`${settingsRequiredHeadClass} ${settingsCheckboxHeadClass}`}><span className={settingsCompactHeadLabelClass}>{t('samples.settings.required-column')}</span></TableHead>
+                      <TableHead className={settingsDeleteHeadClass}><span className={settingsCompactHeadLabelClass}>{t('samples.settings.action')}</span></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={event => dragFields(group.id, event)}>
                       <SortableContext items={visibleFields.map(field => field.id)} strategy={verticalListSortingStrategy}>
                         {visibleFields.map(field => <SortableSettingsRow key={field.id} id={field.id} dragLabel={t('samples.settings.drag-field', { name: field.label })} disabled={searching}>
-                          <TableCell>
-                            <div className="space-y-1">
-                              <Input className="h-9" aria-label={t('samples.settings.field-name', { name: field.label })} value={field.label} onChange={event => update(field.id, { label: event.target.value, customLabel: true })} onBlur={() => { if (!field.label.trim()) update(field.id, { label: field.sourceName || field.id }) }} />
+                          <TableCell className={settingsFieldCellClass}>
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-medium" title={field.label}>{field.label}</p>
                               {field.constructorRead && <p className="break-words text-xs text-muted-foreground">{field.sourceLabel}{constructorFillEnabled(field) ? ' · ' + t('samples.field-source.constructor-mode-fill') : ' · ' + t('samples.field-source.read-only')}</p>}
-                              {field.constructorRead && <Button type="button" variant="link" className="h-auto px-0 text-xs" onClick={() => onEditSource(field)}>{t('samples.settings.edit-source')}</Button>}
                             </div>
                           </TableCell>
-                          <TableCell>
-                            <SampleSelect aria-label={t('samples.settings.field-group', { name: field.label })} value={field.section} options={groups.map(item => ({ value: item.id, label: item.label }))} onChange={section => update(field.id, { section })} />
+                          <TableCell className={settingsTypeCellClass}><RegistryFieldTypeLabel field={field} /></TableCell>
+                          <TableCell className={settingsSelectCellClass}>
+                            <SampleSelect className={settingsSelectClass} aria-label={t('samples.settings.field-group', { name: field.label })} value={field.section} options={groups.map(item => ({ value: item.id, label: item.label }))} onChange={section => update(field.id, { section })} />
                           </TableCell>
                           <TableCell className={settingsCheckboxCellClass}>
                             <div className="flex justify-center">
@@ -114,7 +117,7 @@ export function SampleSchemaSettings({ config, onChange, onEditSource }: { confi
                             </div>
                           </TableCell>
                           <TableCell className={settingsDeleteCellClass}>
-                            <RegistrySettingsDeleteButton label={t('samples.settings.field-delete-label', { name: field.label })} onClick={() => setPendingDelete(field)} />
+                            <RegistryFieldActionsMenu fieldName={field.label} onEdit={() => onEditSource(field)} onDelete={() => setPendingDelete(field)} />
                           </TableCell>
                         </SortableSettingsRow>)}
                       </SortableContext>
@@ -127,7 +130,7 @@ export function SampleSchemaSettings({ config, onChange, onEditSource }: { confi
         })}
       </SortableContext>
     </DndContext>
-    <div className="flex gap-2"><Input aria-label={t('samples.settings.new-group-card')} placeholder={t('samples.settings.new-group')} value={newGroup} onChange={event => setNewGroup(event.target.value)} /><Button type="button" variant="outline" disabled={!newGroup.trim()} onClick={() => { onChange(addRegistryGroup(config, newGroup)); setNewGroup('') }}>{t('samples.settings.add-group')}</Button></div>
+    <div className="flex gap-2"><Input aria-label={t('samples.settings.new-group-card')} placeholder={t('samples.settings.new-group')} value={newGroup} onChange={event => setNewGroup(event.target.value)} onKeyDown={event => { if (event.key !== 'Enter' || event.nativeEvent.isComposing) return; event.preventDefault(); if (!newGroup.trim()) return; onChange(addRegistryGroup(config, newGroup)); setNewGroup('') }} /><Button type="button" variant="outline" disabled={!newGroup.trim()} onClick={() => { onChange(addRegistryGroup(config, newGroup)); setNewGroup('') }}>{t('samples.settings.add-group')}</Button></div>
     {customSections.map(section => {
       const subsections = section.subsections.map(subsection => ({ ...subsection, fields: subsection.fields.filter(matches) })).filter(subsection => !searching || subsection.fields.length)
       if (searching && !subsections.length) return null
@@ -141,31 +144,33 @@ export function SampleSchemaSettings({ config, onChange, onEditSource }: { confi
             <h4 className="min-w-40 flex-1 text-sm font-medium">{subsection.label}</h4>
             <span className="text-sm text-muted-foreground">{subsection.fields.length}</span>
           </div>
-          {subsection.fields.length ? <div className="overflow-x-auto rounded-lg border border-border">
-            <Table className={settingsCardTableClass}>
+          {subsection.fields.length ? <div className={settingsTableWrapClass}>
+            <Table className={settingsCardTableClass} wrapperClassName={settingsTableContainerClass}>
               <TableHeader>
                 <TableRow>
                   <TableHead className={settingsDragHeadClass}><span className="sr-only">{t('samples.settings.drag')}</span></TableHead>
-                  <TableHead className={settingsCardFieldHeadClass}>{t('samples.settings.field')}</TableHead>
-                  <TableHead>{t('samples.settings.subsection')}</TableHead>
-                  <TableHead className={settingsDeleteHeadClass}><span className="sr-only">{t('samples.settings.delete')}</span></TableHead>
+                  <TableHead className={settingsCustomFieldHeadClass}>{t('samples.settings.field')}</TableHead>
+                  <TableHead className={settingsCustomTypeHeadClass}>{t('samples.settings.type')}</TableHead>
+                  <TableHead className={settingsCustomGroupHeadClass}>{t('samples.settings.subsection')}</TableHead>
+                  <TableHead className={settingsDeleteHeadClass}><span className={settingsCompactHeadLabelClass}>{t('samples.settings.action')}</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={event => dragFields(subsection.id, event)}>
                   <SortableContext items={subsection.fields.map(field => field.id)} strategy={verticalListSortingStrategy}>
                     {subsection.fields.map(field => <SortableSettingsRow key={field.id} id={field.id} dragLabel={t('samples.settings.drag-field', { name: field.label })} disabled={searching}>
-                      <TableCell>
-                        <div className="space-y-1">
-                          <Input className="h-9" aria-label={t('samples.settings.field-name', { name: field.label })} value={field.label} onChange={event => update(field.id, { label: event.target.value, customLabel: true })} onBlur={() => { if (!field.label.trim()) update(field.id, { label: field.sourceName || field.id }) }} />
+                      <TableCell className={settingsFieldCellClass}>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium" title={field.label}>{field.label}</p>
                           {field.constructorRead && <p className="break-words text-xs text-muted-foreground">{field.sourceLabel}{constructorFillEnabled(field) ? ' · ' + t('samples.field-source.constructor-mode-fill') : ' · ' + t('samples.field-source.read-only')}</p>}
                         </div>
                       </TableCell>
-                      <TableCell>
-                        <SampleSelect aria-label={t('samples.settings.field-subsection', { name: field.label })} value={field.section} options={section.subsections.map(item => ({ value: item.id, label: item.label }))} onChange={nextSection => update(field.id, { section: nextSection })} />
+                      <TableCell className={settingsTypeCellClass}><RegistryFieldTypeLabel field={field} /></TableCell>
+                      <TableCell className={settingsSelectCellClass}>
+                        <SampleSelect className={settingsSelectClass} aria-label={t('samples.settings.field-subsection', { name: field.label })} value={field.section} options={section.subsections.map(item => ({ value: item.id, label: item.label }))} onChange={nextSection => update(field.id, { section: nextSection })} />
                       </TableCell>
                       <TableCell className={settingsDeleteCellClass}>
-                        <RegistrySettingsDeleteButton label={t('samples.settings.field-delete-label', { name: field.label })} onClick={() => setPendingDelete(field)} />
+                        <RegistryFieldActionsMenu fieldName={field.label} onEdit={() => onEditSource(field)} onDelete={() => setPendingDelete(field)} />
                       </TableCell>
                     </SortableSettingsRow>)}
                   </SortableContext>

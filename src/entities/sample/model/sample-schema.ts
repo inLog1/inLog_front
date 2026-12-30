@@ -1,4 +1,7 @@
-import { sampleTypeOf } from './origin'
+import { sampleInspectionStoredValue, sampleStageStoredValue } from './catalog'
+import { INHERITED_SAMPLE_FIELDS, sampleStageBusinessValue, sampleTypeOf } from './origin'
+import { cachedSampleDirectoryRole } from './catalog-fields'
+import { starterSampleInspectionRole } from './catalog'
 import type { Sample } from './types'
 import { customSampleSections, registrationSteps, sampleNumericId, type SampleRegistryConfig, type SampleRegistryField } from './registry-config'
 import { isActiveSampleField } from './section-schema'
@@ -43,18 +46,22 @@ export function sampleSchemaTabForField(config: SampleRegistryConfig, fieldId: s
 
 export function schemaFieldRequired(field: SampleRegistryField, values: SampleSchemaValues): boolean {
   if (field.constructorRead || !isActiveSampleField(field) || AUTO_FIELDS.includes(field.id) || field.sourceState === 'archived' || field.sourceState === 'missing') return false
-  if (field.id === 'inspectionNote' && ['С ограничениями', 'Не соответствует'].includes(values.inspection)) return true
-  if (values.stage === 'Запланирован отбор' && ['receivedAt', 'location'].includes(field.id)) return false
+  const inspectionRole = cachedSampleDirectoryRole(values.inspection) ?? (values.inspection ? starterSampleInspectionRole(values.inspection) : undefined) ?? values.inspection
+  const stageRole = cachedSampleDirectoryRole(values.stage) ?? sampleStageBusinessValue(values.stage) ?? values.stage
+  if (field.id === 'inspectionNote' && ['С ограничениями', 'Не соответствует'].includes(inspectionRole)) return true
+  if (stageRole === 'Запланирован отбор' && ['receivedAt', 'location'].includes(field.id)) return false
   return field.requiredOverride ?? Boolean(field.required)
 }
 
 export function schemaFieldReadonly(field: SampleRegistryField, values: SampleSchemaValues, inherited = false): boolean {
-  return field.id === 'code' || Boolean(field.constructorFieldId || field.constructorRead) || Boolean((values['constructor-root-node'] || inherited) && ORIGIN_FIELDS.includes(field.id))
+  if (field.id === 'code' || field.constructorFieldId || field.constructorRead) return true
+  if (values['constructor-root-node'] && ORIGIN_FIELDS.includes(field.id)) return true
+  return inherited && (INHERITED_SAMPLE_FIELDS as readonly string[]).includes(field.id)
 }
 
 export function initialSchemaValues(sample?: Sample, custom: SampleSchemaValues = {}): SampleSchemaValues {
   if (!sample) return { stage: 'Поступила', inspection: 'Не проведён', ...custom }
-  return { ...Object.fromEntries(Object.entries(sample).filter((entry): entry is [string, string] => typeof entry[1] === 'string')), sampleType: sampleTypeOf(sample) === 'Не указан' ? '' : sampleTypeOf(sample), code: sampleNumericId(sample) || sample.code, stage: sample.stage || 'Поступила', inspection: sample.inspection || 'Не проведён', ...custom, ...sample.documentFieldValues }
+  return { ...Object.fromEntries(Object.entries(sample).filter((entry): entry is [string, string] => typeof entry[1] === 'string')), sampleType: sampleTypeOf(sample) === 'Не указан' ? '' : sampleTypeOf(sample), code: sampleNumericId(sample) || sample.code, stage: sampleStageStoredValue(sample) || 'Поступила', inspection: sampleInspectionStoredValue(sample) || 'Не проведён', ...custom, ...sample.documentFieldValues }
 }
 
 export function validateSampleSchema(config: SampleRegistryConfig, values: SampleSchemaValues): Record<string, string> {

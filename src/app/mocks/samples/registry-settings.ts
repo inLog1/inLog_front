@@ -8,6 +8,11 @@ import type { MockState } from '../db/types'
 import { enter, done, problem } from '../personnel/gate'
 import { compatibleSampleRegistryConfig, customSampleSections, defaultSampleRegistryConfig, registrationSteps, type SampleRegistryConfig } from '../../../entities/sample/model/registry-config'
 import { applySampleStructureOperation, sampleFieldHasStoredData, validateSampleRegistryWrite, type SampleStructureIssue } from '../../../entities/sample/model/registry-structure'
+import { convertSampleFieldValue, sampleFieldStoredValue, sampleFieldStoredValues } from '../../../entities/sample/model/field-type-change'
+import type { Sample } from '../../../entities/sample/model/types'
+import { bindSampleTypeConfig, ensureSampleTypeDirectories } from './sample-type-directory'
+import { bindSampleListConfig, ensureSampleListDirectories } from './sample-list-directories'
+import { directoryRecordRef, parseDirectoryRecordRef } from '../../../entities/sample/model/catalog'
 import type { SampleStructureOperation } from '../../../entities/sample/model/section-schema'
 import { STEEL_PIPE_TEMPLATE_ID } from '../../../entities/admin/model/constructor-steel-template'
 
@@ -25,33 +30,34 @@ export function ensureSampleRegistrySchema(state: MockState, organizationId: num
   if (!state.organizations.some(org => org.id === organizationId)) return state
   const stored = storedRegistryConfig(state, organizationId)
   const next = compatibleSampleRegistryConfig(stored)
-  if (stored && JSON.stringify({ fields: stored.fields, registrationSteps: stored.registrationSteps, stages: stored.stages }) === JSON.stringify({ fields: next.fields, registrationSteps: next.registrationSteps, stages: next.stages })) {
+  const bound = bindSampleListConfig(bindSampleTypeConfig(next, organizationId), organizationId)
+  if (stored && JSON.stringify({ fields: stored.fields, registrationSteps: stored.registrationSteps, stages: stored.stages }) === JSON.stringify({ fields: bound.fields, registrationSteps: bound.registrationSteps, stages: bound.stages })) {
     return state
   }
   return {
     ...state,
     sampleRegistrySettings: {
       ...state.sampleRegistrySettings,
-      [organizationId]: { ...next, revision: stored?.revision ?? 0, constructorEnabled: steelWorkspace(state, organizationId) },
+      [organizationId]: { ...bound, revision: stored?.revision ?? 0, constructorEnabled: steelWorkspace(state, organizationId) },
     },
   }
 }
 
 export function ensureSampleRegistrySchemas(state: MockState): MockState {
-  return state.organizations.reduce((next, organization) => ensureSampleRegistrySchema(next, organization.id), state)
+  return ensureSampleListDirectories(ensureSampleTypeDirectories(state.organizations.reduce((next, organization) => ensureSampleRegistrySchema(next, organization.id), state)))
 }
 
 export function registryConfig(state: MockState, organizationId: number): SampleRegistryConfig {
   const stored = storedRegistryConfig(state, organizationId)
   const compatible = compatibleSampleRegistryConfig(stored)
-  return synchronizeSampleCatalog({
+  return bindSampleListConfig(bindSampleTypeConfig(synchronizeSampleCatalog({
     ...compatible,
     fields: stored && Array.isArray(stored.fields) ? stored.fields : compatible.fields,
     registrationSteps: stored && Array.isArray(stored.registrationSteps) && stored.registrationSteps.length ? registrationSteps(stored) : compatible.registrationSteps,
     customSections: stored ? customSampleSections(stored) : compatible.customSections,
     revision: stored?.revision ?? 0,
     constructorEnabled: steelWorkspace(state, organizationId),
-  }, state.directoryDefinitions.filter(dir => dir.organizationId === organizationId))
+  }, state.directoryDefinitions.filter(dir => dir.organizationId === organizationId)), organizationId), organizationId)
 }
 
 function constructorReadSchema(state: MockState, token: string | null, organizationId: number): ConstructorReadSchema | undefined {
@@ -88,6 +94,7 @@ function structureProblem(state: MockState, issue: SampleStructureIssue) {
   if (issue === 'system-protected') return problem(state, 409, 'sample_field_protected')
   if (issue === 'group-not-empty') return problem(state, 409, 'sample_group_not_empty')
   if (issue === 'type-locked') return problem(state, 409, 'sample_field_type_locked')
+  if (issue === 'incompatible-type') return problem(state, 409, 'sample_field_type_incompatible')
   return problem(state, 400, 'invalid_sample_registry')
 }
 
@@ -119,7 +126,7 @@ export function saveRegistryConfig(state: MockState, token: string | null, organ
   if (config.fields.some(field => !field || typeof field.id !== 'string' || !/^[\w:-]{1,200}$/.test(field.id) || typeof field.label !== 'string' || !field.label.trim() || typeof field.section !== 'string' || !['text','date','number','select','document','constructor','checkbox','phone','email'].includes(field.type) || !['card','attribute','directory','constructor'].includes(field.source))) return bad()
   if (new Set(config.fields.map(field => field.id)).size !== config.fields.length || config.fields.some(field => {
     const definition = defaults.find(item => item.id === field.id)
-    return Boolean(definition) && (!field.system || !(field.type === definition!.type || definition!.source === 'constructor' && field.constructorFieldId != null && field.id !== 'photo'))
+    return Boolean(definition) && !field.system
   })) return bad()
   if (config.fields.some(field => field.system && !defaults.some(item => item.id === field.id)) || config.fields.some(field => field.id === 'photo' && field.source !== 'card')) return bad()
   if (config.fields.some(field => field.constructorFieldId != null && !state.constructorFields.some(source => source.id === field.constructorFieldId && source.organizationId === organizationId && source.nodeId === field.constructorNodeId))) return bad()
@@ -189,7 +196,9 @@ export function saveRegistryConfig(state: MockState, token: string | null, organ
   }
   const issue = validateSampleRegistryWrite(current, config, usageOf(state, organizationId))
   if (issue) return structureProblem(state, issue)
-  const fields = config.fields.map(field => {
+  const converted = convertStoredFieldTypes(state, organizationId, current, config)
+  if ('error' in converted) return structureProblem(state, converted.error)
+  const fields = converted.config.fields.map(field => {
     if (!field.constructorRead) return field
     const source = readSchema && describeConstructorRead(readSchema, field.constructorRead)
     if (!source || source.type !== field.type) return { ...field, sourceState: 'missing' as const }
@@ -200,8 +209,66 @@ export function saveRegistryConfig(state: MockState, token: string | null, organ
     : resolvedRoot?.status === 'ok'
       ? resolvedRoot.nodeId
       : (config.constructorRootNodeId ?? current.constructorRootNodeId)
-  const next = {...config, fields, customSections: config.customSections !== undefined ? customSampleSections(config) : customSampleSections(current), revision: (current.revision ?? 0) + 1, constructorEnabled: current.constructorEnabled, constructorRootNodeId}
-  return done({...state, sampleRegistrySettings: {...state.sampleRegistrySettings, [organizationId]: next}}, 200, next)
+  const next = {...converted.config, fields, customSections: config.customSections !== undefined ? customSampleSections(config) : customSampleSections(current), revision: (current.revision ?? 0) + 1, constructorEnabled: current.constructorEnabled, constructorRootNodeId}
+  return done({...converted.state, sampleRegistrySettings: {...converted.state.sampleRegistrySettings, [organizationId]: next}}, 200, next)
+}
+
+function convertStoredFieldTypes(
+  state: MockState,
+  organizationId: number,
+  current: SampleRegistryConfig,
+  next: SampleRegistryConfig,
+): { state: MockState; config: SampleRegistryConfig } | { error: SampleStructureIssue } {
+  let samples = [...(state.samples ?? [])]
+  const previous = new Map(current.fields.map(field => [field.id, field]))
+  for (const field of next.fields) {
+    const before = previous.get(field.id)
+    if (!before || before.type === field.type) continue
+    const values = sampleFieldStoredValues(field.id, samples.filter(sample => sample.organizationId === organizationId))
+    if (field.type === 'select') {
+      const directoryId = field.directoryId
+      if (!directoryId) return { error: 'invalid' }
+      const records = (state.directoryEntries ?? []).filter(entry => entry.directoryId === directoryId && entry.organizationId === organizationId)
+      const labels = new Map(records.map(entry => {
+        const titleField = state.directoryDefinitions.find(dir => dir.id === directoryId)?.fields.find(item => item.key === 'title')
+        return [((titleField ? entry.values[titleField.id] : Object.values(entry.values)[0]) ?? '').toLocaleLowerCase('ru'), entry]
+      }))
+      for (const value of values) {
+        const ref = parseDirectoryRecordRef(value)
+        if (ref && records.some(entry => entry.id === ref)) continue
+        if (labels.has(value.toLocaleLowerCase('ru'))) continue
+        return { error: 'incompatible-type' }
+      }
+      samples = samples.map(sample => {
+        if (sample.organizationId !== organizationId) return sample
+        const raw = sampleFieldStoredValue(field.id, sample)
+        if (!raw) return sample
+        const ref = parseDirectoryRecordRef(raw)
+        if (ref) return sample
+        const match = labels.get(raw.toLocaleLowerCase('ru'))
+        if (!match) return sample
+        return writeSampleFieldValue(sample, field, directoryRecordRef(match.id))
+      })
+      continue
+    }
+    const directoryId = before.directoryId
+    const labels = Object.fromEntries(((state.directoryEntries ?? []).filter(entry => entry.directoryId === directoryId && entry.organizationId === organizationId)).map(entry => {
+      const titleField = state.directoryDefinitions.find(dir => dir.id === directoryId)?.fields.find(item => item.key === 'title')
+      return [entry.id, (titleField ? entry.values[titleField.id] : Object.values(entry.values)[0]) ?? '']
+    }))
+    samples = samples.map(sample => {
+      if (sample.organizationId !== organizationId) return sample
+      const raw = sampleFieldStoredValue(field.id, sample)
+      if (!raw) return sample
+      return writeSampleFieldValue(sample, field, convertSampleFieldValue(raw, before.type, field.type, labels))
+    })
+  }
+  return { state: { ...state, samples }, config: next }
+}
+
+function writeSampleFieldValue(sample: Sample, field: SampleRegistryConfig['fields'][number], value: string): Sample {
+  if (field.system && field.id in sample) return { ...sample, [field.id]: value }
+  return { ...sample, customValues: { ...sample.customValues, [field.id]: value } }
 }
 
 export function applyRegistryStructure(state: MockState, token: string | null, organizationId: number, raw: unknown) {

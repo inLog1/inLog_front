@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { makeSample } from '../../../../entities/sample/model/fixture'
+import type { Sample } from '../../../../entities/sample'
 import {
+  canonicalDirectoryFacet,
+  directoryFilterRecordIds,
   emptyRegistryFilters,
+  inspectionFilterValues,
   registryPage,
+  resolveDirectoryFilterValue,
   stageFilterValues,
+  typeFilterValues,
 } from './registry-view'
+import { ALL_SAMPLE_INSPECTIONS, ALL_SAMPLE_STAGES, ALL_SAMPLE_TYPES } from '../../../../entities/sample'
 
 const blank = emptyRegistryFilters()
 
@@ -83,5 +90,77 @@ describe('sample registry page', () => {
     expect(values[0]).toBe(blank.stage)
     expect(values).toContain('Передана')
     expect(values.filter((value) => value === 'На исследовании')).toHaveLength(1)
+  })
+
+  it('lists custom, renamed and archived inspection records without collapsing the same role', () => {
+    const custom = '@directory:insp-custom'
+    const renamed = '@directory:insp-renamed'
+    const archived = '@directory:insp-archived'
+    const samples = [
+      makeSample({ id: 'custom', inspection: custom as Sample['inspection'] }),
+      makeSample({ id: 'renamed', inspection: renamed as Sample['inspection'] }),
+      makeSample({ id: 'archived', inspection: archived as Sample['inspection'] }),
+    ]
+    const values = inspectionFilterValues([custom, renamed, archived], samples)
+    expect(values[0]).toBe(ALL_SAMPLE_INSPECTIONS)
+    expect(values).toEqual(expect.arrayContaining([custom, renamed, archived]))
+    expect(values).not.toContain('Соответствует')
+    expect(samples.map((item) => item.inspection)).toEqual([custom, renamed, archived])
+  })
+
+  it('keeps directory type and stage records distinct when they share a system role', () => {
+    const first = '@directory:stage-a'
+    const second = '@directory:stage-b'
+    const typeA = '@directory:type-a'
+    const typeB = '@directory:type-b'
+    const samples = [
+      makeSample({ id: 'a', stage: first as Sample['stage'], sampleType: typeA }),
+      makeSample({ id: 'b', stage: second as Sample['stage'], sampleType: typeB }),
+    ]
+    expect(stageFilterValues(samples, [first, second])).toEqual([ALL_SAMPLE_STAGES, 'Не указан', first, second])
+    expect(typeFilterValues([typeA, typeB, typeA])).toEqual([ALL_SAMPLE_TYPES, 'Не указан', typeA, typeB])
+    expect(directoryFilterRecordIds([{ id: 'stage-a' }, { id: 'stage-b' }])).toEqual([first, second])
+    expect(resolveDirectoryFilterValue('Карантин', [{ id: 'stage-a', label: 'Карантин' }])).toBe(first)
+    expect(resolveDirectoryFilterValue('Карантин', [{ id: 'stage-a', label: 'Карантин' }, { id: 'stage-b', label: 'Карантин' }])).toBe('Карантин')
+    expect(canonicalDirectoryFacet('Карантин', [{ id: 'stage-a', label: 'Карантин' }, { id: 'stage-b', label: 'Карантин' }])).toBe('Карантин')
+    expect(canonicalDirectoryFacet('@directory:stage-b', [{ id: 'stage-a', label: 'Карантин' }, { id: 'stage-b', label: 'Карантин' }])).toBe(second)
+  })
+
+  it('filters custom inspection identities and counts without rewriting stored sample values', () => {
+    const custom = '@directory:insp-custom'
+    const other = '@directory:insp-other'
+    const records = [
+      makeSample({ id: 'match', inspection: custom as Sample['inspection'], events: [{ at: '2026-02-01T00:00:00Z', text: 'a' }] }),
+      makeSample({ id: 'skip', inspection: other as Sample['inspection'], events: [{ at: '2026-02-02T00:00:00Z', text: 'b' }] }),
+    ]
+    const snapshot = records.map((item) => item.inspection)
+    const page = registryPage(records, { ...blank, inspection: custom }, 1, 15, new Set(), new Set())
+    expect(page.filteredCount).toBe(1)
+    expect(page.rows.map((row) => row.sample.id)).toEqual(['match'])
+    expect(page.counts.inspection.get(custom)).toBe(1)
+    expect(page.counts.inspection.get(other)).toBe(1)
+    expect(page.counts.inspection.get(ALL_SAMPLE_INSPECTIONS)).toBe(2)
+    expect(records.map((item) => item.inspection)).toEqual(snapshot)
+  })
+
+  it('matches a stored inspection label to the current directory record without rewriting the sample', () => {
+    const records = [{ id: 'insp-pending', label: 'Не проведён' }]
+    const sample = makeSample({ id: 'legacy', inspection: 'Не проведён' })
+    const page = registryPage(
+      [sample],
+      { ...blank, inspection: '@directory:insp-pending' },
+      1,
+      15,
+      new Set(),
+      new Set(),
+      undefined,
+      undefined,
+      undefined,
+      (item) => canonicalDirectoryFacet(item.inspection, records),
+    )
+    expect(page.filteredCount).toBe(1)
+    expect(page.counts.inspection.get('@directory:insp-pending')).toBe(1)
+    expect(sample.inspection).toBe('Не проведён')
+    expect(inspectionFilterValues(['@directory:insp-pending'], [sample], records)).toEqual([ALL_SAMPLE_INSPECTIONS, '@directory:insp-pending'])
   })
 })

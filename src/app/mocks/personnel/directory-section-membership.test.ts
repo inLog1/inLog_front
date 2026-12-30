@@ -216,6 +216,21 @@ describe('directory section membership', () => {
     expect((readRegistryConfig(kept.state, token, 101).body as typeof current).fields.some((field) => field.directoryId === samplesId)).toBe(true)
   })
 
+  it('keeps directory reads inside the selected organization and hides a foreign lab', () => {
+    const owner = ownerWorkspace()
+    const listed101 = listDirectories(owner.state, owner.token, 101)
+    const listed102 = listDirectories(listed101.state, owner.token, 102)
+    expect(listed101.status).toBe(200)
+    expect(listed102.status).toBe(200)
+    const ids101 = (listed101.body as { directories: Array<{ id: string }> }).directories.map((item) => item.id)
+    const ids102 = (listed102.body as { directories: Array<{ id: string }> }).directories.map((item) => item.id)
+    expect(ids101.every((id) => id.startsWith('dir:101:'))).toBe(true)
+    expect(ids102.every((id) => id.startsWith('dir:102:'))).toBe(true)
+    expect(ids101).not.toEqual(ids102)
+    const employeeB = session('employee.b@example.test', listed102.state)
+    expect(listDirectories(employeeB.state, employeeB.token, 101).status).toBe(403)
+  })
+
   it('does not open another organization catalog or registry for a member of the other lab', () => {
     const owner = ownerWorkspace()
     const created = createDirectoryDefinition(owner.state, owner.token, {

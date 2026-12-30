@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { ALL_SAMPLE_INSPECTIONS, ALL_SAMPLE_STAGES, ALL_SAMPLE_TYPES, filterSamples } from './filters'
+import { sampleTypeOf } from './origin'
 import { makeSample } from './fixture'
+import type { Sample } from './types'
 
 const rows = [
   makeSample({ id: 'a', code: 'A', sampleType: 'Керн', field: 'Северное', stage: 'На хранении', inspection: 'Соответствует' }),
@@ -41,6 +43,29 @@ describe('sample filters', () => {
     expect(result.filtered).toEqual([])
     expect(result.counts.sampleType.size).toBe(0)
     expect(rows.map((item) => item.id)).toEqual(['a', 'b', 'c', 'd'])
+  })
+
+  it('filters directory inspection identities and keeps stored values unchanged', () => {
+    const custom = '@directory:insp-custom'
+    const twin = '@directory:insp-twin'
+    const directoryRows = [
+      makeSample({ id: 'custom', inspection: custom as Sample['inspection'], stage: '@directory:stage-a' as Sample['stage'], sampleType: '@directory:type-a' }),
+      makeSample({ id: 'twin', inspection: twin as Sample['inspection'], stage: '@directory:stage-b' as Sample['stage'], sampleType: '@directory:type-b' }),
+    ]
+    const snapshot = directoryRows.map((item) => ({ inspection: item.inspection, stage: item.stage, sampleType: item.sampleType }))
+    const byInspection = filterSamples(directoryRows, { ...all, inspection: custom })
+    expect(byInspection.filtered.map((item) => item.id)).toEqual(['custom'])
+    expect(byInspection.counts.inspection.get(custom)).toBe(1)
+    expect(byInspection.counts.inspection.get(twin)).toBe(1)
+    const byStage = filterSamples(directoryRows, { ...all, stage: '@directory:stage-b' })
+    expect(byStage.filtered.map((item) => item.id)).toEqual(['twin'])
+    const byType = filterSamples(directoryRows, { ...all, sampleType: '@directory:type-a' })
+    expect(byType.filtered.map((item) => item.id)).toEqual(['custom'])
+    expect(directoryRows.map((item) => ({ inspection: item.inspection, stage: item.stage, sampleType: item.sampleType }))).toEqual(snapshot)
+    const labelled = [makeSample({ id: 'legacy', inspection: 'Не проведён' })]
+    const byRecord = filterSamples(labelled, { ...all, inspection: '@directory:insp-pending' }, sampleTypeOf, sample => sample.stage ?? 'Не указан', () => '@directory:insp-pending')
+    expect(byRecord.filtered.map((item) => item.id)).toEqual(['legacy'])
+    expect(labelled[0]?.inspection).toBe('Не проведён')
   })
 
   it('sorts by registration history ahead of the receipt date', () => {

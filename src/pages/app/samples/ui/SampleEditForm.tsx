@@ -58,7 +58,7 @@ export function SampleEditForm({
   const [changeStatus] = useUpdateSampleStatusMutation()
   const [changeInspection] = useUpdateSampleInspectionMutation()
   const [changePlace] = useUpdateSamplePlaceMutation()
-  const signature = [sample.id, sample.stage ?? '', sample.inspection, sample.inspectionNote, sample.location, sample.receivedAt].join('\u0000')
+  const signature = [sample.id, sample.stageId ?? sample.stage ?? '', sample.inspectionId ?? sample.inspection, sample.inspectionNote, sample.location, sample.receivedAt].join('\u0000')
   const sampleRef = useRef(sample)
   sampleRef.current = sample
 

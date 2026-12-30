@@ -28,6 +28,7 @@ import {
 } from '../../../entities/personnel'
 import type { DirectoryDefinition, DirectoryField, DirectoryPermissions } from '../../../entities/personnel/model/types'
 import type { DirectoryView } from '../../../entities/personnel/model/personnelApi'
+import { allowedDirectoryQueryData } from '../../../entities/personnel/model/directory-query'
 import { cn } from '../../../shared/lib/utils'
 import {
   AlertDialog,
@@ -153,18 +154,21 @@ export function AttributeCatalogTab({
     { organizationId, directoryId: activeDetailId ?? '' },
     { skip: activeDetailId == null },
   )
+  const detailData = activeDetailId
+    ? allowedDirectoryQueryData(detail, { organizationId, directoryId: activeDetailId })
+    : undefined
   const directory = !isAllCatalog && !isSampleCatalog && selected
-    ? detail.currentData?.directory.id === selected.id ? detail.currentData.directory : selected
+    ? detailData?.directory.id === selected.id ? detailData.directory : selected
     : null
   const mutationDirectory = isAllCatalog
-    ? (detail.currentData?.directory.id === focusDirectoryId
-      ? detail.currentData.directory
+    ? (detailData?.directory.id === focusDirectoryId
+      ? detailData.directory
       : sorted.find((item) => item.id === focusDirectoryId) ?? null)
     : directory
   const usageTarget = mutationDirectory ?? directory
-  const usageKnown = detail.currentData?.directory.id === usageTarget?.id
-  const records = usageKnown ? detail.currentData?.records ?? [] : []
-  const usedFieldIds = usageKnown ? detail.currentData?.usedFieldIds ?? [] : []
+  const usageKnown = detailData?.directory.id === usageTarget?.id
+  const records = usageKnown ? detailData?.records ?? [] : []
+  const usedFieldIds = usageKnown ? detailData?.usedFieldIds ?? [] : []
   const usageRecords = records.length > 0 || usedFieldIds.length === 0
     ? records
     : usedFieldIds.map((id) => ({ values: { [id]: '1' } }))

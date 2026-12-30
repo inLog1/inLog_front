@@ -1,11 +1,31 @@
-export type { SampleType, SampleTypeOptionId } from './model/catalog'
+export type { SampleType, SampleTypeClassification, SampleTypeOptionId } from './model/catalog'
 export {
   SAMPLE_TYPES,
   SAMPLE_TYPE_OPTIONS,
+  SAMPLE_TYPE_CLASSIFICATIONS,
+  directoryRecordRef,
   isSampleType,
+  isStarterSampleType,
+  parseDirectoryRecordRef,
+  sampleInspectionStoredValue,
+  sampleStageStoredValue,
   sampleTypeByOptionId,
+  sampleTypeClassificationFieldId,
+  sampleTypeDirectoryId,
   sampleTypeOptionId,
+  sampleTypeRecordId,
+  sampleTypeTitleFieldId,
+  SAMPLE_REGISTRATION_STAGE_ROLES,
+  sampleStageDirectoryId,
+  sampleInspectionDirectoryId,
+  sampleStageRoleFieldId,
+  sampleInspectionRoleFieldId,
+  starterSampleStageRole,
+  starterSampleInspectionRole,
 } from './model/catalog'
+export { sampleDirectoryRole, setSampleDirectoryRoles } from './model/catalog-fields'
+export { sampleFieldTypeLocked, sampleFieldTypeLockReason, sampleFieldTypeChangeIssue, convertSampleFieldValue, sampleFieldStoredValue, sampleFieldStoredValues, USER_FIELD_TYPES } from './model/field-type-change'
+export type { SampleFieldTypeLockReason } from './model/field-type-change'
 export type { SampleCodeCounters, Sample, SampleEvent, SampleInspection, SampleKind, SampleStage } from './model/types'
 export { SAMPLE_INSPECTIONS, SAMPLE_STAGES } from './model/types'
 export {
@@ -24,6 +44,9 @@ export {
   INHERITED_SAMPLE_FIELDS,
   displaySampleInterval,
   displaySampleStage,
+  sampleStageBusinessValue,
+  sampleStageIsDisposed,
+  sampleStageRoleValue,
   displayWell,
   formatSampleDate,
   inheritedSampleOrigin,
@@ -66,16 +89,24 @@ export {
   findSafeDuplicateIds,
   sampleFingerprint,
 } from './model/duplicates'
-export type { SampleBatchInputRow, SampleBatchResult, SampleBatchRow } from './model/batch'
+export type { SampleBatchContext, SampleBatchDirectoryRecord, SampleBatchInputRow, SampleBatchResult, SampleBatchRow } from './model/batch'
 export {
   MAX_BATCH_BYTES,
   MAX_BATCH_ROWS,
   SAMPLE_BATCH_COLUMNS,
+  applySampleBatchDirectoryChoices,
   batchSamples,
   countKnownMarkings,
   inspectBatchFileSize,
   parseSampleBatch,
+  parseSampleBatchCsv,
+  sampleBatchColumnMap,
+  sampleBatchCsvFromPreview,
+  sampleBatchCsvHasParentCodes,
+  sampleBatchDirectoryFields,
+  sampleBatchImportFields,
   sampleBatchTemplateCsv,
+  sampleBatchTemplateRows,
   validateSampleBatchRows,
 } from './model/batch'
 export type {
@@ -165,7 +196,9 @@ export {
   constructorPathKey,
   constructorFillDraftIds,
   buildConstructorFillOrigin,
+  buildBatchConstructorFillOrigin,
   emptyConstructorFillState,
+  constructorFillInheritedState,
   assignConstructorFillRecord,
   constructorFillReplaceChoice,
 } from './model/constructor-fill'

@@ -16,8 +16,10 @@ import {
   isConstructorPath,
   isOrgStructurePath,
   isPersonnelPath,
+  isReferencePath,
   isReportsPath,
   organizationModuleFromPath,
+  selectOrganizationModuleParams,
   isRequestPath,
   isSamplePath,
   omitsWorkspaceAddress,
@@ -193,11 +195,28 @@ describe('workspace context', () => {
     expect(organizationModuleFromPath('/settings/organizations/personnel')).toEqual({ module: 'personnel', organizationId: null })
     expect(organizationModuleFromPath('/settings/organizations/44/org-structure')).toEqual({ module: 'org-structure', organizationId: 44 })
     expect(organizationModuleFromPath('/settings/organizations/org-structure')).toEqual({ module: 'org-structure', organizationId: null })
-    expect(organizationModuleFromPath('/settings/organizations/101/reference')).toBeNull()
+    expect(organizationModuleFromPath('/settings/organizations/101/reference')).toEqual({ module: 'reference', organizationId: 101 })
+    expect(organizationModuleFromPath('/settings/organizations/101/reference/')).toEqual({ module: 'reference', organizationId: 101 })
+    expect(organizationModuleFromPath('/settings/organizations/reference')).toEqual({ module: 'reference', organizationId: null })
     expect(organizationModuleFromPath('/settings/organizations/101')).toBeNull()
     expect(isPersonnelPath('/settings/organizations/101/personnel')).toBe(true)
     expect(isOrgStructurePath('/settings/organizations/101/org-structure')).toBe(true)
     expect(isPersonnelPath('/settings/organizations/101/org-structure')).toBe(false)
+    expect(isReferencePath('/settings/organizations/101/reference')).toBe(true)
+    expect(isReferencePath('/settings/organizations/reference')).toBe(true)
+    expect(isReferencePath('/settings/organizations/101/personnel')).toBe(false)
+    const switchedDirectories = selectOrganizationModuleParams(
+      new URLSearchParams('org=101&tab=attributes&directory=dir:101:positions&catalog=dir:101:positions&sampleGroup=group-1&employee=keep'),
+      102,
+      'reference',
+    )
+    expect(switchedDirectories.get('org')).toBe('102')
+    expect(switchedDirectories.get('directoryOrg')).toBe('102')
+    expect(switchedDirectories.get('tab')).toBe('attributes')
+    expect(switchedDirectories.get('directory')).toBeNull()
+    expect(switchedDirectories.get('catalog')).toBeNull()
+    expect(switchedDirectories.get('sampleGroup')).toBeNull()
+    expect(switchedDirectories.get('employee')).toBeNull()
     expect(isSamplePath('/samples/new')).toBe(true)
     expect(isSamplePath('/samples/sample-1')).toBe(true)
     expect(isSamplePath('/requests')).toBe(false)

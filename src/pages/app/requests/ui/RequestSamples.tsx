@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useSelector } from 'react-redux'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { Minus, Plus } from 'lucide-react'
@@ -15,11 +16,15 @@ import {
   displaySampleStage,
   displayWell,
   flattenSampleTree,
+  sampleTypeDirectoryId,
   sampleTypeOf,
   useGetSamplesQuery,
   type Sample,
   type SampleInspection,
 } from '../../../../entities/sample'
+import { useGetDirectoryQuery } from '../../../../entities/personnel'
+import { allowedDirectoryQueryData, bindDirectoryQuerySession } from '../../../../entities/personnel/model/directory-query'
+import { selectSession } from '../../../../entities/session'
 import { useWorkspaceHref } from '../../../../features/org-project-selector/model/useEnsureOrgProjectParams'
 import { useHasOrganizationGrant } from '../../../../features/org-project-selector/model/useWorkspaceSection'
 import { routes } from '../../../../shared/lib/routes'
@@ -66,6 +71,17 @@ const INSPECTION_KEY: Record<SampleInspection, string> = {
 }
 
 const SELECTABLE_STAGES = SAMPLE_STAGES.filter((stage) => stage !== 'Утилизирована')
+
+function sampleTypeLabel(sample: Sample, records: { id: string; label: string }[]): string {
+  const stored = sampleTypeOf(sample)
+  const match = records.find((row) => `@directory:${row.id}` === stored || row.id === stored || row.label === stored)
+  return match?.label ?? stored
+}
+
+function labeledSampleType(value: string, records: { id: string; label: string }[]): string {
+  const match = records.find((row) => `@directory:${row.id}` === value || row.id === value || row.label === value)
+  return match?.label ?? value
+}
 
 type RegistryState = {
   records: Sample[]
@@ -148,6 +164,10 @@ export function RequestSampleField({
   const { t } = useTranslation()
   const registry = useRequestSampleRegistry(organizationId)
   const linked = useLinkedRequestSamples(organizationId, requestId)
+  const session = useSelector(selectSession)
+  bindDirectoryQuerySession(`${session.generation}:${session.subjectId ?? ''}`)
+  const sampleTypes = useGetDirectoryQuery({ organizationId, directoryId: sampleTypeDirectoryId(organizationId) }, { refetchOnMountOrArgChange: true })
+  const typeRecords = allowedDirectoryQueryData(sampleTypes, { organizationId, directoryId: sampleTypeDirectoryId(organizationId) })?.records ?? []
   const ids = sampleIds ?? []
   const [open, setOpen] = useState(false)
   const [generation, setGeneration] = useState(0)
@@ -185,7 +205,7 @@ export function RequestSampleField({
       {registry.denied ? <p className="text-xs text-muted-foreground">{t('requests.registrySamples.denied')}</p> : null}
       {registry.failed ? <p className="text-xs text-destructive">{t('requests.registrySamples.failed')}</p> : null}
       {registry.loading ? <p className="text-xs text-muted-foreground">{t('requests.registrySamples.loading')}</p> : null}
-      <SampleIdList ids={ids} registry={registry} linked={linked} organizationId={organizationId} />
+      <SampleIdList ids={ids} registry={registry} linked={linked} organizationId={organizationId} typeRecords={typeRecords} />
       <SampleWarnings ids={ids} registry={registry} linked={linked} studyObjects={studyObjects} />
       {editable && onChange ? (
         <SamplePickerDialog
@@ -196,6 +216,7 @@ export function RequestSampleField({
           savedIds={ids}
           studyObjects={studyObjects}
           organizationId={organizationId}
+          typeRecords={typeRecords}
           onOpenChange={setOpen}
           onConfirm={onChange}
         />
@@ -209,11 +230,13 @@ function SampleIdList({
   registry,
   linked,
   organizationId,
+  typeRecords,
 }: {
   ids: readonly string[]
   registry: RegistryState
   linked: LinkedState
   organizationId: number
+  typeRecords: { id: string; label: string }[]
 }) {
   const { t } = useTranslation()
   if (ids.length === 0) return null
@@ -232,7 +255,7 @@ function SampleIdList({
         }
         return (
           <li key={id}>
-            <SampleFact card={view.card} />
+            <SampleFact card={{ ...view.card, sampleType: labeledSampleType(view.card.sampleType, typeRecords) }} />
           </li>
         )
       })}
@@ -335,6 +358,7 @@ function SamplePickerDialog({
   savedIds,
   studyObjects,
   organizationId,
+  typeRecords,
   onOpenChange,
   onConfirm,
 }: {
@@ -344,6 +368,7 @@ function SamplePickerDialog({
   savedIds: readonly string[]
   studyObjects: readonly StudyObjectName[]
   organizationId: number
+  typeRecords: { id: string; label: string }[]
   onOpenChange: (open: boolean) => void
   onConfirm: (sampleIds: string[]) => void
 }) {
@@ -351,9 +376,13 @@ function SamplePickerDialog({
   const [selected, setSelected] = useState<string[]>(() => [...savedIds])
   const [filters, setFilters] = useState<SamplePickFilters>({ search: '', stage: '', inspection: '' })
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
+  const labeledRecords = useMemo(
+    () => registry.records.map((sample) => ({ ...sample, sampleType: sampleTypeLabel(sample, typeRecords) })),
+    [registry.records, typeRecords],
+  )
   const matchingIds = useMemo(
-    () => selectableSampleIds(registry.records, filters),
-    [filters, registry.records],
+    () => selectableSampleIds(labeledRecords, filters),
+    [filters, labeledRecords],
   )
   const rows = useMemo(() => {
     const kept = samplesKeptForPicker(registry.records)
@@ -450,7 +479,7 @@ function SamplePickerDialog({
                         return has ? toggleSampleId(current, id) : current
                       })}
                     />
-                    {view.kind === 'record' ? <SampleFact card={view.card} /> : (
+                    {view.kind === 'record' ? <SampleFact card={{ ...view.card, sampleType: labeledSampleType(view.card.sampleType, typeRecords) }} /> : (
                       <p className="py-2 text-sm text-muted-foreground">
                         {t(`requests.registrySamples.${view.kind}`)}
                         {' '}
@@ -527,7 +556,7 @@ function SamplePickerDialog({
                         </span>
                       </div>
                     </td>
-                    <td className="p-2">{sampleTypeOf(row.sample)}</td>
+                    <td className="p-2">{sampleTypeLabel(row.sample, typeRecords)}</td>
                     <td className="max-w-56 p-2">{originText(row.sample) || t('requests.registrySamples.empty-value')}</td>
                     <td className="p-2">
                       {displaySampleInterval(row.sample).value || t('requests.registrySamples.empty-value')}

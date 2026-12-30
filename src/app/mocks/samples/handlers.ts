@@ -111,10 +111,31 @@ function readRegisterSubsample(body: Record<string, unknown>): RegisterSubsample
   const optional = optionalFields(body, [
     'receivedAt', 'location', 'stage', 'inspection', 'inspectionNote', 'subsampleInterval',
     'material', 'container', 'quantity', 'supplier', 'document', 'conditions', 'externalCode',
-    'sampleType', 'field', 'well', 'formation', 'interval', 'collectedAt',
+    'sampleType', 'field', 'well', 'formation', 'interval', 'collectedAt', 'photo',
   ])
   if (!optional) return null
-  return { organizationId, parentId, ...optional }
+  if (body.requiredFields !== undefined && (!Array.isArray(body.requiredFields) || body.requiredFields.some(value => typeof value !== 'string'))) return null
+  if (body.constructorOrigin !== undefined) {
+    const origin = bodyRecord(body.constructorOrigin), values = bodyRecord(origin?.values)
+    if (!origin || !Number.isSafeInteger(origin.nodeId) || !Number.isSafeInteger(origin.recordId) || !values || Object.values(values).some(v => typeof v !== 'string')) return null
+    if (origin.draftRecords !== undefined && (!Array.isArray(origin.draftRecords) || origin.draftRecords.length > 50 || origin.draftRecords.some(draft => !draft || !Number.isSafeInteger(draft.id) || !Number.isSafeInteger(draft.nodeId) || !bodyRecord(draft.values) || Object.values(draft.values).some(v => typeof v !== 'string')))) return null
+    if (origin.fill !== undefined && typeof origin.fill !== 'boolean') return null
+    if (origin.fillSelection !== undefined) {
+      const selection = bodyRecord(origin.fillSelection)
+      if (!selection || Object.values(selection).some(value => !Number.isSafeInteger(value))) return null
+    }
+  }
+  const customValues = bodyRecord(body.customValues)
+  if (body.customValues !== undefined && (!customValues || Object.values(customValues).some(v => typeof v !== 'string'))) return null
+  return {
+    organizationId,
+    parentId,
+    ...optional,
+    customValues: customValues as Record<string, string> | undefined,
+    ...(body.constructorOrigin ? { constructorOrigin: body.constructorOrigin as RegisterSubsampleInput['constructorOrigin'] } : {}),
+    ...(Array.isArray(body.requiredFields) ? { requiredFields: body.requiredFields as string[] } : {}),
+    ...(Array.isArray(body.documentFields) ? { documentFields: body.documentFields as SampleFieldDocumentsInput[] } : {}),
+  }
 }
 
 function optionalFields(body: Record<string, unknown>, keys: readonly string[]): Record<string, string> | null {
@@ -163,7 +184,17 @@ function readBatch(body: Record<string, unknown>): RegisterSampleBatchInput | nu
   const organizationId = organizationIdOf(body.organizationId)
   const csv = requiredString(body, 'csv')
   if (organizationId == null || csv == null) return null
-  return { organizationId, csv }
+  if (body.constructorOrigin !== undefined) {
+    const origin = bodyRecord(body.constructorOrigin), values = bodyRecord(origin?.values)
+    if (!origin || !Number.isSafeInteger(origin.nodeId) || !Number.isSafeInteger(origin.recordId) || !values || Object.values(values).some(v => typeof v !== 'string')) return null
+    if (origin.draftRecords !== undefined && (!Array.isArray(origin.draftRecords) || origin.draftRecords.length > 50 || origin.draftRecords.some(draft => !draft || !Number.isSafeInteger(draft.id) || !Number.isSafeInteger(draft.nodeId) || !bodyRecord(draft.values) || Object.values(draft.values).some(v => typeof v !== 'string')))) return null
+    if (origin.fill !== undefined && typeof origin.fill !== 'boolean') return null
+    if (origin.fillSelection !== undefined) {
+      const selection = bodyRecord(origin.fillSelection)
+      if (!selection || Object.values(selection).some(value => !Number.isSafeInteger(value))) return null
+    }
+  }
+  return { organizationId, csv, ...(body.constructorOrigin ? { constructorOrigin: body.constructorOrigin as RegisterSampleBatchInput['constructorOrigin'] } : {}) }
 }
 
 export const sampleHandlers: HttpHandler[] = [
@@ -207,7 +238,7 @@ export const sampleHandlers: HttpHandler[] = [
     return commit((state) => registerSample(state, bearer(request), input))
   }),
   http.post(`${MOCK_PREFIX}/samples/subsamples/`, async ({ request }) => {
-    const body = bodyRecord(await readJson(request))
+    const body = await readSchemaBody(request)
     const input = body && readRegisterSubsample(body)
     if (!input) return json({ code: 'invalid_body' }, 400)
     return commit((state) => registerSubsample(state, bearer(request), input))

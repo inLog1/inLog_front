@@ -14,6 +14,7 @@ import { ensureOrganizationWorkspaces } from '../personnel/workspace'
 import { withNtcTmkDemo } from './ntc-tmk-seed'
 import { withSkoltechDemo } from './skoltech-seed'
 import type { MockState } from './types'
+import { ensureSampleRegistrySchemas } from '../samples/registry-settings'
 
 const corporation = { type: 'corporation' as const, corporationId: 1 }
 const org = (organizationId: number) => ({
@@ -234,5 +235,5 @@ export function createSeed(): MockState {
     ...state,
     users: state.users.map((user) => ({ ...user, fixturePassword: true })),
   }
-  return withNtcTmkDemo(withSkoltechDemo(ensureOrganizationWorkspaces(withPasswords)))
+  return ensureSampleRegistrySchemas(withNtcTmkDemo(withSkoltechDemo(ensureOrganizationWorkspaces(withPasswords))))
 }

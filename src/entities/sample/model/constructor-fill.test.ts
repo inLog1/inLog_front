@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AdminPanelGroup, AdminPanelNode } from '../../admin/model/types'
-import { assignConstructorFillRecord, buildConstructorFillOrigin, constructorFillCompatibleRecords, constructorFillDraftIds, constructorFillEditRegistryField, constructorFillEnabled, constructorFillMissing, constructorFillNeedsSetup, constructorFillRegistryValues, constructorFillReplaceChoice, constructorFillSlots, constructorFillUnselected, constructorFillWritable, constructorPathKey, emptyConstructorFillState, type ConstructorFillState } from './constructor-fill'
+import { assignConstructorFillRecord, buildBatchConstructorFillOrigin, buildConstructorFillOrigin, constructorFillCompatibleRecords, constructorFillDraftIds, constructorFillEditRegistryField, constructorFillEnabled, constructorFillInheritedState, constructorFillMissing, constructorFillNeedsSetup, constructorFillRegistryValues, constructorFillReplaceChoice, constructorFillSlots, constructorFillUnselected, constructorFillWritable, constructorPathKey, emptyConstructorFillState, type ConstructorFillState } from './constructor-fill'
 import type { SampleRegistryConfig, SampleRegistryField } from './registry-config'
 import { defaultSampleRegistryConfig, resolveSampleConstructorRoot, sampleConstructorRootNodeId, sampleConstructorSuggestedRootNodeId } from './registry-config'
 
@@ -213,5 +213,44 @@ describe('constructor fill slots', () => {
     const origin = buildConstructorFillOrigin(schemaWithNote, twoFields, filled)
     expect(origin.draftRecords.filter(draft => draft.nodeId === 2)).toHaveLength(1)
     expect(origin.draftRecords.find(draft => draft.nodeId === 2)?.values).toMatchObject({ '11': 'H-9', '17': 'note' })
+  })
+
+  it('inherits production records from the parent binding and keeps a new root draft', () => {
+    const slots = constructorFillSlots(schema, config())
+    const records = {
+      1: [{ id: 100, label: 'S', tabId: null, values: { '10': '@record:20' } }],
+      2: [{ id: 20, label: 'H', tabId: null, values: { '11': 'H-1', '12': '@record:30' } }],
+      3: [{ id: 30, label: 'P', tabId: null, values: { '13': 'Pad-1', '14': '@record:40' } }],
+      4: [{ id: 40, label: 'A', tabId: null, values: { '15': 'North' } }],
+    }
+    const inherited = constructorFillInheritedState(slots, { nodeId: 1, recordId: 100 }, records)
+    expect(inherited).toBeDefined()
+    const root = slots.find(slot => slot.depth === 0)!
+    expect(inherited![root.key]).toMatchObject({ mode: 'create' })
+    expect(inherited![root.key].recordId).toBeLessThan(0)
+    expect(inherited![slots.find(slot => slot.nodeId === 2)!.key]).toMatchObject({ mode: 'existing', recordId: 20 })
+    expect(inherited![slots.find(slot => slot.nodeId === 3)!.key]).toMatchObject({ mode: 'existing', recordId: 30 })
+    expect(inherited![slots.find(slot => slot.nodeId === 4)!.key]).toMatchObject({ mode: 'existing', recordId: 40 })
+    expect(constructorFillInheritedState(slots, { nodeId: 1, recordId: 999 }, records)).toBeUndefined()
+  })
+
+  it('BUG-05: batch origin keeps empty root attributes instead of space stubs', () => {
+    const rootName = f(18, 1, 'Sample name')
+    const schemaWithRoot = { nodes, fields: [...fields, rootName] }
+    const withRoot = {
+      ...config(),
+      fields: [...config().fields, fill('custom-root', 18, [])],
+    }
+    const slots = constructorFillSlots(schemaWithRoot, withRoot)
+    const fillState = {
+      ...emptyConstructorFillState(slots, { canCreate: false }),
+      [slots.find(slot => slot.nodeId === 4)!.key]: { mode: 'existing' as const, recordId: 40, values: {} },
+      [slots.find(slot => slot.nodeId === 3)!.key]: { mode: 'existing' as const, recordId: 30, values: {} },
+      [slots.find(slot => slot.nodeId === 2)!.key]: { mode: 'existing' as const, recordId: 20, values: {} },
+    }
+    const origin = buildBatchConstructorFillOrigin(schemaWithRoot, withRoot, fillState)
+    const root = origin.draftRecords.find(draft => draft.id === origin.recordId)
+    expect(root?.values['18'] ?? '').toBe('')
+    expect(Object.values(root?.values ?? {}).includes(' ')).toBe(false)
   })
 })

@@ -6,7 +6,7 @@ import { ReferenceSection } from '../../../../features/reference'
 import { useHasOrganizationGrant } from '../../../../features/org-project-selector/model/useWorkspaceSection'
 import { getApiMode } from '../../../../shared/config/runtime'
 import { OrgStructureSection, PersonnelSection } from '../../../../features/personnel'
-import { parseRouteId } from '../../../../features/org-project-selector/model/workspace-context'
+import { parseRouteId, selectOrganizationModuleParams } from '../../../../features/org-project-selector/model/workspace-context'
 import { routes } from '../../../../shared/lib/routes'
 import { hasUnsavedWork } from '../../../../shared/session/unsaved-work'
 import {
@@ -41,23 +41,19 @@ export function OrganizationModulePage({ module }: { module: ModuleId }) {
   const requestedOrg = search.get('org')
   const requested = parseRouteId(requestedOrg)
   const switching = loaded != null && requested.kind === 'id' && requested.id !== organizationId
-  const confirmSwitch = switching && (module === 'personnel' || module === 'org-structure') && hasUnsavedWork()
+  const confirmSwitch = switching && hasUnsavedWork()
 
   useEffect(() => {
     if (organizationId == null || !loaded || loaded.id !== organizationId) return
     const selected = parseRouteId(requestedOrg)
     if (selected.kind === 'id' && selected.id !== organizationId) {
-      if ((module === 'personnel' || module === 'org-structure') && hasUnsavedWork()) return
+      if (hasUnsavedWork()) return
       const path = module === 'personnel'
         ? routes.settings.organizationPersonnel(selected.id)
         : module === 'org-structure'
           ? routes.settings.organizationOrgStructure(selected.id)
           : routes.settings.organizationReference(selected.id)
-      const next = new URLSearchParams(search)
-      next.set('org', String(selected.id))
-      next.set('directoryOrg', String(selected.id))
-      next.delete('employee')
-      next.delete('directory')
+      const next = selectOrganizationModuleParams(search, selected.id, module)
       navigate({ pathname: path, search: next.toString() }, { replace: true })
       return
     }
@@ -126,13 +122,6 @@ export function OrganizationModulePage({ module }: { module: ModuleId }) {
       </WorkPage>
     )
   }
-  if (module === 'reference') {
-    return (
-      <WorkPage>
-        <ReferenceSectionWithSamples organizationId={loaded.id} />
-      </WorkPage>
-    )
-  }
   const stayOnOrganization = () => {
     const next = new URLSearchParams(search)
     next.set('org', String(loaded.id))
@@ -140,13 +129,17 @@ export function OrganizationModulePage({ module }: { module: ModuleId }) {
   }
   const modulePath = module === 'org-structure'
     ? routes.settings.organizationOrgStructure
-    : routes.settings.organizationPersonnel
+    : module === 'reference'
+      ? routes.settings.organizationReference
+      : routes.settings.organizationPersonnel
 
   return (
     <WorkPage>
-      {module === 'org-structure'
-        ? <OrgStructureSection organizationId={loaded.id} organizationName={scopeLabel} />
-        : <PersonnelSection organizationId={loaded.id} organizationName={scopeLabel} />}
+      {module === 'reference'
+        ? <ReferenceSectionWithSamples organizationId={loaded.id} />
+        : module === 'org-structure'
+          ? <OrgStructureSection organizationId={loaded.id} organizationName={scopeLabel} />
+          : <PersonnelSection organizationId={loaded.id} organizationName={scopeLabel} />}
       <AlertDialog open={confirmSwitch} onOpenChange={(open) => { if (!open) stayOnOrganization() }}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -159,10 +152,7 @@ export function OrganizationModulePage({ module }: { module: ModuleId }) {
               const selected = parseRouteId(requestedOrg)
               if (selected.kind !== 'id') return
               const path = modulePath(selected.id)
-              const next = new URLSearchParams(search)
-              next.set('org', String(selected.id))
-              next.set('directoryOrg', String(selected.id))
-              next.delete('employee')
+              const next = selectOrganizationModuleParams(search, selected.id, module)
               navigate({ pathname: path, search: next.toString() }, { replace: true })
             }}
             >
@@ -177,5 +167,5 @@ export function OrganizationModulePage({ module }: { module: ModuleId }) {
 
 function ReferenceSectionWithSamples({ organizationId }: { organizationId: number }) {
   const canConfigureSamples = useHasOrganizationGrant('constructor.schema', 'update', organizationId)
-  return <ReferenceSection organizationId={organizationId} canConfigureSamples={canConfigureSamples} />
+  return <ReferenceSection key={organizationId} organizationId={organizationId} canConfigureSamples={canConfigureSamples} />
 }

@@ -1,3 +1,4 @@
+import { sampleInspectionStoredValue, sampleStageStoredValue } from './catalog'
 import { displaySampleStage, sampleTypeOf } from './origin'
 import type { Sample } from './types'
 
@@ -28,21 +29,30 @@ function bump(map: Map<string, number>, label: string) {
  * Counts for one facet ignore that facet and respect the other two, plus the search text.
  * Sorting follows the first history entry, so a late import stays above an older receipt date.
  */
-export function filterSamples(samples: readonly Sample[], filters: SampleListFilters): { filtered: Sample[]; counts: SampleListCounts } {
+export function filterSamples(
+  samples: readonly Sample[],
+  filters: SampleListFilters,
+  typeLabel: (sample: Sample) => string = sampleTypeOf,
+  stageKey: (sample: Sample) => string = (sample) => displaySampleStage((sampleStageStoredValue(sample) || sample.stage) as Sample['stage'] | undefined) ?? 'Не указан',
+  inspectionKey: (sample: Sample) => string = (sample) => sampleInspectionStoredValue(sample) || sample.inspection,
+): { filtered: Sample[]; counts: SampleListCounts } {
   const counts: SampleListCounts = { sampleType: new Map(), stage: new Map(), inspection: new Map() }
   const query = filters.search.trim().toLocaleLowerCase('ru')
   const filtered: Sample[] = []
   for (const item of samples) {
     const sampleType = sampleTypeOf(item)
-    const stage = displaySampleStage(item.stage) ?? 'Не указан'
+    const typeText = typeLabel(item)
+    const storedStage = displaySampleStage((sampleStageStoredValue(item) || item.stage) as Sample['stage'] | undefined) ?? 'Не указан'
+    const stage = stageKey(item)
+    const inspection = inspectionKey(item)
     const parentCode = item.parentId ? samples.find((parent) => parent.id === item.parentId)?.code : ''
-    const haystack = [item.code, item.externalCode, parentCode, sampleType, item.material, item.field, item.well, item.formation, item.container, item.location, item.supplier]
+    const haystack = [item.code, item.externalCode, parentCode, sampleType, typeText, item.material, item.field, item.well, item.formation, item.container, item.location, item.supplier]
       .join(' ')
       .toLocaleLowerCase('ru')
     if (query && !haystack.includes(query)) continue
-    const typeMatches = filters.sampleType === ALL_SAMPLE_TYPES || filters.sampleType === sampleType
-    const stageMatches = filters.stage === ALL_SAMPLE_STAGES || filters.stage === stage
-    const inspectionMatches = filters.inspection === ALL_SAMPLE_INSPECTIONS || filters.inspection === item.inspection
+    const typeMatches = filters.sampleType === ALL_SAMPLE_TYPES || filters.sampleType === sampleType || filters.sampleType === typeText
+    const stageMatches = filters.stage === ALL_SAMPLE_STAGES || filters.stage === stage || filters.stage === storedStage
+    const inspectionMatches = filters.inspection === ALL_SAMPLE_INSPECTIONS || filters.inspection === inspection || filters.inspection === item.inspection || filters.inspection === item.inspectionId
     if (stageMatches && inspectionMatches) {
       bump(counts.sampleType, ALL_SAMPLE_TYPES)
       bump(counts.sampleType, sampleType)
@@ -53,7 +63,7 @@ export function filterSamples(samples: readonly Sample[], filters: SampleListFil
     }
     if (typeMatches && stageMatches) {
       bump(counts.inspection, ALL_SAMPLE_INSPECTIONS)
-      bump(counts.inspection, item.inspection)
+      bump(counts.inspection, inspection)
     }
     if (typeMatches && stageMatches && inspectionMatches) filtered.push(item)
   }

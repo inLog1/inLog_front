@@ -1,6 +1,8 @@
 import {
   displaySampleStage,
   isSampleInspection,
+  sampleInspectionStoredValue,
+  sampleStageStoredValue,
   type Sample,
   type SampleInspection,
 } from '../../../../entities/sample'
@@ -67,8 +69,8 @@ export function sampleLocationText(choice: SampleLocationChoice): string {
 
 export function sampleEditDraft(sample: Sample): SampleEditDraft {
   return {
-    stage: displaySampleStage(sample.stage) ?? '',
-    inspection: sample.inspection,
+    stage: displaySampleStage((sampleStageStoredValue(sample) || sample.stage) as Sample['stage'] | undefined) ?? '',
+    inspection: sampleInspectionStoredValue(sample) || sample.inspection,
     inspectionNote: sample.inspectionNote,
     location: sample.location,
     receivedAt: sample.receivedAt,
@@ -94,11 +96,12 @@ export function planSampleEdit(sample: Sample, draft: SampleEditDraft): SampleEd
   if (!planned && !receivedAt) return { ok: false, issue: 'receivedAt' }
 
   const calls: SampleEditCall[] = []
-  const currentStage = displaySampleStage(sample.stage) ?? ''
+  const currentStage = displaySampleStage((sampleStageStoredValue(sample) || sample.stage) as Sample['stage'] | undefined) ?? ''
+  const currentInspection = sampleInspectionStoredValue(sample) || sample.inspection
   const stageChanged = stage !== '' && stage !== currentStage
   const locationChanged = location !== sample.location.trim()
   const receivedChanged = receivedAt !== sample.receivedAt.trim()
-  const inspectionChanged = inspection !== sample.inspection || note !== sample.inspectionNote.trim()
+  const inspectionChanged = inspection !== currentInspection || note !== sample.inspectionNote.trim()
   if (stageChanged) {
     calls.push({
       kind: 'status',

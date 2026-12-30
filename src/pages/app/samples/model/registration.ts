@@ -1,8 +1,9 @@
 import {
-  displaySampleStage,
   displayWell,
   findAvailableParent,
+  inheritedSampleOrigin,
   inspectManualSample,
+  sampleStageIsDisposed,
   sampleTypeOf,
   sameSampleCode,
   type ManualSampleIssue,
@@ -182,7 +183,7 @@ export function resolveRegistrationParent(
   if (own.length === 0) return { status: 'foreign' }
   const live = own.filter((item) => !item.deletedAt)
   if (live.length === 0) return { status: 'deleted' }
-  const open = live.find((item) => displaySampleStage(item.stage) !== 'Утилизирована')
+  const open = live.find((item) => !sampleStageIsDisposed(item.stageId || item.stage))
   if (!open) return { status: 'disposed' }
   const available = findAvailableParent(records, open.id, organizationId)
   if (!available) return { status: 'missing' }
@@ -258,6 +259,27 @@ export function inspectRegistration(draft: RegistrationDraft, parent: ParentReso
 function filled(value: string): string | undefined {
   const text = value.trim()
   return text ? text : undefined
+}
+
+/** Snapshot of inherited origin for the registration form. Interval follows the parent own subsample interval when filled. */
+export function inheritedRegistrationFields(parent: Sample): {
+  sampleType: string
+  field: string
+  well: string
+  formation: string
+  interval: string
+  collectedAt: string
+} {
+  const origin = inheritedSampleOrigin(parent)
+  const sampleType = parent.sampleType?.trim() || sampleTypeOf(parent)
+  return {
+    sampleType: sampleType === 'Не указан' ? '' : sampleType,
+    field: origin.field,
+    well: origin.well,
+    formation: origin.formation,
+    interval: origin.interval,
+    collectedAt: origin.collectedAt,
+  }
 }
 
 export function registrationRequest(

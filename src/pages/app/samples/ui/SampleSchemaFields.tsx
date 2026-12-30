@@ -6,7 +6,8 @@ import { useGetAdminPanelGroupsQuery, useGetAdminPanelNodesQuery } from '../../.
 import type { SampleFieldDocumentsController } from '../model/useSampleFieldDocuments'
 import { SampleDocumentField } from './SampleDocumentField'
 import { useGetDirectoryQuery } from '../../../../entities/personnel/model/personnelApi'
-import { constructorFillEnabled, constructorFillUnselected, constructorFillWritable, type ConstructorFillSlot, type ConstructorFillState, SAMPLE_INSPECTIONS, SAMPLE_STAGES, SAMPLE_TYPES } from '../../../../entities/sample'
+import { allowedDirectoryQueryData } from '../../../../entities/personnel/model/directory-query'
+import { constructorFillEnabled, constructorFillUnselected, constructorFillWritable, type ConstructorFillSlot, type ConstructorFillState, SAMPLE_INSPECTIONS, SAMPLE_REGISTRATION_STAGE_ROLES, SAMPLE_STAGES, sampleDirectoryRole, setSampleDirectoryRoles } from '../../../../entities/sample'
 import { RecordDialog } from '../../../../features/reference'
 import { Button } from '../../../../shared/ui/button'
 import { Card } from '../../../../shared/ui/card'
@@ -92,38 +93,60 @@ function SchemaField({ field, values, organizationId, editable, registration, co
   const fillEntry = registration && constructorFillEnabled(field) && !newConstructorEntry
   const constructorGroups = useGetAdminPanelGroupsQuery({ organizationId }, { skip: !fillEntry })
   const sourceField = fillEntry ? constructorGroups.data?.find(item => item.id === field.constructorRead?.fieldId) : undefined
-  const directoryId = field.directoryId || sourceField?.directory_id || sourceField?.demo_directory_id || ''
-  const directory = useGetDirectoryQuery({ organizationId, directoryId }, { skip: !directoryId || Boolean(field.constructorFieldId) && !newConstructorEntry, pollingInterval: 3000, refetchOnMountOrArgChange: true })
+  const directoryId = field.directoryId || field.filterDirectoryId || sourceField?.directory_id || sourceField?.demo_directory_id || ''
+  const directory = useGetDirectoryQuery({ organizationId, directoryId }, { skip: !directoryId || Boolean(field.constructorFieldId) && !newConstructorEntry && !(values[field.id] ?? '').startsWith('@directory:'), pollingInterval: 3000, refetchOnMountOrArgChange: true })
+  const directoryData = allowedDirectoryQueryData(directory, { organizationId, directoryId })
   const [recordOpen, setRecordOpen] = useState(false)
   useEffect(() => {
     if (newConstructorEntry && !field.constructorRead && field.sourceLabel?.endsWith('→ Вид пробы') && !values[field.id]) {
-      const primary = directory.data?.records.find(row => row.label === 'Первичная')
+      const primary = directoryData?.records.find(row => row.label === 'Первичная')
       if (primary) onChange('@directory:' + primary.id)
     }
-  }, [newConstructorEntry, field.constructorRead, field.id, field.sourceLabel, directory.data, values[field.id]])
+  }, [newConstructorEntry, field.constructorRead, field.id, field.sourceLabel, directoryData, values[field.id]])
   const id = `sample-schema-${field.id}`
   const value = values[field.id] ?? ''
-  const directoryLabel = directoryId ? directory.data?.records.find(row => `@directory:${row.id}` === value)?.label : undefined
+  useEffect(() => {
+    if (!directoryData) return
+    const roleField = directoryData.directory.fields.find(item => item.id.endsWith(':role'))
+    if (roleField) setSampleDirectoryRoles(directoryId, Object.fromEntries(directoryData.records.map(row => [row.id, row.values?.[roleField.id] ?? ''])))
+  }, [directoryData, directoryId])
+  useEffect(() => {
+    if (!['sampleType', 'stage', 'inspection'].includes(field.id) || !value || value.startsWith('@directory:') || !directoryData) return
+    const matches = directoryData.records.filter(row => row.label === value && !row.archived)
+    if (matches.length === 1) onChange('@directory:' + matches[0].id)
+  }, [directoryData, field.id, onChange, value])
+  const directoryMatches = directoryId ? (directoryData?.records ?? []).filter(row => `@directory:${row.id}` === value || row.id === value) : []
+  const directoryLabelMatches = directoryId && directoryMatches.length === 0 ? (directoryData?.records ?? []).filter(row => row.label === value) : []
+  const directoryLabel = directoryMatches[0]?.label ?? (directoryLabelMatches.length === 1 ? directoryLabelMatches[0].label : undefined)
+  const directoryValue = directoryMatches.length === 0
+    ? (directoryData?.records ?? []).filter(row => !row.archived && row.label === value)
+    : []
+  const selectValue = directoryValue.length === 1 && !value.startsWith('@directory:') ? `@directory:${directoryValue[0].id}` : value
   const readonly = fillEntry ? fillLocked : newConstructorEntry && field.constructorFieldId && !field.constructorAutomatic && field.id !== 'code' ? false : schemaFieldReadonly(field, values, inherited)
   const fillType = fillEntry ? (sourceField?.type === 'date' ? 'date' : sourceField?.type === 'integer' || sourceField?.type === 'decimal' ? 'number' : sourceField?.type === 'dropdown' || directoryId ? 'select' : field.type) : field.type
   const inactive = field.sourceState === 'archived' || field.sourceState === 'missing'
   const disabled = !editable || inactive
   const required = fillEntry || schemaFieldRequired(field, values)
   const props = { id, value, disabled, readOnly: readonly, required, 'aria-invalid': Boolean(error) || undefined, 'aria-describedby': error ? `${id}-error` : undefined, onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(event.target.value) }
-  const choices = field.id === 'sampleType' ? [...SAMPLE_TYPES] : field.id === 'stage' ? registration ? ['Поступила', 'Запланирован отбор'] : [...SAMPLE_STAGES] : field.id === 'inspection' ? [...SAMPLE_INSPECTIONS] : field.type === 'checkbox' ? ['true', 'false'] : field.filterOptions?.length ? field.filterOptions : sourceField?.dropdown_choices ?? []
+  const choices = field.id === 'stage' ? registration ? ['Поступила', 'Запланирован отбор'] : [...SAMPLE_STAGES] : field.id === 'inspection' ? [...SAMPLE_INSPECTIONS] : field.type === 'checkbox' ? ['true', 'false'] : field.filterOptions?.length ? field.filterOptions : sourceField?.dropdown_choices ?? []
   if (field.id === 'stage' && value && !choices.includes(value)) choices.unshift(value)
   const selectClass = compact ? 'h-8' : undefined
   const directoryOptions = [
-    ...(value && !directory.data?.records.some(row => `@directory:${row.id}` === value) ? [{ value, label: 'Ранее выбранное значение недоступно' }] : []),
-    ...(directory.data?.records ?? []).filter(row => !newConstructorEntry || !field.sourceLabel?.endsWith('→ Вид пробы') || row.label === 'Первичная').filter(row => !newConstructorEntry || !field.sourceLabel?.endsWith('→ Тип пробы') || ['Патрубок', 'Фрагмент / темплет', 'Планки'].includes(row.label)).filter(row => !row.archived || `@directory:${row.id}` === value).map(row => ({ value: `@directory:${row.id}`, label: `${row.label}${row.archived ? ' (архив)' : ''}`, disabled: row.archived })),
+    ...(value && !directoryData?.records.some(row => `@directory:${row.id}` === value || row.id === value) && (directoryData?.records ?? []).filter(row => row.label === value).length !== 1 ? [{ value, label: 'Ранее выбранное значение недоступно' }] : []),
+    ...(directoryData?.records ?? []).filter(row => !newConstructorEntry || !field.sourceLabel?.endsWith('→ Вид пробы') || row.label === 'Первичная').filter(row => !newConstructorEntry || !field.sourceLabel?.endsWith('→ Тип пробы') || ['Патрубок', 'Фрагмент / темплет', 'Планки'].includes(row.label)).filter(row => {
+      if (field.id !== 'stage' || !registration) return true
+      const roleField = directoryData?.directory.fields.find(item => item.id.endsWith(':role'))
+      const role = (roleField ? row.values?.[roleField.id] : undefined) ?? sampleDirectoryRole(directoryId, '@directory:' + row.id) ?? row.label
+      return (SAMPLE_REGISTRATION_STAGE_ROLES as readonly string[]).includes(role)
+    }).filter(row => !row.archived || `@directory:${row.id}` === value).map(row => ({ value: `@directory:${row.id}`, label: `${row.label}${row.archived ? ' (архив)' : ''}`, disabled: row.archived })),
   ]
   return <div className={compact ? 'min-w-0 space-y-1' : 'min-w-0 space-y-1.5'} data-schema-field={field.id} data-field={field.id}>
     <Label htmlFor={id} className={compact ? 'text-xs font-medium leading-snug' : undefined}>{newConstructorEntry ? sampleCatalogLabel(field).replace(/^[^·]+ · /, '') : sampleCatalogLabel(field)}{required ? <><span className="ml-1 text-destructive" aria-hidden="true">*</span><span className="sr-only">{t('samples.required')}</span></> : null}</Label>
     {field.id === 'photo' ? <div className="flex flex-wrap items-center gap-3">
       {value ? <img src={value} alt="Фото пробы" className="h-20 w-20 rounded-lg border border-border object-cover" /> : <span className="flex h-20 w-20 items-center justify-center rounded-lg border border-border bg-muted/30 text-xs text-muted-foreground">Нет фото</span>}
       {editable ? <div className="space-y-1"><Input id={id} type="file" accept="image/*" disabled={disabled} className="max-w-60" onChange={event => { const file = event.target.files?.[0]; if (!file || !file.type.startsWith('image/')) return; const reader = new FileReader(); reader.onload = () => { if (typeof reader.result === 'string') onChange(reader.result) }; reader.readAsDataURL(file) }} />{value ? <Button type="button" variant="ghost" size="sm" onClick={() => onChange('')}>Удалить фото</Button> : null}</div> : null}
-    </div> : readonly ? <Input {...props} value={fillUnselected ? '' : field.constructorRead ? directoryLabel || value || t('samples.field-source.no-value') : registration && (field.id === 'code' || field.constructorAutomatic) ? 'Формируется автоматически' : value} />
-      : directoryId ? <><SampleSelect id={id} value={value} disabled={disabled || directory.isLoading || directory.isError || Boolean(directory.data?.directory.archived)} className={selectClass} emptyLabel="Выберите значение" options={directoryOptions} aria-invalid={Boolean(error) || undefined} aria-describedby={error ? `${id}-error` : undefined} onChange={onChange} />{directory.data?.directory.permissions.create ? <Button type="button" size="sm" variant="outline" className="mt-1.5" disabled={disabled} onClick={() => setRecordOpen(true)}>{t('samples.field-source.new-directory-value')}</Button> : null}{recordOpen && directory.data ? <RecordDialog open organizationId={organizationId} directory={directory.data.directory} records={directory.data.records} record={null} onClose={() => setRecordOpen(false)} onCreated={record => onChange('@directory:' + record.id)} /> : null}{directory.isError ? <p className="text-xs text-destructive">Справочник временно недоступен.</p> : null}</>
+    </div> : readonly ? <Input {...props} value={fillUnselected ? '' : directoryLabel || (field.constructorRead ? value || t('samples.field-source.no-value') : registration && (field.id === 'code' || field.constructorAutomatic) ? 'Формируется автоматически' : value)} />
+      : directoryId ? <><SampleSelect id={id} value={selectValue} disabled={disabled || directory.isLoading || directory.isError || Boolean(directoryData?.directory.archived)} className={selectClass} emptyLabel="Выберите значение" options={directoryOptions} aria-invalid={Boolean(error) || undefined} aria-describedby={error ? `${id}-error` : undefined} onChange={onChange} />{directoryData?.directory.permissions.create ? <Button type="button" size="sm" variant="outline" className="mt-1.5" disabled={disabled} onClick={() => setRecordOpen(true)}>{t('samples.field-source.new-directory-value')}</Button> : null}{recordOpen && directoryData ? <RecordDialog open organizationId={organizationId} directory={directoryData.directory} records={directoryData.records} record={null} onClose={() => setRecordOpen(false)} onCreated={record => onChange('@directory:' + record.id)} /> : null}{directory.isError ? <p className="text-xs text-destructive">Справочник временно недоступен.</p> : null}</>
         : fillType === 'select' || fillType === 'checkbox' || field.type === 'select' || field.type === 'checkbox' ? <SampleSelect id={id} value={value} disabled={disabled} className={selectClass} emptyLabel={!['stage', 'inspection'].includes(field.id) ? 'Выберите значение' : undefined} options={choices.map(choice => ({ value: choice, label: field.type === 'checkbox' ? choice === 'true' ? 'Да' : 'Нет' : choice }))} aria-invalid={Boolean(error) || undefined} aria-describedby={error ? `${id}-error` : undefined} onChange={onChange} />
           : field.type === 'document' && documents ? <SampleDocumentField field={field} controller={documents} compact={compact} organizationId={organizationId} sampleId={sampleId} disabled={disabled} legacyValue={value} />
             : field.type === 'text' && ['conditions', 'inspectionNote', 'document'].includes(field.id) ? <Textarea {...props} rows={2} maxLength={field.constraints?.maxLength ?? undefined} />

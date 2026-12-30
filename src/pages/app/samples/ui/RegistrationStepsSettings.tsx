@@ -9,7 +9,7 @@ import { registrationSteps, type RegistrationStep, type SampleRegistryConfig } f
 import { addRegistryGroup, removeRegistryGroup, renameRegistryGroup, reorderRegistryGroups } from '../model/registry-settings-order'
 import { RegistryGroupDeleteDialog } from './RegistryGroupDeleteDialog'
 import { RegistrySettingsDeleteButton, SortableSettingsRow } from './RegistrySettingsTable'
-import { settingsDeleteCellClass, settingsDeleteHeadClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
+import { settingsDeleteCellClass, settingsDragHeadClass, settingsStepsDeleteHeadClass, settingsStepsTableClass, settingsTableContainerClass, settingsTableWrapClass, useRegistrySettingsSensors } from './use-registry-settings-sensors'
 
 export function RegistrationStepsSettings({ config, onChange }: { config: SampleRegistryConfig; onChange: (config: SampleRegistryConfig) => void }) {
   const { t } = useTranslation()
@@ -31,21 +31,21 @@ export function RegistrationStepsSettings({ config, onChange }: { config: Sample
   }
   return <div className="space-y-4">
     <div><h3 className="text-sm font-semibold">{t('samples.settings.registration')}</h3><p className="mt-1 text-sm text-muted-foreground">{t('samples.settings.registration-lead')}</p></div>
-    <div className="overflow-x-auto rounded-lg border border-border">
-      <Table>
+    <div className={settingsTableWrapClass}>
+      <Table className={settingsStepsTableClass} wrapperClassName={settingsTableContainerClass}>
         <TableHeader>
           <TableRow>
-            <TableHead className="w-10"><span className="sr-only">{t('samples.settings.drag')}</span></TableHead>
+            <TableHead className={settingsDragHeadClass}><span className="sr-only">{t('samples.settings.drag')}</span></TableHead>
             <TableHead>{t('samples.settings.stage')}</TableHead>
-            <TableHead className={settingsDeleteHeadClass}><span className="sr-only">{t('samples.settings.delete')}</span></TableHead>
+            <TableHead className={settingsStepsDeleteHeadClass}><span className="sr-only">{t('samples.settings.delete')}</span></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={dragEnd}>
             <SortableContext items={steps.map(step => step.id)} strategy={verticalListSortingStrategy}>
               {steps.map((step, index) => <SortableSettingsRow key={step.id} id={step.id} dragLabel={t('samples.settings.drag-stage', { name: step.label })}>
-                  <TableCell>
-                    <Input aria-label={t('samples.settings.stage-name', { n: index + 1 })} value={step.label} onChange={event => onChange(renameRegistryGroup(config, step.id, event.target.value))} />
+                  <TableCell className="min-w-0">
+                    <Input className="min-w-0" aria-label={t('samples.settings.stage-name', { n: index + 1 })} value={step.label} onChange={event => onChange(renameRegistryGroup(config, step.id, event.target.value))} />
                   </TableCell>
                   <TableCell className={settingsDeleteCellClass}>
                     <RegistrySettingsDeleteButton
@@ -64,7 +64,7 @@ export function RegistrationStepsSettings({ config, onChange }: { config: Sample
         </TableBody>
       </Table>
     </div>
-    <div className="flex gap-2"><Input aria-label={t('samples.settings.new-group')} placeholder={t('samples.settings.new-group')} value={newGroup} onChange={event => setNewGroup(event.target.value)} /><Button type="button" variant="outline" disabled={!newGroup.trim()} onClick={() => { onChange(addRegistryGroup(config, newGroup)); setNewGroup('') }}>{t('samples.settings.add-group')}</Button></div>
+    <div className="flex gap-2"><Input aria-label={t('samples.settings.new-group')} placeholder={t('samples.settings.new-group')} value={newGroup} onChange={event => setNewGroup(event.target.value)} onKeyDown={event => { if (event.key !== 'Enter' || event.nativeEvent.isComposing) return; event.preventDefault(); if (!newGroup.trim()) return; onChange(addRegistryGroup(config, newGroup)); setNewGroup('') }} /><Button type="button" variant="outline" disabled={!newGroup.trim()} onClick={() => { onChange(addRegistryGroup(config, newGroup)); setNewGroup('') }}>{t('samples.settings.add-group')}</Button></div>
     <RegistryGroupDeleteDialog
       config={config}
       pendingDelete={pendingDelete}

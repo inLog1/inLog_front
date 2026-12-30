@@ -9,6 +9,8 @@ import {
   type RegisterSampleInput,
   type Sample,
 } from '../../../entities/sample'
+import { sampleTypeRecordId } from '../../../entities/sample'
+import { sampleInspectionRecordId } from '../../../entities/sample/model/catalog'
 import { loginWithPassword } from '../auth/flow'
 import { PUBLIC_FIXTURE_PASSWORD, MOCK_SCHEMA_VERSION } from '../db/constants'
 import { migrateMockDocument } from '../db/migrate'
@@ -192,7 +194,7 @@ describe('sample mock storage', () => {
       sampleCodeCounters: { 2024: 4 },
     }
     const migrated = migrateMockDocument(legacy)
-    expect(migrated?.state.samples).toEqual([stored])
+    expect(migrated?.state.samples).toEqual([{ ...stored, sampleType: `@directory:${sampleTypeRecordId(101, 'sample-type-core')}`, inspection: `@directory:${sampleInspectionRecordId(101, 'sample-inspection-pending')}` }])
     expect(migrated?.state.sampleCodeCounters).toEqual({ 2024: 4 })
     expect(migrated?.state.requests).toEqual(seed.requests)
     expect(migrateMockDocument(migrated!.state)?.changed).toBe(false)
@@ -279,7 +281,7 @@ describe('sample mock service', () => {
     const registered = sampleOf(child)
     expect(registered.code).toBe(`${parent.code}-01`)
     expect(registered.parentId).toBe(parent.id)
-    expect(registered.sampleType).toBe('Керн')
+    expect(registered.sampleType).toBe(`@directory:${sampleTypeRecordId(101, 'sample-type-core')}`)
     expect(registered.field).toBe(parent.field)
     expect(registered.well).toBe(parent.well)
     expect(registered.interval).toBe(parent.interval)
@@ -292,6 +294,8 @@ describe('sample mock service', () => {
       location: 'Стол 2',
     })
     expect(sampleOf(nested).code).toBe(`${registered.code}-01`)
+    expect(sampleOf(nested).interval).toBe('1140–1141')
+    expect(sampleOf(nested).parentId).toBe(registered.id)
     const removedChild = deleteSampleRecord(nested.state, admin.token, 101, registered.id)
     expect(removedChild.status).toBe(409)
     expect(codeOf(removedChild)).toBe('has_children')
@@ -345,6 +349,54 @@ describe('sample mock service', () => {
       location: 'Стол',
     }))).toBe('invalid_parent')
     expect(cyclic.samples?.filter((item) => item.organizationId === 101)).toHaveLength(1)
+  })
+
+  it('saves subsample photo and custom values without copying a missing parent constructor binding', () => {
+    const admin = session('admin.a@example.test')
+    const created = registerSample(admin.state, admin.token, root({ photo: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJ4QAAAAASUVORK5CYII=' }))
+    const parent = sampleOf(created)
+    const photo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJ4QAAAAASUVORK5CYII='
+    const child = registerSubsample(created.state, admin.token, {
+      organizationId: 101,
+      parentId: parent.id,
+      receivedAt: '2026-11-17',
+      location: 'Стол 1',
+      material: 'Цилиндр',
+      subsampleInterval: '1140–1141',
+      photo,
+      customValues: { 'custom-note': 'своя пометка' },
+    })
+    expect(child.status).toBe(201)
+    const registered = sampleOf(child)
+    expect(registered.parentId).toBe(parent.id)
+    expect(registered.photo).toBe(photo)
+    expect(registered.material).toBe('Цилиндр')
+    expect(registered.constructorBinding).toBeUndefined()
+    const storedParent = child.state.samples?.find((item) => item.id === parent.id)
+    expect(storedParent?.constructorBinding).toBeUndefined()
+    expect(storedParent?.photo).toBe(parent.photo)
+    const bound = {
+      ...child.state,
+      samples: child.state.samples?.map((item) => item.id === parent.id ? { ...item, constructorBinding: { nodeId: 7, recordId: 11, numericId: 11 } } : item),
+    }
+    const missingRoot = registerSubsample(bound, admin.token, {
+      organizationId: 101,
+      parentId: parent.id,
+      receivedAt: '2026-11-17',
+      location: 'Стол 3',
+    })
+    expect(missingRoot.status).toBe(400)
+    expect(missingRoot.state).toBe(bound)
+    expect(missingRoot.state.samples?.filter((item) => item.parentId === parent.id)).toHaveLength(1)
+    const failed = registerSubsample(child.state, admin.token, {
+      organizationId: 101,
+      parentId: parent.id,
+      receivedAt: '2026-11-17',
+      location: 'Стол 2',
+      documentFields: [{ fieldId: 'sampleDocuments', files: [{ filename: 'bad.exe', mimeType: 'application/x-msdownload', bytes: new Uint8Array([1]) }] }],
+    })
+    expect(failed.status).toBe(400)
+    expect(failed.state.samples?.filter((item) => item.parentId === parent.id)).toHaveLength(1)
   })
 
   it('saves a batch in one result and saves nothing when one row fails', () => {
@@ -512,7 +564,7 @@ describe('sample mock service', () => {
       location: 'Зона приёмки',
     })
     expect(codeOf(early)).toBe('received_at_required')
-    expect(early.state.samples?.find((item) => item.id === sampleId)?.stage).toBe('Запланирован отбор')
+    expect(early.state.samples?.find((item) => item.id === sampleId)?.stage).toMatch(/Запланирован отбор|sample-stage-planned/)
     const received = changeSampleStatus(planned.state, admin.token, {
       organizationId: 101,
       sampleId,

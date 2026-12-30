@@ -1,6 +1,5 @@
-import { isSampleType } from './catalog'
 import { childSequenceFloor, formatChildSampleCode, formatRootSampleCode, registrationYear, rootSequenceFloor, sameSampleCode } from './codes'
-import { displaySampleStage, displayWell, formatSampleDate, sampleTypeOf, withInheritedOrigin } from './origin'
+import { displaySampleStage, displayWell, formatSampleDate, sampleStageIsDisposed, sampleTypeOf, withInheritedOrigin } from './origin'
 import {
   SAMPLE_INSPECTIONS,
   SAMPLE_STAGES,
@@ -39,7 +38,6 @@ export function inspectManualSample(input: ManualSampleInput, requiredFields?: r
   const planned = input.stage === 'Запланирован отбор'
   if (!input.parentId) {
     if (!input.sampleType?.trim()) issues.push({ field: 'sampleType', code: 'required' })
-    else if (!isSampleType(input.sampleType)) issues.push({ field: 'sampleType', code: 'invalid_type' })
     if (!input.field.trim()) issues.push({ field: 'field', code: 'required' })
     if (!displayWell(input.well)) issues.push({ field: 'well', code: 'required' })
   }
@@ -65,7 +63,7 @@ export function isSampleInspection(value: string): value is SampleInspection {
 /** Parent in the same organization, still in the registry, and not disposed. */
 export function findAvailableParent(records: readonly Sample[], parentId: string, organizationId: number): Sample | undefined {
   const parent = records.find((record) => record.id === parentId && record.organizationId === organizationId && !record.deletedAt)
-  if (!parent || parentId === '' || displaySampleStage(parent.stage) === 'Утилизирована') return undefined
+  if (!parent || parentId === '' || sampleStageIsDisposed(parent.stage)) return undefined
   return parent
 }
 

@@ -38,7 +38,13 @@ export function constructorFillRequired(state: MockState, organizationId: number
 }
 
 /** Rebuilds the fill graph from the current registry and constructor. Client IDs and paths are not trusted. */
-export function validateConstructorFillOrigin(state: MockState, token: string | null, organizationId: number, origin: NonNullable<RegisterSampleInput['constructorOrigin']> | undefined): FlowResult | undefined {
+export function validateConstructorFillOrigin(
+  state: MockState,
+  token: string | null,
+  organizationId: number,
+  origin: NonNullable<RegisterSampleInput['constructorOrigin']> | undefined,
+  options?: { deferRootAttributes?: boolean },
+): FlowResult | undefined {
   const config = registryConfig(state, organizationId)
   const fillFields = constructorFillFields(config)
   if (!fillFields.length) return origin?.fill ? fail(state, 400, 'invalid_parent', { field: 'field', detail: 'Заполнение связанных записей не настроено.' }) : undefined
@@ -96,7 +102,8 @@ export function validateConstructorFillOrigin(state: MockState, token: string | 
       if (!draft || draft.nodeId !== slot.nodeId || (draft.tabId ?? null) !== slot.tabId) {
         return fail(state, 400, 'invalid_parent', { field: 'field', detail: 'Черновик связанной записи не соответствует пути.' })
       }
-      const needed = [...slot.attributes.map(item => item.fieldId), ...slot.extraFieldIds]
+      const deferRoot = Boolean(options?.deferRootAttributes && slot.depth === 0)
+      const needed = deferRoot ? [] : [...slot.attributes.map(item => item.fieldId), ...slot.extraFieldIds]
       if (needed.some(id => !(draft.values[String(id)] ?? '').trim())) {
         return fail(state, 400, 'invalid_sample', { field: 'field', detail: 'Заполните обязательные атрибуты новой связанной записи.' })
       }

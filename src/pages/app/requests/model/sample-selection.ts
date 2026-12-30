@@ -5,8 +5,8 @@ import {
   displayWell,
   hasSelectedLineage,
   isSampleInspection,
-  isSampleType,
   kindForSampleType,
+  sampleStageIsDisposed,
   sampleTypeOf,
   SAMPLE_STAGES,
   type Sample,
@@ -70,9 +70,9 @@ export function selectableSamples(records: readonly Sample[], filters: SamplePic
   const inspection = filters.inspection.trim()
   return records.filter((sample) => {
     if (sample.deletedAt) return false
-    if (displaySampleStage(sample.stage) === 'Утилизирована') return false
-    if (stage && displaySampleStage(sample.stage) !== stage) return false
-    if (inspection && sample.inspection !== inspection) return false
+    if (displaySampleStage((sample.stageId || sample.stage) as typeof sample.stage) === 'Утилизирована' || sampleStageIsDisposed(sample.stageId || sample.stage)) return false
+    if (stage && displaySampleStage(sample.stage) !== stage && sample.stageId !== stage) return false
+    if (inspection && sample.inspection !== inspection && sample.inspectionId !== inspection) return false
     if (!query) return true
     return searchText(sample, records).includes(query)
   })
@@ -169,7 +169,7 @@ function stageOf(value: string): SampleStage | undefined {
  * The result is not a registry card and is not offered as a new choice.
  */
 export function linkedProjectionRecord(item: RequestLinkedSample): Sample {
-  const sampleType = isSampleType(item.sampleType) ? item.sampleType : undefined
+  const sampleType = item.sampleType?.trim() ? item.sampleType : undefined
   const stage = stageOf(item.stage)
   return {
     id: item.id,

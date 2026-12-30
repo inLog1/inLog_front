@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, Settings2 } from 'lucide-react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   displaySampleStage,
+  sampleStageIsDisposed,
+  sampleStageStoredValue,
   sampleTypeOf,
   useGetSampleHistoryQuery,
   useGetSampleQuery,
@@ -19,11 +21,13 @@ import { Card } from '../../../../shared/ui/card'
 import { PageHeader, PageState, WorkPage } from '../../../../shared/ui/page'
 import { sampleQueryStatus } from '../model/display'
 import { sampleTypeMessageKey } from '../model/labels'
+import { displaySampleDirectoryValue } from '../model/catalog-fields'
+import { useSampleDirectoryLabels } from '../model/useSampleDirectoryLabels'
+import { useSampleSchema } from '../model/useSampleSchema'
 import { registrationParentHref } from '../model/registration'
 import { SampleStatusBadge } from './SampleBadges'
 import { SampleHistory } from './SampleHistory'
 import { SamplesBoundary } from './SamplesBoundary'
-import { SampleRegistrySettings } from './SampleRegistrySettings'
 import { SampleSchemaCard } from './SampleSchemaCard'
 
 export function SampleDetailPage() {
@@ -48,6 +52,7 @@ function SampleDesk({ organizationId, sampleId }: { organizationId: number; samp
   const [photoTarget, setPhotoTarget] = useState<HTMLDivElement | null>(null)
   const { t } = useTranslation()
   const href = useWorkspaceHref()
+  const navigate = useNavigate()
   const canUpdate = useHasOrganizationGrant('samples', 'update', organizationId)
   const canCreate = useHasOrganizationGrant('samples', 'create', organizationId)
   const sampleQuery = useGetSampleQuery({ organizationId, sampleId }, {refetchOnMountOrArgChange:true, pollingInterval:5000})
@@ -55,8 +60,9 @@ function SampleDesk({ organizationId, sampleId }: { organizationId: number; samp
   const readable = Boolean(sample && !sample.deletedAt)
   const historyQuery = useGetSampleHistoryQuery({ organizationId, sampleId }, { skip: !sampleQuery.isSuccess })
   const canConfigure = useHasOrganizationGrant('constructor.schema', 'update', organizationId)
-  const [settingsOpen, setSettingsOpen] = useState(false)
   const listQuery = useGetSamplesQuery({ organizationId }, { skip: !readable })
+  const schema = useSampleSchema(organizationId)
+  useSampleDirectoryLabels(organizationId, schema.fields)
   const listHref = href(routes.samples.list(), 'organization')
   const hrefFor = (id: string) => href(routes.samples.detail(id), 'organization')
   const status = sampleQueryStatus(sampleQuery.error)
@@ -108,7 +114,7 @@ function SampleDesk({ organizationId, sampleId }: { organizationId: number; samp
         breadcrumbs={[{ label: t('samples.page-title'), to: listHref }, { label: sample.code }]}
         title={t('samples.card-title', { code: sample.code })}
         description={t('samples.card-lead')}
-        actions={canConfigure ? <Button type="button" variant="outline" size="sm" onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden />Настроить поля</Button> : undefined}
+        actions={canConfigure ? <Button type="button" variant="outline" size="sm" onClick={() => navigate(href(routes.samples.settings(), 'organization'))}><Settings2 aria-hidden />{t('samples.settings.open-fields')}</Button> : undefined}
       />
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)]">
         <div className="order-2 min-w-0 space-y-4 lg:order-1">
@@ -117,7 +123,7 @@ function SampleDesk({ organizationId, sampleId }: { organizationId: number; samp
             <section aria-labelledby="sample-relations-title">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
                 <h2 id="sample-relations-title" className="text-base font-semibold">{t('samples.relations.title')}</h2>
-                {canCreate && displaySampleStage(sample.stage) !== 'Утилизирована' ? (
+                {canCreate && !sampleStageIsDisposed(sampleStageStoredValue(sample)) ? (
                   <Button type="button" variant="outline" size="sm" asChild>
                     <Link to={registrationParentHref(href(routes.samples.register(), 'organization'), sample.id)}>
                       <Plus aria-hidden />
@@ -146,8 +152,8 @@ function SampleDesk({ organizationId, sampleId }: { organizationId: number; samp
                         <li key={child.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                           <Link className="font-medium text-primary underline-offset-4 hover:underline" to={hrefFor(child.id)}>{child.code}</Link>
                           <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                            {typeLabel(t, child)}
-                            <SampleStatusBadge value={displaySampleStage(child.stage)} />
+                            {typeLabel(t, child, schema.fields.find(field => field.id === 'sampleType')?.directoryId)}
+                            <SampleStatusBadge value={displaySampleStage(((schema.fields.find(field => field.id === 'stage')?.directoryId ? displaySampleDirectoryValue(schema.fields.find(field => field.id === 'stage')?.directoryId, sampleStageStoredValue(child) ?? '') : child.stage) || undefined) as Sample['stage'] | undefined)} />
                           </span>
                         </li>
                       ))}
@@ -170,13 +176,12 @@ function SampleDesk({ organizationId, sampleId }: { organizationId: number; samp
           </Card>
         </div>
       </div>
-      <SampleRegistrySettings organizationId={organizationId} open={settingsOpen} onOpenChange={setSettingsOpen} />
     </WorkPage>
   )
 }
 
-function typeLabel(t: (key: string) => string, sample: Sample): string {
-  const type = sampleTypeOf(sample)
+function typeLabel(t: (key: string) => string, sample: Sample, directoryId?: string): string {
+  const type = displaySampleDirectoryValue(directoryId, sampleTypeOf(sample))
   const key = sampleTypeMessageKey(type)
   return key ? t(key) : type
 }

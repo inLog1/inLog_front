@@ -1,4 +1,3 @@
-import type { SampleType } from './catalog'
 
 /** Statuses a new or edited record may take. */
 export const SAMPLE_STAGES = ['Поступила', 'На хранении', 'На исследовании', 'Запланирован отбор', 'Утилизирована'] as const
@@ -43,7 +42,8 @@ export type Sample = {
   kind: SampleKind
   /** Type clarification. Empty is allowed when `sampleType` is set. */
   material: string
-  sampleType?: SampleType
+  /** Directory record ref `@directory:id`, or a starter label on rows that are not migrated yet. */
+  sampleType?: string
   field: string
   well: string
   formation: string
@@ -61,8 +61,18 @@ export type Sample = {
   conditions: string
   location: string
   inspection: SampleInspection
+  /**
+   * Stored inspection directory ref `@directory:{recordId}`.
+   * `inspection` stays the human-readable label for existing consumers.
+   */
+  inspectionId?: string
   inspectionNote: string
   stage?: SampleStage
+  /**
+   * Stored status directory ref `@directory:{recordId}`.
+   * `stage` stays the human-readable label for existing consumers.
+   */
+  stageId?: string
   events: SampleEvent[]
   /** Names of persisted files, keyed by stable schema field id. Content lives in attachments. */
   documentFieldValues?: Record<string, string>

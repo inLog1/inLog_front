@@ -1,14 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { DirectoryDefinition } from '../../../../entities/personnel/model/types'
 import { defaultSampleRegistryConfig, type SampleRegistryField } from './registry-config'
 import { sampleCatalogLabel, synchronizeSampleCatalog } from './catalog-sync'
-import { displaySampleDirectoryValue, setSampleDirectoryLabels } from './catalog-fields'
+import { displaySampleDirectoryValue, resetSampleDirectoryCache, setSampleDirectoryLabels } from './catalog-fields'
 
 const field: SampleRegistryField = { id: 'custom-existing', label: 'Номер плавки', source: 'attribute', type: 'text', section: 'origin', attributeId: 'attribute-1', attributeDirectoryId: 'directory-1', sourceLabel: 'Реестр проб → Номер плавки', visible: false, filterable: true, sortable: false }
 function directory(): DirectoryDefinition {
   return { id: 'directory-1', organizationId: 102, key: 'samples', title: 'Реестр проб', description: '', revision: 2, archived: false, source: { type: 'manual' }, sections: ['samples'], fields: [{ id: 'attribute-1', key: 'custom', label: 'Номер партии', type: 'number', required: true, archived: false, constraints: { min: 1, max: 500 } }] }
 }
 const config = () => ({ ...defaultSampleRegistryConfig(), fields: [field] })
+afterEach(() => resetSampleDirectoryCache())
 
 describe('live sample catalog bindings', () => {
   it('updates legacy bindings without setup and preserves column configuration and identity', () => {

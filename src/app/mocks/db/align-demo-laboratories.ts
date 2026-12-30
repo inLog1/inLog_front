@@ -28,7 +28,7 @@ const CONSTRUCTOR_WRITE_GRANT_IDS = new Set([
 
 function constructorSchemaDirectory(definition: { key: string; sections?: readonly string[] }): boolean {
   const sections = definition.sections ?? []
-  if (sections.length === 0 || sections.some((section) => section !== 'constructor')) return false
+  if (sections.length === 0 || sections.some((section) => section !== 'constructor' && section !== 'samples')) return false
   return definition.key.startsWith('constructor-template-') || definition.key.startsWith('constructor-field-')
 }
 

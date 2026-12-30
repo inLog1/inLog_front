@@ -1,4 +1,4 @@
-import type { Sample } from '../../../../entities/sample'
+import { sampleInspectionStoredValue, sampleStageStoredValue, type Sample } from '../../../../entities/sample'
 import { type SampleRegistryField } from './registry-config'
 import { registryCellValue } from './registry-export'
 
@@ -28,7 +28,12 @@ export function registryFilterKind(field: SampleRegistryField): 'date' | 'number
 export function registryFilterValue(sample: Sample, field: SampleRegistryField): string {
   if (field.id === 'photo') return registryCellValue(sample, field) ? 'true' : 'false'
   if (field.constructorFieldId && field.filterDirectoryId) return (sample.customValues ?? {})[`constructor-value-${field.constructorFieldId}`] ?? ''
-  if (field.directoryId) return (sample.customValues ?? {})[field.id] ?? ''
+  if (field.directoryId) {
+    if (field.id.startsWith('custom-')) return (sample.customValues ?? {})[field.id] ?? ''
+    if (field.id === 'stage') return sampleStageStoredValue(sample) ?? ''
+    if (field.id === 'inspection') return sampleInspectionStoredValue(sample)
+    return String(sample[field.id as keyof Sample] ?? '')
+  }
   return registryCellValue(sample, field)
 }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { makeSample } from '../../../../entities/sample/model/fixture'
+import type { Sample } from '../../../../entities/sample'
 import { defaultSampleRegistryConfig, type SampleRegistryField } from './registry-config'
 import { initialSchemaValues, sampleSchemaCardTabs, sampleSchemaGroups, sampleSchemaTabForField, schemaCustomValues, schemaFieldReadonly, schemaFieldRequired, schemaRequiredSystemFields, schemaSystemValues, validateSampleSchema } from './sample-schema'
 
@@ -24,6 +25,10 @@ describe('shared sample card and registration schema', () => {
     supplier.requiredOverride = true
     supplier.label = 'Отправитель'
     const values = initialSchemaValues(makeSample({ supplier: '' }))
+    expect(initialSchemaValues(makeSample({ stage: 'Карантин' as Sample['stage'], stageId: '@directory:stage-b', inspection: 'Карантин' as Sample['inspection'], inspectionId: '@directory:insp-b' }))).toMatchObject({
+      stage: '@directory:stage-b',
+      inspection: '@directory:insp-b',
+    })
     expect(validateSampleSchema(config, values).supplier).toBe('Заполните поле «Отправитель»')
     expect(validateSampleSchema(config, { ...values, supplier: 'Цех' }).supplier).toBeUndefined()
     supplier.requiredOverride = false
@@ -48,6 +53,16 @@ describe('shared sample card and registration schema', () => {
     expect(validateSampleSchema(config, { ...filled, receivedAt: '' }).receivedAt).toBe('Заполните поле «Дата поступления»')
     expect(validateSampleSchema(config, { ...filled, collectedAt: '16.12.2026' }).collectedAt).toBe('Укажите корректную дату')
     expect(validateSampleSchema(config, { ...filled, receivedAt: '17.12.2026' }).receivedAt).toBe('Укажите корректную дату')
+  })
+
+  it('locks inherited origin fields and leaves the subsample material editable', () => {
+    const config = defaultSampleRegistryConfig()
+    const material = config.fields.find(field => field.id === 'material')!
+    const formation = config.fields.find(field => field.id === 'formation')!
+    const values = initialSchemaValues()
+    expect(schemaFieldReadonly(formation, values, true)).toBe(true)
+    expect(schemaFieldReadonly(material, values, true)).toBe(false)
+    expect(schemaFieldReadonly(material, { ...values, 'constructor-root-node': '7' })).toBe(true)
   })
 
   it('does not detach source values or leak internal fields into API edits', () => {
