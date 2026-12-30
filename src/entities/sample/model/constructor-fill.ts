@@ -283,16 +283,22 @@ function choiceRecordId(choice: ConstructorFillChoice | undefined): number | und
   return choice?.recordId
 }
 
-export function constructorFillMissing(schema: ConstructorReadSchema, slots: ConstructorFillSlot[], state: ConstructorFillState): string | undefined {
+export function constructorFillMissing(
+  schema: ConstructorReadSchema,
+  slots: ConstructorFillSlot[],
+  state: ConstructorFillState,
+  options?: { deferRootAttributes?: boolean },
+): string | undefined {
   for (const slot of slots) {
     const choice = state[slot.key]
     if (!choice?.recordId) return slot.key
     if (slot.links.some(link => state[link.targetKey]?.recordId == null)) return slot.key
     if (choice.mode === 'create') {
-      const needed = [...slot.attributes.map(item => item.fieldId), ...slot.extraFieldIds]
+      const deferRoot = Boolean(options?.deferRootAttributes && slot.depth === 0)
+      const needed = deferRoot ? [] : [...slot.attributes.map(item => item.fieldId), ...slot.extraFieldIds]
       if (needed.some(id => !(choice.values[String(id)] ?? '').trim())) return slot.key
       const node = schema.nodes.find(item => item.id === slot.nodeId)
-      if ((node?.required_relation_field_ids ?? []).some(id => slot.tabId == null && !slot.links.some(link => link.fieldId === id) && !(choice.values[String(id)] ?? '').trim())) return slot.key
+      if (!deferRoot && (node?.required_relation_field_ids ?? []).some(id => slot.tabId == null && !slot.links.some(link => link.fieldId === id) && !(choice.values[String(id)] ?? '').trim())) return slot.key
     }
   }
   return undefined
@@ -315,26 +321,12 @@ export function buildBatchConstructorFillOrigin(
     ...state,
     [root.key]: { mode: 'create', recordId: state[root.key]?.recordId ?? constructorFillDraftIds(slots)[root.key], values: { ...(state[root.key]?.values ?? {}) } },
   }
-  const origin = buildConstructorFillOrigin(schema, config, Object.fromEntries(slots.map(slot => {
+  return buildConstructorFillOrigin(schema, config, Object.fromEntries(slots.map(slot => {
     if (slot.depth === 0) {
-      const values = { ...(next[root.key]?.values ?? {}) }
-      for (const attribute of [...slot.attributes.map(item => item.fieldId), ...slot.extraFieldIds]) {
-        if (!(values[String(attribute)] ?? '').trim()) values[String(attribute)] = ' '
-      }
-      return [slot.key, { mode: 'create' as const, recordId: next[root.key]!.recordId, values }]
+      return [slot.key, { mode: 'create' as const, recordId: next[root.key]!.recordId, values: { ...(next[root.key]?.values ?? {}) } }]
     }
     return [slot.key, next[slot.key]!]
-  })))
-  const rootDraft = origin.draftRecords.find(draft => draft.id === origin.recordId)
-  if (rootDraft) {
-    for (const [key, value] of Object.entries(rootDraft.values)) {
-      if (value === ' ') rootDraft.values[key] = ''
-    }
-  }
-  for (const [key, value] of Object.entries(origin.values)) {
-    if (value === ' ') origin.values[key] = ''
-  }
-  return origin
+  })), { deferRootAttributes: true })
 }
 
 /** Drafts stay local until registration. Existing IDs are reused; new rows get negative IDs. */
@@ -342,9 +334,10 @@ export function buildConstructorFillOrigin(
   schema: ConstructorReadSchema,
   config: SampleRegistryConfig,
   state: ConstructorFillState,
+  options?: { deferRootAttributes?: boolean },
 ): { nodeId: number; recordId: number; values: Record<string, string>; draftRecords: ConstructorDraftRecord[]; fromSchema: true; fill: true; fillSelection: Record<string, number> } {
   const slots = constructorFillSlots(schema, config)
-  const missing = constructorFillMissing(schema, slots, state)
+  const missing = constructorFillMissing(schema, slots, state, options)
   if (missing) throw new Error('constructor-fill-incomplete')
   const root = slots.find(slot => slot.depth === 0)
   if (!root) throw new Error('constructor-fill-root')

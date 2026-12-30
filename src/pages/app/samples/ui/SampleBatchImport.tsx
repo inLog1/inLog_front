@@ -5,11 +5,14 @@ import { toast } from 'sonner'
 import type { AppDispatch } from '../../../../app/store/store'
 import { adminApi } from '../../../../entities/admin/model/adminSlice'
 import {
-  SAMPLE_BATCH_COLUMNS,
+  applySampleBatchDirectoryChoices,
   constructorFillFields,
   countKnownMarkings,
   parseSampleBatchCsv,
-  sampleBatchImportFields,
+  sampleBatchCsvFromPreview,
+  sampleBatchDirectoryFields,
+  sampleInspectionRoleFieldId,
+  sampleStageRoleFieldId,
   useCreateSampleBatchMutation,
   useGetSamplesQuery,
   validateSampleBatchRows,
@@ -81,33 +84,25 @@ export function SampleBatchImport({
     config,
     directories: Object.fromEntries(directoryIds.map((directoryId) => {
       const data = directoryData[directoryId]
-      return [directoryId, (data?.records ?? []).map((record) => ({ id: record.id, label: record.label, archived: record.archived || data?.directory.archived }))]
+      const roleId = data?.directory.fields.find((field) => field.id === sampleStageRoleFieldId(organizationId) || field.id === sampleInspectionRoleFieldId(organizationId) || field.id.endsWith(':role'))?.id
+      return [directoryId, (data?.records ?? []).map((record) => ({
+        id: record.id,
+        label: record.label,
+        archived: record.archived || data?.directory.archived,
+        role: roleId ? record.values?.[roleId] : undefined,
+      }))]
     })),
-  }), [config, directoryData, directoryIds])
+  }), [config, directoryData, directoryIds, organizationId])
   const samples = useMemo(() => samplesQuery.currentData?.samples ?? [], [samplesQuery.currentData?.samples])
   const preview: SampleBatchResult | null = useMemo(() => {
     if (!inputRows) return null
-    const applied = inputRows.map((row, index) => {
-      if (index === 0) return row
-      const selected = choices[row.line]
-      if (!selected) return row
-      const header = inputRows[0]?.cells ?? []
-      const cells = [...row.cells]
-      for (const [key, value] of Object.entries(selected)) {
-        const label = SAMPLE_BATCH_COLUMNS.find(([column]) => column === key)?.[1]
-          ?? sampleBatchImportFields(config).find((field) => field.id === key)?.label
-          ?? config.fields.find((field) => field.id === (key === 'kind' ? 'sampleType' : key))?.label
-        const column = header.findIndex((item) => item === label || item === key)
-        if (column >= 0) cells[column] = value
-      }
-      return { ...row, cells }
-    })
-    return validateSampleBatchRows(applied, samples, organizationId, context)
+    return validateSampleBatchRows(applySampleBatchDirectoryChoices(inputRows, choices, config), samples, organizationId, context)
   }, [choices, config, context, inputRows, organizationId, samples])
   const dirty = Boolean(fileName || inputRows)
   useEffect(() => { onDirty(dirty) }, [dirty, onDirty])
   const rowErrors = preview?.rows.filter((row) => row.errors.length) ?? []
-  const ready = Boolean(preview && !preview.error && preview.rows.length && !rowErrors.length && (!fillRequired || origin) && !batchState.isLoading)
+  const needsConstructor = Boolean(fillRequired && preview?.rows.some((row) => !row.fields.parentCode.trim()))
+  const ready = Boolean(preview && !preview.error && preview.rows.length && !rowErrors.length && (!needsConstructor || origin) && !batchState.isLoading)
   const known = preview ? countKnownMarkings(preview.rows, samples, organizationId) : 0
 
   const onOrigin = useCallback((next: RegisterSampleInput['constructorOrigin'] | undefined, problem?: string) => {
@@ -132,20 +127,8 @@ export function SampleBatchImport({
   }
 
   function csvFromPreview(): string {
-    if (!inputRows) return ''
-    const header = inputRows[0]?.cells ?? []
-    const escape = (value: string) => `"${value.replaceAll('"', '""')}"`
-    const lines = [header, ...preview!.rows.map((row) => header.map((label) => {
-      const column = SAMPLE_BATCH_COLUMNS.find(([, item]) => item === label)
-      if (column) return row.fields[column[0]] ?? ''
-      const extra = sampleBatchImportFields(config).find((field) => field.label === label || field.id === label)
-      if (extra) return row.fields[extra.id] ?? ''
-      const system = config.fields.find((field) => field.label === label)
-      if (system?.id === 'sampleType') return row.fields.kind
-      if (system?.id === 'externalCode') return row.fields.code
-      return row.fields[system?.id ?? ''] ?? ''
-    }))]
-    return `\uFEFF${lines.map((line) => line.map(escape).join(';')).join('\r\n')}`
+    if (!inputRows || !preview) return ''
+    return sampleBatchCsvFromPreview(inputRows[0]?.cells ?? [], preview.rows, config)
   }
 
   async function confirm() {
@@ -156,7 +139,7 @@ export function SampleBatchImport({
       const saved = await createBatch({
         organizationId,
         csv: csvFromPreview(),
-        ...(fillRequired && origin ? { constructorOrigin: origin } : {}),
+        ...(needsConstructor && origin ? { constructorOrigin: origin } : {}),
       }).unwrap()
       if (origin) dispatch(adminApi.util.invalidateTags(['ConstructorRecords']))
       toast.success(t('samples.registration.import.saved', { count: saved.samples.length }))
@@ -173,10 +156,7 @@ export function SampleBatchImport({
     const recordId = value.startsWith('@directory:') ? value.slice('@directory:'.length) : value
     return context.directories?.[directoryId ?? '']?.find((item) => item.id === recordId)?.label ?? value
   }
-  const directoryFields = [
-    { key: 'kind', label: t('samples.registration.fields.type'), directoryId: config.fields.find((field) => field.id === 'sampleType')?.directoryId },
-    ...sampleBatchImportFields(config).filter((field) => field.directoryId).map((field) => ({ key: field.id, label: field.label, directoryId: field.directoryId })),
-  ].filter((field) => field.directoryId)
+  const directoryFields = sampleBatchDirectoryFields(config)
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -199,10 +179,9 @@ export function SampleBatchImport({
         {fileError ? <p role="alert" className="text-sm text-destructive">{fileError}</p> : null}
         {preview?.error ? <p role="alert" className="text-sm text-destructive">{preview.error}</p> : null}
         {known ? <p className="text-sm text-muted-foreground">{t('samples.registration.import.known-markings', { count: known })}</p> : null}
-        {fillRequired ? <SampleBatchConstructorChain organizationId={organizationId} config={config} disabled={batchState.isLoading} onOrigin={onOrigin} /> : (
-          <p className="text-sm text-muted-foreground">{t('samples.registration.import.no-constructor')}</p>
-        )}
-        {fillRequired && originProblem ? <p role="status" className="text-sm text-muted-foreground">{originProblem}</p> : null}
+        {fillRequired && (!preview || needsConstructor) ? <SampleBatchConstructorChain organizationId={organizationId} config={config} disabled={batchState.isLoading} onOrigin={onOrigin} /> : null}
+        {!fillRequired ? <p className="text-sm text-muted-foreground">{t('samples.registration.import.no-constructor')}</p> : null}
+        {needsConstructor && originProblem ? <p role="status" className="text-sm text-muted-foreground">{originProblem}</p> : null}
         {preview && !preview.error ? (
           <div className="space-y-3">
             <p className="text-sm font-medium">{t('samples.registration.import.preview', { count: preview.rows.length })}</p>

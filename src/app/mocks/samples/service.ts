@@ -13,7 +13,7 @@ import {
   sampleStageIdentity,
   sampleTypeIdentity,
 } from './directory-values'
-import { parseDirectoryRecordRef } from '../../../entities/sample/model/catalog'
+import { parseDirectoryRecordRef, sampleInspectionDirectoryId, sampleInspectionRoleFieldId, sampleStageDirectoryId, sampleStageRoleFieldId } from '../../../entities/sample/model/catalog'
 import { registerConstructorSample } from './constructor-bridge'
 import { constructorFillRequired, validateConstructorFillOrigin } from './constructor-fill'
 import { resolveSubsampleConstructorOrigin } from './subsample-constructor'
@@ -32,6 +32,7 @@ import {
   kindForSampleType,
   linkSampleAttachment,
   parseSampleBatch,
+  sampleBatchCsvHasParentCodes,
   sampleBatchImportFields,
   registerSamplesWithDocuments,
   sampleTypeOf,
@@ -673,6 +674,17 @@ function batchDirectoryTitle(state: MockState, organizationId: number, directory
   return (titleId ? entry.values[titleId] : undefined) ?? Object.values(entry.values)[0] ?? ''
 }
 
+function batchDirectoryRole(state: MockState, organizationId: number, directoryId: string, entry: { values: Record<string, string> }): string | undefined {
+  const definition = (state.directoryDefinitions ?? []).find((item) => item.id === directoryId && item.organizationId === organizationId)
+  const roleId = directoryId === sampleStageDirectoryId(organizationId)
+    ? sampleStageRoleFieldId(organizationId)
+    : directoryId === sampleInspectionDirectoryId(organizationId)
+      ? sampleInspectionRoleFieldId(organizationId)
+      : definition?.fields.find((field) => field.id.endsWith(':role') || field.key === 'custom')?.id
+  const role = roleId ? entry.values[roleId] : undefined
+  return role?.trim() || undefined
+}
+
 function batchContext(state: MockState, organizationId: number): SampleBatchContext {
   const config = registryConfig(state, organizationId)
   const directories: SampleBatchContext['directories'] = {}
@@ -685,6 +697,7 @@ function batchContext(state: MockState, organizationId: number): SampleBatchCont
         id: entry.id,
         label: batchDirectoryTitle(state, organizationId, field.directoryId!, entry),
         archived: archivedDirectory || entry.archived,
+        role: batchDirectoryRole(state, organizationId, field.directoryId!, entry),
       }))
   }
   return { config, directories }
@@ -703,6 +716,12 @@ function batchFailureReason(result: FlowResult): string {
   return body.code ?? 'Строка отклонена'
 }
 
+function batchRowFieldValue(row: SampleBatchRow, fieldId: string): string {
+  if (fieldId === 'sampleType') return row.fields.kind ?? ''
+  if (fieldId === 'externalCode') return row.fields.code ?? ''
+  return row.fields[fieldId] ?? ''
+}
+
 function fillBatchRootFromRow(
   origin: NonNullable<RegisterSampleBatchInput['constructorOrigin']>,
   row: SampleBatchRow,
@@ -713,9 +732,9 @@ function fillBatchRootFromRow(
   if (!rootDraft) return origin
   const values = { ...rootDraft.values }
   for (const field of config.fields) {
-    if (!field.constructorRead || field.constructorRead.steps.length || field.constructorFill === false) continue
-    const raw = field.id === 'sampleType' ? row.fields.kind : (row.fields[field.id] ?? '')
-    if (raw.trim()) values[String(field.constructorRead.fieldId)] = raw
+    if (!field.constructorRead || field.constructorRead.steps.length || field.constructorFill === false || field.archived) continue
+    const raw = batchRowFieldValue(row, field.id)
+    values[String(field.constructorRead.fieldId)] = raw
   }
   return {
     ...origin,
@@ -726,7 +745,7 @@ function fillBatchRootFromRow(
 
 function batchCustomValues(state: MockState, organizationId: number, row: SampleBatchRow): Record<string, string> {
   const config = registryConfig(state, organizationId)
-  return Object.fromEntries(sampleBatchImportFields(config).filter((field) => !field.system).map((field) => [field.id, row.fields[field.id] ?? '']))
+  return Object.fromEntries(sampleBatchImportFields(config).filter((field) => !field.system && !field.constructorRead).map((field) => [field.id, row.fields[field.id] ?? '']))
 }
 
 export function registerSampleBatch(state: MockState, token: string | null, input: RegisterSampleBatchInput): FlowResult {
@@ -736,6 +755,16 @@ export function registerSampleBatch(state: MockState, token: string | null, inpu
   state = ensureSampleDirectories(state)
   if (typeof input.csv !== 'string') return problem(original, 400, 'invalid_body')
   if (inspectBatchFileSize(new TextEncoder().encode(input.csv).byteLength) !== 'ok') return problem(original, 400, 'file_size')
+  const config = registryConfig(state, input.organizationId)
+  let hasParents = false
+  try {
+    hasParents = sampleBatchCsvHasParentCodes(input.csv, config)
+  } catch {
+    hasParents = false
+  }
+  if (hasParents && !allows(state, access.user.id, input.organizationId, 'read')) {
+    return problem(original, 403, 'forbidden')
+  }
   const samples = roleSamples(state)
   const context = batchContext(state, input.organizationId)
   const first = parseSampleBatch(input.csv, samples, input.organizationId, context)
@@ -744,9 +773,6 @@ export function registerSampleBatch(state: MockState, token: string | null, inpu
   const again = parseSampleBatch(input.csv, samples, input.organizationId, context)
   const againProblem = batchProblem(original, again)
   if (againProblem) return againProblem
-  if (again.rows.some((row) => row.fields.parentCode.trim()) && !allows(state, access.user.id, input.organizationId, 'read')) {
-    return problem(original, 403, 'forbidden')
-  }
   let candidate = state
   const created: Sample[] = []
   for (const row of again.rows) {
@@ -760,6 +786,7 @@ export function registerSampleBatch(state: MockState, token: string | null, inpu
       location: row.fields.location,
       stage: row.fields.stage || undefined,
       inspection: row.fields.inspection || undefined,
+      inspectionNote: row.fields.inspectionNote,
       material: row.fields.material,
       container: row.fields.container,
       quantity: row.fields.quantity,
@@ -777,12 +804,6 @@ export function registerSampleBatch(state: MockState, token: string | null, inpu
         ...shared,
         parentId: parent.id,
         subsampleInterval: row.fields.subsampleInterval,
-        sampleType: row.fields.kind,
-        field: row.fields.field,
-        well: row.fields.well,
-        formation: row.fields.formation,
-        interval: row.fields.interval,
-        collectedAt: row.fields.collectedAt,
       })
       : registerSample(candidate, token, {
         ...shared,

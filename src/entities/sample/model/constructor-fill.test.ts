@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AdminPanelGroup, AdminPanelNode } from '../../admin/model/types'
-import { assignConstructorFillRecord, buildConstructorFillOrigin, constructorFillCompatibleRecords, constructorFillDraftIds, constructorFillEditRegistryField, constructorFillEnabled, constructorFillInheritedState, constructorFillMissing, constructorFillNeedsSetup, constructorFillRegistryValues, constructorFillReplaceChoice, constructorFillSlots, constructorFillUnselected, constructorFillWritable, constructorPathKey, emptyConstructorFillState, type ConstructorFillState } from './constructor-fill'
+import { assignConstructorFillRecord, buildBatchConstructorFillOrigin, buildConstructorFillOrigin, constructorFillCompatibleRecords, constructorFillDraftIds, constructorFillEditRegistryField, constructorFillEnabled, constructorFillInheritedState, constructorFillMissing, constructorFillNeedsSetup, constructorFillRegistryValues, constructorFillReplaceChoice, constructorFillSlots, constructorFillUnselected, constructorFillWritable, constructorPathKey, emptyConstructorFillState, type ConstructorFillState } from './constructor-fill'
 import type { SampleRegistryConfig, SampleRegistryField } from './registry-config'
 import { defaultSampleRegistryConfig, resolveSampleConstructorRoot, sampleConstructorRootNodeId, sampleConstructorSuggestedRootNodeId } from './registry-config'
 
@@ -232,5 +232,25 @@ describe('constructor fill slots', () => {
     expect(inherited![slots.find(slot => slot.nodeId === 3)!.key]).toMatchObject({ mode: 'existing', recordId: 30 })
     expect(inherited![slots.find(slot => slot.nodeId === 4)!.key]).toMatchObject({ mode: 'existing', recordId: 40 })
     expect(constructorFillInheritedState(slots, { nodeId: 1, recordId: 999 }, records)).toBeUndefined()
+  })
+
+  it('BUG-05: batch origin keeps empty root attributes instead of space stubs', () => {
+    const rootName = f(18, 1, 'Sample name')
+    const schemaWithRoot = { nodes, fields: [...fields, rootName] }
+    const withRoot = {
+      ...config(),
+      fields: [...config().fields, fill('custom-root', 18, [])],
+    }
+    const slots = constructorFillSlots(schemaWithRoot, withRoot)
+    const fillState = {
+      ...emptyConstructorFillState(slots, { canCreate: false }),
+      [slots.find(slot => slot.nodeId === 4)!.key]: { mode: 'existing' as const, recordId: 40, values: {} },
+      [slots.find(slot => slot.nodeId === 3)!.key]: { mode: 'existing' as const, recordId: 30, values: {} },
+      [slots.find(slot => slot.nodeId === 2)!.key]: { mode: 'existing' as const, recordId: 20, values: {} },
+    }
+    const origin = buildBatchConstructorFillOrigin(schemaWithRoot, withRoot, fillState)
+    const root = origin.draftRecords.find(draft => draft.id === origin.recordId)
+    expect(root?.values['18'] ?? '').toBe('')
+    expect(Object.values(root?.values ?? {}).includes(' ')).toBe(false)
   })
 })

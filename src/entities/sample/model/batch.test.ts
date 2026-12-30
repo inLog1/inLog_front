@@ -2,12 +2,16 @@ import { describe, expect, it } from 'vitest'
 import {
   MAX_BATCH_BYTES,
   SAMPLE_BATCH_COLUMNS,
+  applySampleBatchDirectoryChoices,
   batchSamples,
   countKnownMarkings,
   inspectBatchFileSize,
   parseSampleBatch,
+  parseSampleBatchCsv,
+  sampleBatchCsvFromPreview,
   sampleBatchTemplateCsv,
 } from './batch'
+import { defaultSampleRegistryConfig } from './registry-config'
 import { makeSample } from './fixture'
 
 function line(code: string, overrides: Record<string, string> = {}) {
@@ -140,5 +144,116 @@ describe('sample CSV batch', () => {
     })
     expect(chosen.rows[0].errors).toEqual([])
     expect(chosen.rows[0].fields.kind).toBe('@directory:b')
+  })
+
+  it('BUG-02 BUG-06: keeps old headings, fluid clarification and preview values through submit mapping', () => {
+    const oldHeader = sampleBatchTemplateCsv()
+      .replace('Исходная маркировка;', 'Лабораторный шифр;')
+      .replace('Тип пробы;Уточнение типа', 'Тип пробы;Материал')
+      .replace('Интервал отбора, м', 'Интервал или глубина, м')
+    const csvText = oldHeader + line('OLD-KEEP', { kind: 'Флюид', material: 'Пластовая вода', interval: '10-12' })
+    const parsed = parseSampleBatch(csvText, [], 101, {
+      config: {
+        ...defaultSampleRegistryConfig(),
+        fields: defaultSampleRegistryConfig().fields.map((field) => field.id === 'sampleType' ? { ...field, directoryId: 'dir:101:sample-types' } : field),
+      },
+      directories: { 'dir:101:sample-types': [{ id: 'water', label: 'Вода' }] },
+    })
+    expect(parsed.rows[0].errors).toEqual([])
+    expect(parsed.rows[0].fields.code).toBe('OLD-KEEP')
+    expect(parsed.rows[0].fields.interval).toBe('10-12')
+    expect(parsed.rows[0].fields.kind).toBe('@directory:water')
+    expect(parsed.rows[0].fields.material).toBe('Пластовая вода')
+    const inputRows = parseSampleBatchCsv(csvText)
+    const submitted = sampleBatchCsvFromPreview(inputRows[0].cells, parsed.rows, defaultSampleRegistryConfig())
+    const again = parseSampleBatch(submitted, [], 101)
+    expect(again.rows[0].fields.code).toBe('OLD-KEEP')
+    expect(again.rows[0].fields.interval).toBe('10-12')
+    expect(again.rows[0].fields.material).toBe('Пластовая вода')
+    const chosen = applySampleBatchDirectoryChoices(inputRows, { 2: { kind: '@directory:water' } }, defaultSampleRegistryConfig())
+    expect(chosen[1].cells[inputRows[0].cells.indexOf('Тип пробы')]).toBe('@directory:water')
+  })
+
+  it('BUG-03: planned receipt skips location and receipt date, including a custom status role', () => {
+    const config = defaultSampleRegistryConfig()
+    const planned = parseSampleBatch(
+      `${sampleBatchTemplateCsv(['Статус пробы'])}${line('PLAN', { receivedAt: '', location: '' })};Запланирован отбор`,
+      [],
+      101,
+      { config, directories: { [config.fields.find((field) => field.id === 'stage')!.directoryId ?? '']: [] } },
+    )
+    expect(planned.rows[0].errors).toEqual([])
+    const custom = parseSampleBatch(
+      `${sampleBatchTemplateCsv(['Статус пробы'])}${line('PLAN-2', { receivedAt: '', location: '' })};Ожидает выезда`,
+      [],
+      101,
+      {
+        config: { ...config, fields: config.fields.map((field) => field.id === 'stage' ? { ...field, directoryId: 'dir:101:sample-stages' } : field) },
+        directories: { 'dir:101:sample-stages': [{ id: 'wait', label: 'Ожидает выезда', role: 'Запланирован отбор' }] },
+      },
+    )
+    expect(custom.rows[0].errors).toEqual([])
+    expect(custom.rows[0].fields.stage).toBe('@directory:wait')
+  })
+
+  it('BUG-04: keeps the inspection note and requires it for a negative conclusion', () => {
+    const config = defaultSampleRegistryConfig()
+    const missing = parseSampleBatch(
+      `${sampleBatchTemplateCsv(['Входной контроль', 'Замечание входного контроля'])}${line('NOTE')};Не соответствует;`,
+      [],
+      101,
+      { config },
+    )
+    expect(missing.rows[0].errors.join(' ')).toContain('Замечание')
+    const saved = parseSampleBatch(
+      `${sampleBatchTemplateCsv(['Входной контроль', 'Замечание входного контроля'])}${line('NOTE-2')};Не соответствует;Скол тары`,
+      [],
+      101,
+      { config },
+    )
+    expect(saved.rows[0].errors).toEqual([])
+    expect(saved.rows[0].fields.inspectionNote).toBe('Скол тары')
+    expect(batchSamples(saved.rows, 101, '')[0].inspectionNote).toBe('Скол тары')
+  })
+
+  it('does not submit inherited origin snapshots for subsample rows', () => {
+    const parent = makeSample({ field: 'Трубное производство', well: '1 — Корень-А' })
+    const parsed = parseSampleBatch(csv(line('SUB-ORIGIN', { parentCode: parent.code, kind: '', field: '', well: '' })), [parent], 101)
+    expect(parsed.rows[0].errors).toEqual([])
+    expect(parsed.rows[0].fields.field).toBe('Трубное производство')
+    const submitted = sampleBatchCsvFromPreview(parseSampleBatchCsv(csv(line('SUB-ORIGIN', { parentCode: parent.code, kind: '', field: '', well: '' })))[0].cells, parsed.rows)
+    const again = parseSampleBatch(submitted, [parent], 101)
+    expect(again.rows[0].errors).toEqual([])
+    expect(submitted).not.toContain('Трубное производство')
+    expect(submitted).not.toContain('1 — Корень-А')
+  })
+
+  it('BUG-07: inherits an archived parent type and rejects a new archived choice', () => {
+    const parent = makeSample({ sampleType: '@directory:archived-water', kind: 'Флюид', material: 'Пластовая вода' })
+    const config = {
+      ...defaultSampleRegistryConfig(),
+      fields: defaultSampleRegistryConfig().fields.map((field) => field.id === 'sampleType' ? { ...field, directoryId: 'dir:101:sample-types' } : field),
+    }
+    const directories = { 'dir:101:sample-types': [{ id: 'archived-water', label: 'Вода', archived: true }, { id: 'oil', label: 'Нефть' }] }
+    const inherited = parseSampleBatch(csv(line('SUB', { parentCode: parent.code, kind: '', field: '', well: '' })), [parent], 101, { config, directories })
+    expect(inherited.rows[0].errors).toEqual([])
+    expect(inherited.rows[0].fields.kind).toBe('@directory:archived-water')
+    const same = parseSampleBatch(csv(line('SUB-2', { parentCode: parent.code, kind: '@directory:archived-water', field: '', well: '' })), [parent], 101, { config, directories })
+    expect(same.rows[0].errors).toEqual([])
+    const fresh = parseSampleBatch(csv(line('NEW', { kind: '@directory:archived-water' })), [], 101, { config, directories })
+    expect(fresh.rows[0].errors.join(' ')).toContain('архивная')
+  })
+
+  it('resolves connected list values of descriptive system fields', () => {
+    const config = {
+      ...defaultSampleRegistryConfig(),
+      fields: defaultSampleRegistryConfig().fields.map((field) => field.id === 'supplier' ? { ...field, type: 'select' as const, directoryId: 'dir:101:suppliers' } : field),
+    }
+    const parsed = parseSampleBatch(csv(line('SUP', { supplier: 'Подрядчик' })), [], 101, {
+      config,
+      directories: { 'dir:101:suppliers': [{ id: 'sup-1', label: 'Подрядчик' }] },
+    })
+    expect(parsed.rows[0].errors).toEqual([])
+    expect(parsed.rows[0].fields.supplier).toBe('@directory:sup-1')
   })
 })
