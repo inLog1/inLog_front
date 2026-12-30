@@ -199,7 +199,9 @@ describe('navigation catalog', () => {
     expect(showsOrganizationSelector('/settings/organizations/personnel')).toBe(true)
     expect(showsOrganizationSelector('/settings/organizations/101/org-structure')).toBe(true)
     expect(showsOrganizationSelector('/settings/organizations/org-structure')).toBe(true)
-    expect(showsOrganizationSelector('/settings/organizations/101/reference')).toBe(false)
+    expect(showsOrganizationSelector('/settings/organizations/101/reference')).toBe(true)
+    expect(showsOrganizationSelector('/settings/organizations/101/reference/')).toBe(true)
+    expect(showsOrganizationSelector('/settings/organizations/reference')).toBe(true)
     expect(showsOrganizationSelector('/settings/organizations/101')).toBe(false)
     const otherRegistry = input({
       grants: [grant('samples', 'read', otherOrganization)],

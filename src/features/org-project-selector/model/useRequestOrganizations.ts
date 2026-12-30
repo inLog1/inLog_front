@@ -32,9 +32,10 @@ function permissionsFromKey(key: string): OrganizationChoicePermission[] {
  * The requests pages use requests.read. The database constructor uses constructor.schema read.
  * Reports use reports.read. Personnel uses personnel.read.
  * Org structure accepts org-structure read or the departments registry read.
+ * Directories accept directories.read or a system registry read.
  * Live mode trusts the organization list. Mock mode keeps organizations where an action is granted.
  * One allowed organization is selected immediately, unless autoSelect is off. Several stay choosable.
- * Personnel and org structure pass persist and autoSelect as false: the organization already lives in the path.
+ * Personnel, org structure and directories pass persist and autoSelect as false: the organization already lives in the path.
  */
 export function useRequestOrganizations(
   permission: OrganizationChoicePermission | readonly OrganizationChoicePermission[] = REQUESTS_READ,

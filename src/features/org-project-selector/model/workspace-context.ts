@@ -246,17 +246,21 @@ export function isReportsPath(pathname: string): boolean {
   return path === '/admin/reports'
 }
 
-export type OrganizationModuleKind = 'personnel' | 'org-structure'
+export type OrganizationModuleKind = 'personnel' | 'org-structure' | 'reference'
 
 /**
- * Personnel and org structure keep the organization in the path.
+ * Personnel, org structure and directories keep the organization in the path.
  * The id-less addresses are the empty states of those same sections.
  */
 export function organizationModuleFromPath(pathname: string): { module: OrganizationModuleKind; organizationId: number | null } | null {
   const path = barePath(pathname)
-  const match = /^\/settings\/organizations(?:\/([1-9]\d*))?\/(personnel|org-structure)$/.exec(path)
+  const match = /^\/settings\/organizations(?:\/([1-9]\d*))?\/(personnel|org-structure|reference)$/.exec(path)
   if (!match) return null
-  const module = match[2] === 'org-structure' ? 'org-structure' : 'personnel'
+  const module = match[2] === 'org-structure'
+    ? 'org-structure'
+    : match[2] === 'reference'
+      ? 'reference'
+      : 'personnel'
   if (match[1] == null) return { module, organizationId: null }
   const organizationId = Number(match[1])
   if (!Number.isSafeInteger(organizationId)) return null
@@ -269,6 +273,35 @@ export function isPersonnelPath(pathname: string): boolean {
 
 export function isOrgStructurePath(pathname: string): boolean {
   return organizationModuleFromPath(pathname)?.module === 'org-structure'
+}
+
+export function isReferencePath(pathname: string): boolean {
+  return organizationModuleFromPath(pathname)?.module === 'reference'
+}
+
+/**
+ * Organization modules keep the organization in the path and the query.
+ * Directories also drop the open card, catalog and sample group of the previous organization.
+ * The directories tab stays, so attributes and the constructor catalog remain on the same view.
+ */
+export function selectOrganizationModuleParams(
+  current: URLSearchParams,
+  organizationId: number,
+  module: OrganizationModuleKind,
+): URLSearchParams {
+  const next = module === 'reference'
+    ? new URLSearchParams(current)
+    : selectOrganizationParams(current, organizationId)
+  next.set('org', String(organizationId))
+  next.set('directoryOrg', String(organizationId))
+  next.delete('employee')
+  next.delete('directory')
+  if (module === 'reference') {
+    next.delete('project')
+    next.delete('catalog')
+    next.delete('sampleGroup')
+  }
+  return next
 }
 
 /** Requests and the sample registry keep the organization and drop the project. */

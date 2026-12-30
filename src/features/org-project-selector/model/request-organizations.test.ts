@@ -35,6 +35,16 @@ describe('request organizations', () => {
     expect(organizationIdsForAnyAction([101, 102, 201], grants, [
       { resource: 'personnel', action: 'read' },
     ])).toEqual([101])
+    expect(organizationIdsForAnyAction([101, 102, 201], [
+      grant('read', organization(101), 'directories'),
+      grant('read', organization(102), 'registry.workplaces.schema'),
+    ], [
+      { resource: 'directories', action: 'read' },
+      { resource: 'registry.departments.records', action: 'read' },
+      { resource: 'registry.departments.schema', action: 'read' },
+      { resource: 'registry.workplaces.records', action: 'read' },
+      { resource: 'registry.workplaces.schema', action: 'read' },
+    ])).toEqual([101, 102])
   })
 
   it('opens every listed organization from a corporation grant', () => {
